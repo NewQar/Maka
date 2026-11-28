@@ -1,4 +1,4 @@
-import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, setImageResolver } from './engine.js';
+import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, FIGURES, HIJAB, setImageResolver } from './engine.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SETTINGS, RIWAYAT, CHETAK, SIZES, CATEGORIES, PAGE, STYLES, OWN_COLORS, PRODUCTS as DEFAULT_PRODUCTS, BRANDS as DEFAULT_BRANDS } from './data.js';
@@ -49,7 +49,7 @@ const initial = () => ({
   slots: { hat: { src: 'none' }, top: { src: 'own' }, bottom: { src: 'shop', pid: 'svg-cargo', ci: 0 }, shoes: { src: 'own' } },
   own: { hat: { color: '#1b1b1d', style: 'cap' }, top: { color: '#1b1b1d', style: 'tee' }, bottom: { color: '#1b1b1d', style: 'straight' }, shoes: { color: '#8a8d91', style: 'sneaker' } }
 });
-const state = { ...initial(), skin: store.get('skin', SKIN[1][1]) };
+const state = { ...initial(), skin: store.get('skin', SKIN[1][1]), fig: store.get('fig', 'man'), hijab: store.get('hijab', HIJAB[0][1]) };
 const bag = [];
 const filter = { cat: 'All', brand: 'all', q: '' };
 const colorName = h => (OWN_COLORS.find(c => c[1] === h) || ['custom'])[0].toLowerCase();
@@ -395,7 +395,7 @@ function zoomBy(f) { goTo(THREE.MathUtils.radToDeg(controls.getAzimuthalAngle())
 function syncTurn() { const el = $('#turn'); if (document.activeElement !== el) el.value = Math.round(THREE.MathUtils.radToDeg(controls.getAzimuthalAngle())); }
 function rebuildBody() {
   if (bodyObj) { scene.remove(bodyObj); disposeTree(bodyObj); }
-  bodyObj = buildBody(state.skin); scene.add(bodyObj); applyBodyVis(); dirty = true;
+  bodyObj = buildBody(state.skin, state.fig, state.hijab); scene.add(bodyObj); applyBodyVis(); dirty = true;
 }
 function applyBodyVis() {
   if (!bodyObj) return;
@@ -404,12 +404,12 @@ function applyBodyVis() {
 async function syncOutfit() {
   if (!scene) return;
   for (const [k] of SLOTS) {
-    const r = resolve(k), sig = r ? r.sig : 'none';
+    const r = resolve(k), sig = (r ? r.sig : 'none') + '|' + state.fig;
     if (slotSig[k] === sig) continue;
     slotSig[k] = sig;
     if (r && r.p) { await preload(r.p); if (slotSig[k] !== sig) continue; }
     if (slotObjs[k]) { scene.remove(slotObjs[k]); disposeTree(slotObjs[k]); slotObjs[k] = null; }
-    if (r) { slotObjs[k] = buildGarment(k, r.style, r.color, r.fabric, r.p); scene.add(slotObjs[k]); }
+    if (r) { slotObjs[k] = buildGarment(k, r.style, r.color, r.fabric, r.p, state.fig); scene.add(slotObjs[k]); }
   }
   applyBodyVis(); dirty = true;
 }
@@ -437,6 +437,9 @@ let renderStudio = function () {
   $('#read').textContent = quickRead(items.map(i => i.hex || i.color));
   stageEl.setAttribute('aria-label', 'Model wearing: ' + items.map(i => i.label).join('; '));
   $('#skins').innerHTML = SKIN.map(([n, h]) => `<button class="dot" style="background:${h}" aria-label="${n} skin tone" aria-pressed="${state.skin === h}" data-skin="${h}"></button>`).join('');
+  $('#figs').innerHTML = FIGURES.map(([k, n]) => `<button aria-pressed="${state.fig === k}" data-fig="${k}">${n}</button>`).join('');
+  $('#hijabs').hidden = state.fig !== 'hijab';
+  $('#hijabs').innerHTML = HIJAB.map(([n, h]) => `<button class="dot" style="background:${h}" aria-label="${n} hijab" title="${n}" aria-pressed="${state.hijab === h}" data-hijab="${h}"></button>`).join('');
   const keep = {}; document.querySelectorAll('.picker').forEach(el => keep[el.dataset.slot] = el.scrollLeft);
   $('#slots').innerHTML = SLOTS.map(([k, name, canNone, canShop]) => {
     const s = state.slots[k], r = resolve(k);
@@ -550,6 +553,8 @@ document.addEventListener('click', e => {
   if (d.owns) { state.own[d.slot].style = d.owns; return renderStudio(); }
   if (d.pick) { state.slots[d.slot] = { src: 'shop', pid: d.pick, ci: +d.ci }; return renderStudio(); }
   if (d.skin) { state.skin = d.skin; store.set('skin', d.skin); renderStudio(); if (scene) rebuildBody(); return; }
+  if (d.fig) { state.fig = d.fig; store.set('fig', d.fig); renderStudio(); if (scene) { rebuildBody(); syncOutfit(); } return; }
+  if (d.hijab) { state.hijab = d.hijab; store.set('hijab', d.hijab); renderStudio(); if (scene) rebuildBody(); return; }
   if (d.view) return goTo(+d.view);
   if (d.sc) { const r = document.getElementById(d.sc); return r.scrollBy({ left: d.d * r.clientWidth * 0.8, behavior: reduced ? 'auto' : 'smooth' }); }
   if (d.qk) { const l = bag[d.qk]; l.qty += +d.d; if (l.qty < 1) bag.splice(d.qk, 1); return renderBag(); }

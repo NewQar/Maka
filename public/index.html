@@ -163,6 +163,8 @@ section{padding:56px 0}
 .turn input{flex:1;min-width:140px;accent-color:var(--gold)}
 .turn .chip{background:transparent;color:inherit;border-color:rgba(233,241,236,.25);height:34px}
 .mrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}
+.mrow .figs{background:var(--bg);border-color:var(--line)}.mrow .figs button{color:var(--ink);height:30px;font-size:13px;padding:0 12px}.mrow .figs button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+#hijabs{padding-left:10px;border-left:1px solid var(--line)}
 .sw{display:flex;gap:8px;flex-wrap:wrap}
 .dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1px var(--line);padding:0}
 .fit .dot{border-color:var(--forest);box-shadow:0 0 0 1px rgba(233,241,236,.3)}
@@ -474,7 +476,7 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
           <input type="range" id="turn" min="-180" max="180" step="1" value="0">
           <div style="display:flex;gap:6px"><button class="chip" data-view="0">Front</button><button class="chip" data-view="90">Side</button><button class="chip" data-view="180">Back</button></div>
         </div>
-        <div class="mrow"><span style="font-weight:600">Model</span><div class="sw" id="skins" role="group" aria-label="Model skin tone"></div><div class="palette" id="palette" aria-label="Outfit colours"></div></div>
+        <div class="mrow"><span style="font-weight:600">Model</span><div class="seg figs" id="figs" role="group" aria-label="Model"></div><div class="sw" id="skins" role="group" aria-label="Model skin tone"></div><div class="sw" id="hijabs" role="group" aria-label="Hijab colour" hidden></div><div class="palette" id="palette" aria-label="Outfit colours"></div></div>
         <p class="read" id="read"></p>
       </div>
       <div class="slots" id="slots"></div>
