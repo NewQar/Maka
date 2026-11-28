@@ -11,7 +11,7 @@ try {
     const c = await r.json();
     if (Array.isArray(c.products)) {
       BRANDS = c.brands; LIVE = true; TRYON = !!c.tryon; MODELS = c.models || [];
-      PRODUCTS = c.products.filter(p => p.colors && p.colors.length).map(p => ({ ...p, colors: p.colors.map(x => [x.name, x.hex, x.soldOut ? 1 : 0]) }));
+      PRODUCTS = c.products.filter(p => p.colors && p.colors.length).map(p => ({ ...p, colors: p.colors.map(x => [x.name, x.hex, x.soldOut ? 1 : 0, x.pattern || '']) }));
     }
   }
 } catch { /* static preview: keep the built-in catalogue */ }
@@ -24,7 +24,10 @@ function loadImg(id) {
   return Promise.resolve(imgs.get(id));
 }
 setImageResolver(id => { const v = imgs.get(id); return v instanceof HTMLImageElement ? v : null; });
-const preload = p => Promise.all(((p && p.graphics) || []).map(g => loadImg(g.img)));
+const preload = p => Promise.all([...((p && p.graphics) || []).map(g => g.img), ...((p && p.colors) || []).map(c => c[3]).filter(Boolean)].map(loadImg));
+// what to hand the 3D engine for colour ci: plain hex, or hex + pattern image
+const colorOf = (p, ci) => { const c = p.colors[ci]; return c[3] ? { hex: c[1], pattern: c[3] } : c[1]; };
+const swatch = c => c[3] ? `background:url(${imgUrl(c[3])}) center/cover` : `background:${c[1]}`;
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -61,7 +64,7 @@ function resolve(k) {
   const p = P(s.pid);
   if (!p) { state.slots[k] = { src: 'own' }; return resolve(k); }
   if (s.ci >= p.colors.length) s.ci = 0;
-  return { style: p.style, fabric: p.fabric, color: p.colors[s.ci][1], label: `${p.name}, ${p.colors[s.ci][0].toLowerCase()} (${B(p.brand).name})`, p, sig: p.id + s.ci };
+  return { style: p.style, fabric: p.fabric, color: colorOf(p, s.ci), hex: p.colors[s.ci][1], label: `${p.name}, ${p.colors[s.ci][0].toLowerCase()} (${B(p.brand).name})`, p, sig: p.id + s.ci };
 }
 
 /* ---------- rendered product shots and model photos ---------- */
@@ -113,7 +116,7 @@ function makeShot(key) {
       if (id === 'own-shoes') { g.add(buildGarment('shoes', 'sneaker', v, 'leather')); shoes = true; continue; }
       const p = P(id); if (!p) continue;
       const slot = SLOT_OF[p.cat]; if (slot === 'hat') hat = true;
-      g.add(buildGarment(slot, p.style, p.colors[Math.min(v, p.colors.length - 1)][1], p.fabric, p));
+      g.add(buildGarment(slot, p.style, colorOf(p, Math.min(v, p.colors.length - 1)), p.fabric, p));
     }
     body.traverse(o => { if (o.name === 'hairtop') o.visible = !hat; if (o.name === 'foot') o.visible = !shoes; });
     return photo(g, look.w, look.h, look.az, 0.05, look.head ? { c: new THREE.Vector3(0, 1.5, 0), half: 0.42 } : null);
@@ -123,7 +126,7 @@ function makeShot(key) {
   if (!p) return null;
   const slot = SLOT_OF[p.cat];
   const [az, el] = GHOST[slot];
-  return photo(buildGarment(slot, p.style, p.colors[ci][1], p.fabric, p), 400, 500, az, el);
+  return photo(buildGarment(slot, p.style, colorOf(p, ci), p.fabric, p), 400, 500, az, el);
 }
 const shots = new Map(), queue = [];
 let pumping = false;
@@ -174,7 +177,7 @@ function productCard(p) {
       ${allSold(p) ? '' : `<button class="addb" data-add="${p.id}" data-ci="${ci}">Add to bag</button>`}
     </div>
     <div class="info"><span class="brand">${esc(B(p.brand).name)}</span><h4>${esc(p.name)}</h4>
-      <div class="row">${priceHtml(p)}${p.colors.length > 1 ? `<span class="dots">${p.colors.map(c => `<i style="background:${c[1]}" title="${esc(c[0])}"></i>`).join('')}</span>` : ''}</div></div>
+      <div class="row">${priceHtml(p)}${p.colors.length > 1 ? `<span class="dots">${p.colors.map(c => `<i style="${swatch(c)}" title="${esc(c[0])}"></i>`).join('')}</span>` : ''}</div></div>
   </article>`;
 }
 
@@ -289,7 +292,7 @@ function openProduct(pid, ci) {
       <div>${priceHtml(p)}</div>
       ${p.desc ? `<p class="desc">${esc(p.desc)}</p>` : ''}
       <span class="lbl">Colour · ${esc(p.colors[ci][0])}${so ? ' (sold out)' : ''}</span>
-      <div class="sw">${p.colors.map((c, i) => `<button class="dot" style="background:${c[1]}" aria-label="${esc(c[0])}${c[2] ? ', sold out' : ''}" aria-pressed="${i === ci}" data-mci="${i}"></button>`).join('')}</div>
+      <div class="sw">${p.colors.map((c, i) => `<button class="dot" style="${swatch(c)}" aria-label="${esc(c[0])}${c[2] ? ', sold out' : ''}" aria-pressed="${i === ci}" data-mci="${i}"></button>`).join('')}</div>
       <span class="lbl">Size</span><div class="sizes">${sizes.map(s => `<button class="chip" aria-pressed="${s === size}" data-ms="${s}">${s}</button>`).join('')}</div>
       <div class="mbtns"><button class="btn" data-try="${p.id}" data-ci="${ci}"><svg class="ic"><use href="#i-cube"/></svg>Try on</button><button class="btn pri" id="mAdd" ${so ? 'disabled' : ''}>${so ? 'Sold out' : 'Add to bag'}</button></div>
       ${br.url ? `<p class="src">Listed on <a href="${esc(br.url)}" target="_blank" rel="noopener">${esc(br.name)}'s own shop ↗</a> (${SETTINGS.checked})</p>` : ''}
@@ -430,8 +433,8 @@ function quickRead(cols) {
 }
 let renderStudio = function () {
   const items = SLOTS.map(([k]) => resolve(k)).filter(Boolean);
-  $('#palette').innerHTML = items.map(i => `<i style="background:${i.color}" title="${esc(i.label)}"></i>`).join('');
-  $('#read').textContent = quickRead(items.map(i => i.color));
+  $('#palette').innerHTML = items.map(i => `<i style="background:${i.hex || i.color}" title="${esc(i.label)}"></i>`).join('');
+  $('#read').textContent = quickRead(items.map(i => i.hex || i.color));
   stageEl.setAttribute('aria-label', 'Model wearing: ' + items.map(i => i.label).join('; '));
   $('#skins').innerHTML = SKIN.map(([n, h]) => `<button class="dot" style="background:${h}" aria-label="${n} skin tone" aria-pressed="${state.skin === h}" data-skin="${h}"></button>`).join('');
   const keep = {}; document.querySelectorAll('.picker').forEach(el => keep[el.dataset.slot] = el.scrollLeft);

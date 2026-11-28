@@ -88,7 +88,8 @@ legend{font:500 22px var(--h);margin-bottom:6px;padding:0}
 .fits button small{font-size:11.5px;color:var(--mute)}
 .fits button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .colors{display:grid;gap:8px}
-.crow{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:10px;align-items:center}
+.crow{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto auto;gap:10px;align-items:center}
+.crow .pat{width:44px;height:38px;border:1px solid var(--line);background:var(--card) center/cover;display:block}
 .crow input[type=color]{width:44px;height:38px;border:1px solid var(--line);padding:2px;background:var(--paper)}
 .crow .pv{border:1px solid var(--line);background:none;padding:6px 10px;font-size:12px}
 .crow .pv[aria-pressed=true]{background:var(--ink);color:var(--paper)}
@@ -273,8 +274,11 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       </fieldset>
       <fieldset>
         <legend>Colours</legend>
+        <p class="hintx">Each colour can be a plain colour or a <b>pattern</b> (stripes, plaid, batik, camo…). Tap <b>Pattern</b> and upload a small square picture that repeats. It wraps around the 3D piece.</p>
         <div class="colors" id="colors"></div>
-        <div><button class="btn sm" id="addColor">+ Add colour</button></div>
+        <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap"><button class="btn sm" id="addColor">+ Add colour</button>
+          <label for="fPat" id="patSize" style="max-width:220px"><span>Pattern size (cm per repeat)</span><input type="number" id="fPat" data-f="patternCm" min="2" max="80" step="1" placeholder="12" inputmode="numeric"></label></div>
+        <input type="file" id="patIn" accept="image/png,image/jpeg,image/webp" hidden>
       </fieldset>
       <fieldset>
         <legend>Photos</legend>

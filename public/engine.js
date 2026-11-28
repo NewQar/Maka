@@ -156,14 +156,22 @@ const FAB = {
   satin: { rough: 0.35, sheen: 0.6, bump: 'twill', rep: 60, bs: 0.2 }
 };
 const WHITE = new THREE.Color(1, 1, 1);
+// A colour can be a plain hex or { hex, pattern: imageId, patternCm }. While a garment is built,
+// PATTERN holds the pattern so the garment's main fabric picks it up.
+let PATTERN = null;
 export function fabric(hex, kind, extra = {}) {
   const f = FAB[kind] || FAB.jersey, c = new THREE.Color(hex);
+  const pat = PATTERN && hex === PATTERN.hex ? texFor(PATTERN.pattern) : null;
   const m = new THREE.MeshPhysicalMaterial({
     color: c, roughness: f.rough, metalness: 0, side: THREE.DoubleSide,
     sheen: f.sheen, sheenRoughness: 0.75, sheenColor: c.clone().lerp(WHITE, 0.35),
     bumpMap: tex(f.bump, f.rep), bumpScale: f.bs, clearcoat: f.cc || 0, clearcoatRoughness: 0.6
   });
   if (f.map) m.map = tex(f.map, f.rep / 8, true);
+  if (pat) { // tile the uploaded pattern; garment UVs are in metres
+    const t = pat.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; const s = 100 / Math.min(80, Math.max(2, +PATTERN.patternCm || 12));
+    t.repeat.set(s, s); t.needsUpdate = true; m.map = t; m.color = WHITE.clone(); m.sheenColor = new THREE.Color(0.25, 0.25, 0.25);
+  }
   Object.assign(m, extra);
   return m;
 }
@@ -515,6 +523,10 @@ function hats(style, color, kind, product) {
 }
 
 export function buildGarment(cat, style, color, kind, product) {
+  if (color && typeof color === 'object') {
+    PATTERN = color.pattern ? { hex: color.hex, pattern: color.pattern, patternCm: product && product.patternCm } : null;
+    try { return buildGarment(cat, style, color.hex, kind, product); } finally { PATTERN = null; }
+  }
   if (cat === 'top') return tops(style, color, kind, product);
   if (cat === 'bottom') return bottoms(style, color, kind, product);
   if (cat === 'shoes') return footwear(style, color, kind);

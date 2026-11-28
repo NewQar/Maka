@@ -68,7 +68,7 @@ function renderPieces() {
   $('#plist').innerHTML = list.length ? list.map(p => {
     const so = p.colors.every(c => c.soldOut);
     return `<button class="rowi" data-edit="${p.id}">
-      <span class="thumb">${p.photos && p.photos.length ? `<img src="/img/${p.photos[0]}" alt="">` : `<i style="background:${p.colors[0].hex}"></i>`}</span>
+      <span class="thumb">${p.photos && p.photos.length ? `<img src="/img/${p.photos[0]}" alt="">` : `<i style="${p.colors[0].pattern ? `background:url(/img/${p.colors[0].pattern}) center/cover` : `background:${p.colors[0].hex}`}"></i>`}</span>
       <span><b>${esc(p.name)}</b><small>${esc(bname(p.brand))} · ${p.cat} · ${p.colors.length} colour${p.colors.length > 1 ? 's' : ''}${p.graphics && p.graphics.length ? ` · ${p.graphics.length} graphic${p.graphics.length > 1 ? 's' : ''}` : ''}</small></span>
       <span class="pills">${so ? '<span class="pill so">Sold out</span>' : ''} ${p.best ? '<span class="pill">Best seller</span>' : ''}</span>
       <span class="price">${money(p.price)}</span></button>`;
@@ -132,10 +132,12 @@ const fillFitsOnly = () => document.querySelectorAll('[data-fit]').forEach(b => 
 
 // colours
 function renderColors() {
+  $('#patSize').hidden = !cur.colors.some(c => c.pattern);
   $('#colors').innerHTML = cur.colors.map((c, i) => `<div class="crow">
-    <input type="color" value="${c.hex}" data-ci="${i}" data-k="hex" aria-label="Colour ${i + 1}">
+    ${c.pattern ? `<span class="pat" style="background-image:url(/img/${c.pattern})" title="Pattern"></span>` : `<input type="color" value="${c.hex}" data-ci="${i}" data-k="hex" aria-label="Colour ${i + 1}">`}
     <input type="text" value="${esc(c.name)}" data-ci="${i}" data-k="name" aria-label="Colour name" placeholder="Colour name">
     <label class="check"><input type="checkbox" ${c.soldOut ? 'checked' : ''} data-ci="${i}" data-k="soldOut"> Sold out</label>
+    <button type="button" class="pv" data-patc="${i}">${c.pattern ? 'Plain' : 'Pattern'}</button>
     <span style="display:flex;gap:6px"><button type="button" class="pv" data-pvc="${i}" aria-pressed="${pvColor === i}">Preview</button><button type="button" class="x" data-rmc="${i}" aria-label="Remove colour" ${cur.colors.length < 2 ? 'disabled' : ''}>✕</button></span></div>`).join('');
 }
 $('#colors').addEventListener('input', e => {
@@ -148,6 +150,20 @@ $('#colors').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.rmc) { cur.colors.splice(+b.dataset.rmc, 1); pvColor = 0; dirty = true; renderColors(); refreshPreview(); }
   if (b.dataset.pvc) { pvColor = +b.dataset.pvc; renderColors(); refreshPreview(); }
+  if (b.dataset.patc) {
+    const c = cur.colors[+b.dataset.patc];
+    if (c.pattern) { delete c.pattern; dirty = true; renderColors(); refreshPreview(); }
+    else { patFor = +b.dataset.patc; $('#patIn').click(); }
+  }
+};
+let patFor = -1;
+$('#patIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || patFor < 0) return;
+  try {
+    const id = await upload(f, 1024, false), c = cur.colors[patFor];
+    c.pattern = id; if (!c.name) c.name = 'Pattern';
+    pvColor = patFor; dirty = true; renderColors(); refreshPreview();
+  } catch (err) { toast(err.message, true); }
 };
 $('#addColor').onclick = () => { cur.colors.push({ name: '', hex: '#8a8d91', soldOut: false }); pvColor = cur.colors.length - 1; dirty = true; renderColors(); refreshPreview(); $('#colors').querySelectorAll('input[type=text]')[pvColor].focus(); };
 
@@ -283,11 +299,11 @@ function refreshPreview(reframe) {
   pvTimer = setTimeout(async () => {
     if (!R) return;
     const n = ++buildN;
-    await Promise.all(cur.graphics.map(g => loadImg(g.img)));
+    await Promise.all([...cur.graphics.map(g => g.img), ...cur.colors.map(c => c.pattern).filter(Boolean)].map(loadImg));
     if (n !== buildN) return;
     if (piece) { scene.remove(piece); disposeTree(piece); piece = null; }
     if (body) { scene.remove(body); disposeTree(body); body = null; }
-    const slot = CAT_SLOT[cur.cat], col = (cur.colors[pvColor] || cur.colors[0] || { hex: '#1b1b1d' }).hex;
+    const slot = CAT_SLOT[cur.cat], cc = cur.colors[pvColor] || cur.colors[0] || { hex: '#1b1b1d' }, col = cc.pattern ? { hex: cc.hex, pattern: cc.pattern } : cc.hex;
     try {
       piece = new THREE.Group(); piece.add(buildGarment(slot, cur.style, col, cur.fabric, cur));
       if (pvMode === 'model') {

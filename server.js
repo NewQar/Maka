@@ -144,7 +144,8 @@ async function cleanProduct(b) {
   const was = num(b.was, 0, 100000); if (was && was > p.price) p.was = was;
   if (b.best) p.best = 1;
   p.desc = str(b.desc, 1200);
-  p.colors = (Array.isArray(b.colors) ? b.colors : []).slice(0, 12).map(c => ({ name: str(c.name, 40) || 'Colour', hex: HEX.test(c.hex) ? c.hex.toLowerCase() : '#1b1b1d', soldOut: !!c.soldOut }));
+  p.colors = (Array.isArray(b.colors) ? b.colors : []).slice(0, 12).map(c => ({ name: str(c.name, 40) || 'Colour', hex: HEX.test(c.hex) ? c.hex.toLowerCase() : '#1b1b1d', soldOut: !!c.soldOut, ...(IMG.test(c.pattern || '') ? { pattern: c.pattern } : {}) }));
+  const pcm = num(b.patternCm, 2, 80); if (pcm && p.colors.some(c => c.pattern)) p.patternCm = pcm;
   if (!p.colors.length) throw new Error('Add at least one colour.');
   p.photos = (Array.isArray(b.photos) ? b.photos : []).filter(id => IMG.test(id)).slice(0, 12);
   p.graphics = (Array.isArray(b.graphics) ? b.graphics : []).filter(g => IMG.test(g.img)).slice(0, 8)
@@ -160,7 +161,7 @@ function cleanBrand(b) {
   const url = str(b.url, 300); if (url) { if (!/^https?:\/\/\S+$/.test(url)) throw new Error('Shop links must start with http:// or https://'); out.url = url; }
   return out;
 }
-const imagesIn = p => [...(p.photos || []), ...(p.graphics || []).map(g => g.img)];
+const imagesIn = p => [...(p.photos || []), ...(p.graphics || []).map(g => g.img), ...(p.colors || []).map(c => c.pattern).filter(Boolean)];
 async function dropUnusedImages(ids) {
   const all = (await rows('SELECT data FROM products')).map(r => imagesIn(JSON.parse(r.data))).flat();
   for (const id of ids) if (!all.includes(id)) await run('DELETE FROM images WHERE id = ?', id);
