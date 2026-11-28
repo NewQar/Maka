@@ -1,4 +1,4 @@
-import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, setImageResolver, ready } from './engine.js';
+import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, setImageResolver } from './engine.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -299,7 +299,7 @@ function refreshPreview(reframe) {
   pvTimer = setTimeout(async () => {
     if (!R) return;
     const n = ++buildN;
-    await Promise.all([ready, ...[...cur.graphics.map(g => g.img), ...cur.colors.map(c => c.pattern).filter(Boolean)].map(loadImg)]);
+    await Promise.all([...cur.graphics.map(g => g.img), ...cur.colors.map(c => c.pattern).filter(Boolean)].map(loadImg));
     if (n !== buildN) return;
     if (piece) { scene.remove(piece); disposeTree(piece); piece = null; }
     if (body) { scene.remove(body); disposeTree(body); body = null; }

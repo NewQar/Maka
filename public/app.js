@@ -1,4 +1,4 @@
-import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, setImageResolver, ready } from './engine.js';
+import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, setImageResolver } from './engine.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SETTINGS, RIWAYAT, CHETAK, SIZES, CATEGORIES, PAGE, STYLES, OWN_COLORS, PRODUCTS as DEFAULT_PRODUCTS, BRANDS as DEFAULT_BRANDS } from './data.js';
@@ -15,7 +15,6 @@ try {
     }
   }
 } catch { /* static preview: keep the built-in catalogue */ }
-await ready; // the template body has been loading alongside the catalogue
 
 /* uploaded graphics have to be loaded before a garment is built */
 const imgs = new Map();

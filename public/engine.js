@@ -1,11 +1,5 @@
 // MAKA fitting engine: procedural human model + garments, rendered with three.js
 import * as THREE from 'three';
-import { H, loadHuman, humanBody, hatFit, shoeFit } from './human.js';
-import { cutTop, cutBottom } from './cut.js';
-
-// The realistic template body (MakeHuman, CC0) and clothes cut for it. If it can't load, the older
-// procedural model below is used instead.
-export const ready = loadHuman(new URL('./templates/', import.meta.url).href).catch(e => { console.warn('MAKA template body not loaded:', e.message); return null; });
 
 const Z = new THREE.Vector3(0, 0, 1);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -222,7 +216,6 @@ function sculpt(g, base, toeLow, heelUp = 1, heelZ = 0) {
 export const SKIN = [['Light', '#e6bfa0'], ['Medium', '#c48b66'], ['Tan', '#a26c49'], ['Deep', '#6b432c']];
 
 export function buildBody(skinHex) {
-  if (H.ready) return humanBody(skinHex, tex);
   const grp = new THREE.Group();
   const skin = new THREE.MeshPhysicalMaterial({ color: skinHex, roughness: 0.55, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(skinHex).lerp(new THREE.Color('#ffd9c4'), 0.5), bumpMap: tex('grain', 60), bumpScale: 0.15 });
   const skinDark = skin.clone(); skinDark.color = new THREE.Color(skinHex).multiplyScalar(0.72);
@@ -533,18 +526,6 @@ export function buildGarment(cat, style, color, kind, product) {
   if (color && typeof color === 'object') {
     PATTERN = color.pattern ? { hex: color.hex, pattern: color.pattern, patternCm: product && product.patternCm } : null;
     try { return buildGarment(cat, style, color.hex, kind, product); } finally { PATTERN = null; }
-  }
-  if (H.ready) {
-    const ctx = { fabric, decalMat, motifTex, texFor, fitOf, WHITE };
-    if (cat === 'top') return cutTop(style, color, kind, product, ctx);
-    if (cat === 'bottom') return cutBottom(style, color, kind, product, ctx);
-    if (cat === 'shoes') { // move each shoe onto the template's feet
-      const g = footwear(style, color, kind);
-      g.children.forEach((pair, i) => { const f = shoeFit(i === 0 ? 'L' : 'R'); pair.position.copy(f.pos); pair.rotation.y = f.rotY; pair.scale.set(i === 0 ? f.scale : -f.scale, f.scale, f.scale); });
-      return g;
-    }
-    const g = new THREE.Group(), hat = hats(style, color, kind, product), f = hatFit();
-    hat.position.copy(f.pos); hat.position.y += style === 'bucket' ? 0.03 : 0.005; hat.scale.copy(f.scale); g.add(hat); return g;
   }
   if (cat === 'top') return tops(style, color, kind, product);
   if (cat === 'bottom') return bottoms(style, color, kind, product);
