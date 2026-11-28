@@ -221,6 +221,7 @@ section{padding:56px 0}
 
 /* marketplace */
 .shop{display:grid;grid-template-columns:240px minmax(0,1fr);gap:32px;align-items:start}
+.shop>*{min-width:0}
 .filters{position:sticky;top:84px;display:grid;gap:22px}
 .fg{display:grid;gap:8px}
 .fg h3{font:600 13px var(--b);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
@@ -378,7 +379,8 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   .stagebox{gap:8px}
   .read{font-size:13px}
   .filters{display:none}
-  .mchips{display:flex}
+  .shop{grid-template-columns:minmax(0,1fr)}
+  .mchips{display:flex;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
   .feed{grid-template-columns:1fr 1fr}
   .news{grid-template-columns:1fr}
   section{padding:40px 0}
