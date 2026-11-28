@@ -388,8 +388,9 @@ const decalMat = (map) => new THREE.MeshStandardMaterial({ map, transparent: tru
 
 const sleevePath = (s, len) => {
   const A = armOf(), a = s > 0 ? A : mirror(A);
-  const st = len === 'short' ? V((0.168 + FIG.armDx) * s, 1.37, -0.002) : V((0.152 + FIG.armDx) * s, 1.392, -0.002);   // long sleeves start higher so the shoulder stays covered
-  if (len === 'short') return [st, V((0.204 + FIG.armDx) * s, 1.30, -0.006), V((0.222 + FIG.armDx) * s, 1.205, -0.009)];
+  // short sleeves start up at the shoulder seam and angle out from the arm, like a real tee
+  if (len === 'short') return [V((0.16 + FIG.armDx) * s, 1.418, -0.003), V((0.205 + FIG.armDx) * s, 1.335, -0.005), V((0.238 + FIG.armDx) * s, 1.25, -0.008)];
+  const st = V((0.152 + FIG.armDx) * s, 1.392, -0.002);   // long sleeves follow the arm
   return [st, a[1].clone().add(V(0.004 * s, 0, 0)), a[2].clone().add(V(0.004 * s, 0.012, 0))];
 };
 const LEGPATH = s => { const L2 = legOf(), l = s > 0 ? L2 : mirror(L2); return [V((0.093 + FIG.legDx) * s, 0.985, 0), l[1], l[2].clone().add(V(0, 0.022, 0.003))]; };   // hem sits on top of the shoe, not inside it
@@ -434,7 +435,7 @@ function tops(style, color, kind, product) {
     const sp = sleevePath(s, long ? 'long' : 'short');
     const sProf = (hood ? [[0, 0.08, 0.084], [0.2, 0.084, 0.084], [0.5, 0.07, 0.07], [0.9, 0.06, 0.058], [1, 0.05, 0.048]]
       : ls ? [[0, 0.072, 0.076], [0.2, 0.074, 0.074], [0.5, 0.06, 0.062], [0.92, 0.05, 0.048], [1, 0.044, 0.041]]
-        : [[0, 0.064, 0.068], [0.25, 0.076, 0.074], [1, 0.075, 0.07]]).map(([t, a, b]) => [t, Math.max(a * fit.w, t < 0.5 ? 0.058 : 0.04), Math.max(b * fit.w, t < 0.5 ? 0.056 : 0.038)])
+        : [[0, 0.058, 0.062], [0.3, 0.07, 0.071], [0.8, 0.075, 0.072], [1, 0.079, 0.074]]).map(([t, a, b]) => [t, Math.max(a * fit.w, t < 0.5 ? 0.058 : 0.04), Math.max(b * fit.w, t < 0.5 ? 0.056 : 0.038)])
       .map(([t, a, b]) => FIG.hijab && t < 0.3 ? [t, Math.min(a, 0.058 + t * 0.05), Math.min(b, 0.058 + t * 0.05)] : [t, a, b]);
     const sf = long
       ? (t, a) => 0.003 * Math.exp(-(((t - 0.53) / 0.1) ** 2)) * (1 + Math.sin(t * 90 + a * 2 + Math.sin(a * 3 + t * 20))) + 0.004 * sstep(0.78, 1, t) * Math.sin(t * 150 + Math.sin(a * 3) * 2) + 0.002 * Math.sin(a * 5 + t * 9)
@@ -573,35 +574,67 @@ function bottoms(style, color, kind, product) {
   return g;
 }
 
+/* ---------- shoes ----------
+   Built as lofts along the foot (z from heel to toe): every slice is a rounded arch, so the sole, upper,
+   toe cap, mudguard and tongue all share one shape and line up. */
+function loft(z0, z1, n, slice, { seg = 28, closed = false, a0 = 0, a1 = Math.PI } = {}) {
+  const pos = [], idx = [], uv = [];
+  for (let i = 0; i <= n; i++) {
+    const z = z0 + (z1 - z0) * i / n, S = slice(z);
+    for (let j = 0; j <= seg; j++) {
+      const t = closed ? j / seg * Math.PI * 2 : a0 + (a1 - a0) * j / seg, c = Math.cos(t), sn = Math.sin(t);
+      const ex = 2 / (S.n || 2.6), x = Math.sign(c) * Math.abs(c) ** ex * S.w, h = sn >= 0 ? S.top : S.bot, y = Math.sign(sn) * Math.abs(sn) ** ex * h;
+      pos.push(S.cx + x, S.cy + y, z); uv.push(j / seg, i / n);
+    }
+  }
+  for (let i = 0; i < n; i++) for (let j = 0; j < seg; j++) { const p = i * (seg + 1) + j, q = p + seg + 1; idx.push(p, q, p + 1, q, q + 1, p + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const keys = (pts, z) => herm(pts, z, 1);   // pts: [[z, value], ...]
+const widen = (pts, z, d) => { const w = Math.max(0, keys(pts, z)); return Math.max(0.0005, w + d * Math.min(1, w / 0.018)); };   // offset that closes to a point at the tips
 function footwear(style, color, kind) {
   const g = new THREE.Group(), boot = style === 'boot';
   const L = new THREE.Color(color).getHSL({}).l, light = L > 0.7;
-  const up = fabric(color, kind), soleM = fabric(boot ? '#2a1f18' : (light ? '#e8e2d2' : '#f1efe8'), 'rubber');
-  const laceM = fabric(light ? '#c9c6be' : L < 0.3 ? '#2c2c2e' : '#f1f1ec', 'twill');
-  const tabM = fabric(light ? '#2d3a2f' : new THREE.Color(color).multiplyScalar(0.7).getStyle(), 'leather');
-  const gumM = fabric('#9a6a3c', 'rubber');
+  const up = fabric(color, kind), soleM = fabric(boot ? '#2a1f18' : '#f3f1ea', 'rubber');
+  const outM = fabric(boot ? '#1c1511' : light ? '#d9d3c4' : '#e9e5da', 'rubber');
+  const laceM = fabric(light ? '#d7d4cc' : L < 0.3 ? '#2c2c2e' : '#f1f1ec', 'twill');
+  const accM = fabric(boot ? new THREE.Color(color).multiplyScalar(0.75).getStyle() : light ? '#c9c3b5' : new THREE.Color(color).multiplyScalar(0.72).getStyle(), boot ? kind : 'suede');
+  const Z0 = -0.088, Z1 = 0.25;
+  // plan view half-width, toe drifts a little toward the big toe
+  const W = [[-0.088, 0.0], [-0.082, 0.03], [-0.06, 0.041], [0, 0.043], [0.08, 0.049], [0.15, 0.052], [0.2, 0.045], [0.232, 0.03], [0.25, 0.0]];
+  const cx = z => -0.006 * sstep(0.05, 0.25, z);
+  const lift = z => 0.016 * sstep(0.16, 0.25, z) ** 2 + 0.004 * (1 - sstep(Z0, -0.04, z));      // toe spring, rounded heel
+  const thick = z => boot ? 0.03 : herm([[-0.09, 0.034], [0, 0.032], [0.15, 0.024], [0.25, 0.02]], z, 1);
+  const H = boot ? [[-0.088, 0.03], [-0.083, 0.14], [-0.05, 0.15], [-0.01, 0.148], [0.03, 0.125], [0.07, 0.08], [0.12, 0.056], [0.18, 0.042], [0.235, 0.026], [0.25, 0.004]]
+    : [[-0.088, 0.02], [-0.08, 0.066], [-0.045, 0.072], [-0.01, 0.07], [0.04, 0.064], [0.09, 0.05], [0.15, 0.037], [0.2, 0.03], [0.235, 0.02], [0.25, 0.003]];
   for (const s of [1, -1]) {
     const pair = new THREE.Group();
     const add = (geo, mat) => { const x = new THREE.Mesh(geo, mat); x.castShadow = x.receiveShadow = true; pair.add(x); return x; };
-    add(extrudeUp(footShape(1.07, 0.235, -0.075, 0.053), boot ? 0.022 : 0.016, 0.007, 0.007, 3), soleM);
-    const upper = sculpt(extrudeUp(footShape(1.0, 0.232, -0.072, 0.052), 0.03, 0.045, 0.02, 7), 0.03, boot ? 0.55 : 0.42, boot ? 1.25 : 1.05, -0.03);
-    upper.translate(0, 0.014, 0); add(upper, up);
-    if (boot) {
-      add(tube({ path: [V(0, 0.05, -0.022), V(0, 0.185, -0.018)], prof: [[0, 0.06, 0.07], [0.6, 0.052, 0.058], [1, 0.054, 0.058]], seg: 36, rings: 12, fold: (t, a) => 0.002 * Math.sin(t * 30 + a * 3) }), up);
-      add(hemRing([V(0, 0.05, -0.022), V(0, 0.185, -0.018)], 0.99, 0.054, 0.058, 0.006), up);
-      const heel = add(new THREE.BoxGeometry(0.075, 0.025, 0.06), soleM); heel.position.set(0, 0.012, -0.045);
-    } else {
-      const col = add(new THREE.TorusGeometry(0.046, 0.013, 12, 40), up); col.rotation.x = Math.PI / 2 - 0.25; col.scale.set(1, 1.2, 1); col.position.set(0, 0.098, -0.03);
-      const tongue = add(ellipsoid(0.026, 0.008, 0.045), up); tongue.position.set(0, 0.098, 0.01); tongue.rotation.x = -0.55;
-      const out = add(extrudeUp(footShape(1.075, 0.236, -0.076, 0.0535), 0.002, 0.002, 0.006, 2), gumM); out.position.y = -0.001;
-      const tab = add(new THREE.BoxGeometry(0.03, 0.04, 0.008), tabM); tab.position.set(0, 0.075, -0.083);
-      for (const sd of [1, -1]) { const st = add(new THREE.BoxGeometry(0.004, 0.022, 0.07), tabM); st.position.set(0.058 * sd, 0.048, 0.02); st.rotation.y = -0.08 * sd; st.rotation.x = 0.25; }
+    const top = z => lift(z) + thick(z);
+    // midsole + outsole
+    add(loft(Z0, Z1, 60, z => ({ cx: cx(z), cy: lift(z) + thick(z) / 2, w: widen(W, z, 0.006), top: thick(z) / 2, bot: thick(z) / 2, n: 5 }), { closed: true, seg: 40 }), soleM);
+    add(loft(Z0 + 0.004, Z1 - 0.004, 60, z => ({ cx: cx(z), cy: lift(z) + 0.003, w: widen(W, z, 0.0065), top: 0.0035, bot: 0.0035, n: 6 }), { closed: true, seg: 40 }), outM);
+    // upper
+    const upperS = (z, off = 0) => ({ cx: cx(z), cy: top(z) - 0.002, w: widen(W, z, off), top: Math.max(0.001, keys(H, z) + off), bot: 0.003, n: 2.4 });
+    add(loft(Z0 + 0.004, Z1 - 0.004, 60, z => upperS(z)), up);
+    // toe cap, mudguard band and heel counter in the accent colour
+    add(loft(0.17, Z1 - 0.006, 16, z => upperS(z, 0.0015)), accM);
+    add(loft(Z0 + 0.006, 0.17, 50, z => ({ ...upperS(z, 0.0013), top: Math.min(keys(H, z), 0.014) + 0.0013 }), { a0: -0.05, a1: Math.PI + 0.05 }), accM);
+    add(loft(Z0 + 0.005, -0.035, 14, z => upperS(z, 0.0016), { a0: 0.15, a1: Math.PI - 0.15 }), accM);
+    // padded collar: a soft roll along the top of the heel
+    add(loft(Z0 + 0.008, -0.02, 14, z => ({ ...upperS(z, 0.0035), top: keys(H, z) + 0.0035 }), { a0: Math.PI / 2 - 1.1, a1: Math.PI / 2 + 1.1, seg: 16 }), boot ? accM : up);
+    // tongue rising out of the throat
+    add(loft(-0.03, 0.085, 20, z => ({ cx: cx(z), cy: top(z) + keys(H, z) - 0.003 + 0.012 * (1 - sstep(-0.03, 0.02, z)), w: 0.021, top: 0.0045, bot: 0.003, n: 3 }), { closed: true, seg: 20 }), up);
+    // laces across the throat
+    const rows = boot ? 6 : 5;
+    for (let i = 0; i < rows; i++) {
+      const z = (boot ? -0.01 : 0.004) + i * (boot ? 0.017 : 0.017), y = top(z) + keys(H, z) + 0.002, slope = Math.atan2(top(z + 0.01) + keys(H, z + 0.01) - top(z - 0.01) - keys(H, z - 0.01), 0.02);
+      const l = add(new THREE.BoxGeometry(0.04, 0.0032, 0.0045), laceM); l.position.set(cx(z), y, z); l.rotation.x = -slope;
     }
-    for (let i = 0; i < 4; i++) {
-      const z = 0.03 + i * 0.024, y = (boot ? 0.115 : 0.092) - i * 0.011 + (boot ? 0.0 : 0);
-      const l = add(new THREE.BoxGeometry(0.045, 0.004, 0.006), laceM); l.position.set(0, y, z); l.rotation.x = -0.45;
-    }
-    pair.position.set((0.128 + FIG.legDx * 1.4) * s, 0, -0.01); pair.rotation.y = 0.1 * s; if (FIG.female) pair.scale.setScalar(0.92); if (s < 0) pair.scale.x *= -1;
+    // heel pull tab
+    const tab = add(new THREE.BoxGeometry(0.02, 0.028, 0.004), accM); tab.position.set(cx(-0.08), top(-0.08) + keys(H, -0.08) - 0.004, -0.0855); tab.rotation.x = 0.1;
+    pair.position.set((0.128 + FIG.legDx * 1.4) * s, 0, -0.012); pair.rotation.y = 0.08 * s; if (FIG.female) pair.scale.setScalar(0.92); if (s < 0) pair.scale.x *= -1;
     g.add(pair);
   }
   return g;
@@ -610,7 +643,7 @@ function footwear(style, color, kind) {
 // a structured 6-panel crown: taller and more upright at the front, lower at the back,
 // squarer than a half sphere. at(theta, h, off) gives a point on it (theta PI/2 = front, h 0..1 = band..button).
 function capCrown(fit) {
-  const y0 = 1.662, z0 = -0.015, rx = 0.095, rz = 0.112, hF = fit ? 0.127 : 0.119, hB = fit ? 0.118 : 0.112, tiltB = 0.014;
+  const y0 = 1.657, z0 = -0.015, rx = 0.095, rz = 0.112, hF = fit ? 0.127 : 0.119, hB = fit ? 0.118 : 0.112, tiltB = 0.014;
   const at = (th, h, off = 0) => {
     const f = (Math.sin(th) + 1) / 2, phi = h * Math.PI / 2;
     const cr = Math.pow(Math.cos(phi), 0.62), top = Math.pow(Math.sin(phi), 0.95);
@@ -649,29 +682,34 @@ function hats(style, color, kind, product) {
     }
     const btn = add(ellipsoid(0.0085, 0.0045, 0.0085)); btn.position.copy(C.at(0, 1, 0.001));
     // band at the bottom of the crown
-    const band = []; for (let i = 0; i <= 64; i++) band.push(C.at(i / 64 * Math.PI * 2, 0.02, 0.0012));
+    const band = []; for (let i = 0; i <= 64; i++) band.push(C.at(i / 64 * Math.PI * 2, 0.012, 0.0012));
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(band, true), 96, 0.0016, 6, true), dark);
     // brim: its back edge follows the curve of the crown so it sits flush on the forehead.
     // curved for a dad cap / snapback, flat for a fitted cap
-    const front = C.at(Math.PI / 2, 0.02, 0), BW = 0.09, BL = 0.074;
-    const zIn = x => C.at(Math.acos(Math.max(-1, Math.min(1, x / 0.095))), 0.02, 0).z - 0.003;   // crown front at this x
-    const bendY = (x, z) => -(fit ? 0.35 : 2.4) * x * x - Math.max(0, z - zIn(x)) * (fit ? 0.05 : 0.16) - (fit ? 0 : 0.5) * Math.max(0, z - zIn(x)) ** 2;
-    const b = new THREE.Shape(), N = 24;
-    for (let i = 0; i <= N; i++) { const x = -BW + 2 * BW * i / N, z = zIn(x); i ? b.lineTo(x, -z) : b.moveTo(x, -z); }   // back edge along the crown
-    for (let i = 0; i <= N; i++) { const u = 1 - 2 * i / N, x = u * BW, z = zIn(x) + BL * Math.sqrt(Math.max(0, 1 - u * u)) ** 0.9; b.lineTo(x, -z); }
-    const bg = new THREE.ExtrudeGeometry(b, { depth: 0.0035, bevelEnabled: true, bevelThickness: 0.0016, bevelSize: 0.0016, bevelSegments: 2, curveSegments: 8 }).rotateX(-Math.PI / 2);
-    { const p = bg.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + bendY(p.getX(i), p.getZ(i))); bg.computeVertexNormals(); }
-    const brim = add(bg); brim.position.set(0, front.y - 0.001, 0);
+    const front = C.at(Math.PI / 2, 0, 0), BW = 0.092, BL = 0.074;
+    const zIn = x => C.at(Math.acos(Math.max(-1, Math.min(1, x / 0.095))), 0, 0).z - 0.004;   // crown front at this x
+    const bendY = (x, z) => { const d = Math.max(0, z - zIn(x)); return -(fit ? 0.35 : 2.4) * x * x * Math.min(1, d / 0.035) - d * (fit ? 0.05 : 0.16) - (fit ? 0 : 0.5) * d * d; };   // the back edge stays on the crown; the curve grows toward the front
+    // brim as a smooth grid: u across (-1..1), v from the crown (0) to the front edge (1); top, underside and edge
+    const NU = 48, NV = 16, TH = 0.0045, bp = (u, v, dy = 0) => { const x = u * BW, z = zIn(x) + v * BL * Math.sqrt(Math.max(0, 1 - u * u)) ** 0.9; return [x, bendY(x, z) + dy, z]; };
+    const pos = [], uvs = [], idx = [];
+    const sheet = (dy, flip) => { const o = pos.length / 3; for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { pos.push(...bp(-1 + 2 * i / NU, j / NV, dy)); uvs.push(i / NU, j / NV); }
+      for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const p = o + j * (NU + 1) + i, q = p + NU + 1; flip ? idx.push(p, p + 1, q, q, p + 1, q + 1) : idx.push(p, q, p + 1, q, q + 1, p + 1); } };
+    sheet(0, false); sheet(-TH, true);
+    { const o = pos.length / 3; for (let i = 0; i <= NU; i++) { const u = -1 + 2 * i / NU; pos.push(...bp(u, 1, 0), ...bp(u, 1, -TH)); uvs.push(i / NU, 1, i / NU, 1); }
+      for (let i = 0; i < NU; i++) { const p = o + i * 2; idx.push(p, p + 1, p + 2, p + 2, p + 1, p + 3); } }
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); bg.setIndex(idx); bg.computeVertexNormals();
+    const brim = add(bg); brim.position.set(0, front.y - 0.001, 0);   // joins the very bottom edge of the crown
     // rows of stitching on the brim, following its outline
     for (const k of [0.84, 0.64, 0.44]) {
-      const pts = []; for (let i = 0; i <= 40; i++) { const u = -0.94 + 1.88 * i / 40, x = u * BW * (0.55 + 0.4 * k), z = zIn(x) + BL * k * Math.sqrt(Math.max(0, 1 - (x / BW) ** 2)) ** 0.9; pts.push(V(x, 0.0055 + bendY(x, z), z)); }
+      const pts = []; for (let i = 0; i <= 40; i++) { const u = -0.94 + 1.88 * i / 40, x = u * BW * (0.55 + 0.4 * k), z = zIn(x) + BL * k * Math.sqrt(Math.max(0, 1 - (x / BW) ** 2)) ** 0.9; pts.push(V(x, 0.0007 + bendY(x, z), z)); }
       const st = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.00055, 4), dark);
       st.position.copy(brim.position); g.add(st);
     }
-    if (product && product.decal === 'tumpal') {
-      const ug = new THREE.ShapeGeometry(b, 8); ug.rotateX(-Math.PI / 2);
-      const q = ug.attributes.position, uv = ug.attributes.uv;
-      for (let i = 0; i < q.count; i++) { const x = q.getX(i), z = q.getZ(i); q.setY(i, bendY(x, z) - 0.0022); uv.setXY(i, x / (2 * BW) * 3 + 0.5, (z - zIn(x)) / 0.045); }
+    if (product && product.decal === 'tumpal') {   // songket motif under the brim
+      const up2 = [], uv2 = [], ix2 = [];
+      for (let j = 0; j <= 6; j++) for (let i = 0; i <= NU; i++) { const u = -0.95 + 1.9 * i / NU, v = 0.1 + 0.6 * j / 6; up2.push(...bp(u, v, -TH - 0.0008)); uv2.push(u * 1.5 + 0.5, j / 6); }
+      for (let j = 0; j < 6; j++) for (let i = 0; i < NU; i++) { const p = j * (NU + 1) + i, q = p + NU + 1; ix2.push(p, p + 1, q, q, p + 1, q + 1); }
+      const ug = new THREE.BufferGeometry(); ug.setAttribute('position', new THREE.Float32BufferAttribute(up2, 3)); ug.setAttribute('uv', new THREE.Float32BufferAttribute(uv2, 2)); ug.setIndex(ix2); ug.computeVertexNormals();
       const tx = motifTex('tumpal', '#c8a24a').clone(); tx.wrapT = THREE.ClampToEdgeWrapping; tx.needsUpdate = true;
       const under = new THREE.Mesh(ug, decalMat(tx)); under.position.copy(brim.position); g.add(under);
     }
