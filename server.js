@@ -3,6 +3,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { seed, checkPassword, createUser, hashPassword, rows, row, run } from './db.js';
+import { tryonEnabled, makeTryOn, TryOnError } from './tryon.js';
 
 const PORT = process.env.PORT || 3000;
 const SESSION_DAYS = 14;
@@ -84,8 +85,33 @@ app.get('/api/catalog', A(async (req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.json({
     brands: (await rows('SELECT * FROM brands ORDER BY sort, id')).map(parse),
-    products: (await rows('SELECT * FROM products ORDER BY sort, updated_at DESC')).map(parse)
+    products: (await rows('SELECT * FROM products ORDER BY sort, updated_at DESC')).map(parse),
+    tryon: tryonEnabled(),
+    models: (await rows('SELECT * FROM models ORDER BY sort, created_at')).map(parse)
   });
+}));
+
+/* ---------- AI photo try-on ---------- */
+app.post('/api/tryon', A(async (req, res) => {
+  if (!tryonEnabled()) return bad(res, 'Photo try-on is not switched on yet.', 503);
+  const b = req.body || {};
+  const ids = (Array.isArray(b.items) ? b.items : []).map(String).slice(0, 4);
+  const items = [];
+  for (const pid of ids) {
+    const r = await row('SELECT * FROM products WHERE id = ?', pid); if (!r) continue;
+    const p = parse(r);
+    const category = { Shirts: 'tops', Jackets: 'tops', Pants: 'bottoms' }[p.cat];
+    if (!category) continue;                                   // hats aren't supported by photo try-on
+    const photo = (p.photos || [])[p.tryonPhoto || 0];
+    if (!photo) return bad(res, `${p.name} has no product photo yet, so it can only be tried on in 3D.`);
+    items.push({ product: p, garmentImageId: photo, category });
+  }
+  if (!items.length) return bad(res, 'Pick a top or bottoms from the shop to try on.');
+  items.sort((a, b) => (a.category === 'tops' ? 0 : 1) - (b.category === 'tops' ? 0 : 1));
+  const model = b.modelId ? { modelId: String(b.modelId) } : b.photo ? { photo: String(b.photo) } : null;
+  if (!model) return bad(res, 'Pick a model or upload your photo.');
+  try { res.json(await makeTryOn({ model, items, ip: req.ip })); }
+  catch (e) { if (e instanceof TryOnError) return bad(res, e.message, e.code); throw e; }
 }));
 app.get('/img/:id', A(async (req, res) => {
   const im = await row('SELECT mime, bytes FROM images WHERE id = ?', req.params.id);
@@ -123,6 +149,7 @@ async function cleanProduct(b) {
   p.photos = (Array.isArray(b.photos) ? b.photos : []).filter(id => IMG.test(id)).slice(0, 12);
   p.graphics = (Array.isArray(b.graphics) ? b.graphics : []).filter(g => IMG.test(g.img)).slice(0, 8)
     .map(g => ({ img: g.img, place: PLACES.includes(g.place) ? g.place : 'front', pos: POS.includes(g.pos) ? g.pos : 'chest', widthCm: num(g.widthCm, 3, 50) || 24 }));
+  const tp = num(b.tryonPhoto, 0, 11); if (tp && tp < p.photos.length) p.tryonPhoto = tp;
   if (b.decal && ['rebung', 'malam', 'tumpal', 'pocket'].includes(b.decal)) p.decal = b.decal;
   if (b.lining && HEX.test(b.lining)) p.lining = b.lining;
   return p;
@@ -201,6 +228,20 @@ app.delete('/api/admin/brands/:id', need('admin'), A(async (req, res) => {
   const used = (await rows('SELECT data FROM products')).filter(r => JSON.parse(r.data).brand === req.params.id).length;
   if (used) return bad(res, `This label still has ${used} piece${used > 1 ? 's' : ''}. Move or delete them first.`);
   await run('DELETE FROM brands WHERE id = ?', req.params.id); res.json({ ok: true });
+}));
+
+/* ---------- admin: model photos for photo try-on ---------- */
+app.post('/api/admin/models', need(), A(async (req, res) => {
+  const img = String(req.body?.img || ''), name = str(req.body?.name, 60) || 'Model';
+  if (!IMG.test(img) || !(await row('SELECT id FROM images WHERE id = ?', img))) return bad(res, 'Upload the photo first.');
+  const id = crypto.randomBytes(6).toString('hex');
+  await run('INSERT INTO models (id, data, sort) VALUES (?, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM models))', id, JSON.stringify({ img, name }));
+  res.json({ id, img, name });
+}));
+app.delete('/api/admin/models/:id', need(), A(async (req, res) => {
+  const m = await row('SELECT data FROM models WHERE id = ?', req.params.id);
+  if (m) { await run('DELETE FROM models WHERE id = ?', req.params.id); await run('DELETE FROM images WHERE id = ?', JSON.parse(m.data).img); }
+  res.json({ ok: true });
 }));
 
 /* ---------- admin: people ---------- */

@@ -98,6 +98,11 @@ legend{font:500 22px var(--h);margin-bottom:6px;padding:0}
 .ph img{width:100%;height:100%;object-fit:cover}
 .ph .ctl{position:absolute;left:4px;right:4px;bottom:4px;display:flex;gap:4px;justify-content:space-between}
 .ph .ctl button{background:var(--paper);border:0;width:28px;height:28px;padding:0}
+.ph .ton{position:absolute;top:4px;right:4px;background:var(--gold);color:#16120a;font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:2px 6px}
+.ph .ctl button.on{background:var(--gold)}
+.mcard{border:1px solid var(--line);display:grid}
+.mcard img{width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--card)}
+.mcard div{padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .ph .cov{position:absolute;top:4px;left:4px;background:var(--ink);color:var(--paper);font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:2px 6px}
 .drop{border:1px dashed var(--mute);aspect-ratio:4/5;display:grid;place-items:center;text-align:center;font-size:13px;color:var(--mute);padding:10px;cursor:pointer;background:transparent}
 .drop:hover,.drop.over{border-color:var(--ink);color:var(--ink)}
@@ -163,6 +168,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <nav class="tabs" role="tablist" aria-label="Sections">
       <button role="tab" data-tab="pieces" aria-selected="true">Pieces</button>
       <button role="tab" data-tab="labels" aria-selected="false">Labels</button>
+      <button role="tab" data-tab="models" aria-selected="false">Models</button>
       <button role="tab" data-tab="people" aria-selected="false" id="tabPeople">People</button>
     </nav>
     <div class="who"><span id="whoName"></span><a href="/" target="_blank" rel="noopener">View shop ↗</a><button class="btn sm" id="pwBtn">Password</button><button class="btn sm" id="outBtn">Sign out</button></div>
@@ -190,6 +196,17 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
         <div class="acts"><button class="btn dk" id="lbSave">Save label</button><button class="btn" id="lbCancel">Cancel</button></div>
       </div>
       <div class="cards" id="llist"></div>
+    </div>
+    <div id="tab-models" hidden>
+      <div class="bar"><h2>Model photos</h2><button class="btn dk" id="addModel">+ Add model photo</button></div>
+      <div class="panel">
+        <p class="hintx">These are the people shoppers can pick for <b>photo try-on</b>. The AI dresses them in your product photos.</p>
+        <p class="hintx">For the best results, use a sharp, full-body photo (head to at least the knees) of someone standing and facing the camera, in simple fitted clothes, with a plain background.</p>
+        <p class="hintx">Only use photos of people who have agreed to it, such as your own photoshoots.</p>
+        <p class="hintx" id="tryonState"></p>
+      </div>
+      <input type="file" id="modelIn" accept="image/png,image/jpeg,image/webp" hidden>
+      <div class="cards" id="mlist"></div>
     </div>
     <div id="tab-people" hidden>
       <div class="bar"><h2>People</h2></div>
@@ -261,7 +278,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       </fieldset>
       <fieldset>
         <legend>Photos</legend>
-        <p class="hintx">The first photo is the cover in the shop. Photos show on the product card; the 3D model is still used in the fitting room.</p>
+        <p class="hintx">The first photo is the cover in the shop. Tap <b>AI</b> on the photo the AI should use for photo try-on. That photo works best as the garment on its own, from the front, flat or on a hanger, with a plain background.</p>
         <div class="photos" id="photos"></div>
         <input type="file" id="photoIn" accept="image/png,image/jpeg,image/webp" multiple hidden>
       </fieldset>

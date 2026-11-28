@@ -4,13 +4,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SETTINGS, RIWAYAT, CHETAK, SIZES, CATEGORIES, PAGE, STYLES, OWN_COLORS, PRODUCTS as DEFAULT_PRODUCTS, BRANDS as DEFAULT_BRANDS } from './data.js';
 
 /* ---------- catalogue: from the database when the server is running, else the built-in list ---------- */
-let PRODUCTS = DEFAULT_PRODUCTS, BRANDS = DEFAULT_BRANDS, LIVE = false;
+let PRODUCTS = DEFAULT_PRODUCTS, BRANDS = DEFAULT_BRANDS, LIVE = false, TRYON = false, MODELS = [];
 try {
   const r = await fetch('/api/catalog', { headers: { Accept: 'application/json' } });
   if (r.ok && (r.headers.get('content-type') || '').includes('json')) {
     const c = await r.json();
     if (Array.isArray(c.products)) {
-      BRANDS = c.brands; LIVE = true;
+      BRANDS = c.brands; LIVE = true; TRYON = !!c.tryon; MODELS = c.models || [];
       PRODUCTS = c.products.filter(p => p.colors && p.colors.length).map(p => ({ ...p, colors: p.colors.map(x => [x.name, x.hex, x.soldOut ? 1 : 0]) }));
     }
   }
@@ -428,7 +428,7 @@ function quickRead(cols) {
   if (acc.length === 2 && (sp < 40 || sp > 320)) return 'Colour read: two close colours, so the outfit looks tonal.';
   return 'Colour read: more than one strong colour. Try swapping one piece for a neutral.';
 }
-function renderStudio() {
+let renderStudio = function () {
   const items = SLOTS.map(([k]) => resolve(k)).filter(Boolean);
   $('#palette').innerHTML = items.map(i => `<i style="background:${i.color}" title="${esc(i.label)}"></i>`).join('');
   $('#read').textContent = quickRead(items.map(i => i.color));
@@ -463,6 +463,76 @@ function tryOn(pid, ci) {
   if (location.hash.slice(1) in PAGES) location.hash = 'fitting'; else document.getElementById('fitting').scrollIntoView();
   toast(p.name + ' is on the model.');
 }
+
+/* ---------- AI photo try-on ---------- */
+const pt = { on: false, who: null, own: null, busy: false, last: {} };
+const fitEl = document.querySelector('.fit');
+function photoPieces() {
+  // pieces from the shop in the Top and Bottoms slots; "Mine" means keep what the person is wearing in the photo
+  return ['top', 'bottom'].map(k => state.slots[k]).filter(s => s.src === 'shop').map(s => P(s.pid)).filter(Boolean);
+}
+function setView(on) {
+  pt.on = on;
+  fitEl.classList.toggle('photo-mode', on);
+  $('#pstage').hidden = $('#pctl').hidden = !on;
+  $('#vPhoto').setAttribute('aria-pressed', String(on)); $('#v3d').setAttribute('aria-pressed', String(!on));
+  if (on) renderPhoto(); else dirty = true;
+}
+function renderPhoto() {
+  if (!pt.who) pt.who = MODELS[0] ? MODELS[0].id : 'own';
+  $('#pmodels').innerHTML = MODELS.map(m => `<button class="pm" data-who="${m.id}" aria-pressed="${pt.who === m.id}" aria-label="Dress ${esc(m.name)}"><img src="${imgUrl(m.img)}" alt=""></button>`).join('') +
+    `<button class="pm own" data-who="own" aria-pressed="${pt.who === 'own'}">${pt.own ? `<img src="${pt.own}" alt="Your photo">` : 'Use my photo'}</button>`;
+  const pieces = photoPieces(), noPhoto = pieces.filter(p => !(p.photos && p.photos.length)), ok = pieces.filter(p => p.photos && p.photos.length);
+  const keep = ['top', 'bottom'].filter(k => state.slots[k].src !== 'shop').map(k => k === 'top' ? 'top' : 'bottoms');
+  const who = pt.who === 'own' ? 'you' : 'the model';
+  $('#pwhat').innerHTML = ok.length
+    ? `Dressing ${who} in <b>${ok.map(p => esc(p.name)).join('</b> and <b>')}</b>.${keep.length ? ` Keeping ${who === 'you' ? 'your' : 'their'} own ${keep.join(' and ')} from the pt.` : ''}`
+    : 'Pick a top or bottoms from the shop on the right, then make the pt.';
+  $('#pnote').textContent = (noPhoto.length ? `${noPhoto.map(p => p.name).join(', ')} ${noPhoto.length > 1 ? "don't" : "doesn't"} have a product photo yet, so ${noPhoto.length > 1 ? 'they' : 'it'} can only be tried in 3D. ` : '') +
+    (pt.who === 'own' ? 'Your photo is sent to our try-on partner (FASHN) to make the picture. MAKA doesn\'t keep it.' : 'Hats and shoes stay in the 3D view.');
+  $('#pgo').disabled = pt.busy || !ok.length || (pt.who === 'own' && !pt.own);
+  const key = resultKey(ok);
+  const img = $('#pimg'), empty = $('#pempty');
+  const show = pt.last[key] || (pt.who === 'own' ? pt.own : (MODELS.find(m => m.id === pt.who) || {}).img && imgUrl(MODELS.find(m => m.id === pt.who).img));
+  if (show) { img.src = show; img.alt = pt.last[key] ? 'AI photo of the outfit' : 'Photo to dress'; empty.hidden = true; }
+  else { img.removeAttribute('src'); empty.hidden = false; empty.innerHTML = '<b>Use your own photo</b><span>Upload a full-body photo of yourself standing and facing the camera. You\'ll see the pieces on you, next to the clothes you\'re already wearing.</span><button class="btn pri" data-pickown="1" style="justify-self:center;margin-top:8px">Upload a photo</button>'; }
+}
+const resultKey = ok => (pt.who === 'own' ? 'own:' + (pt.own || '').length : pt.who) + '|' + ok.map(p => p.id).join('+');
+async function shrinkPhoto(file) {
+  const src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("That file isn't a photo this browser can open.")); im.src = URL.createObjectURL(file); });
+  const k = Math.min(1, 1400 / Math.max(src.naturalWidth, src.naturalHeight));
+  const cv = document.createElement('canvas'); cv.width = Math.round(src.naturalWidth * k); cv.height = Math.round(src.naturalHeight * k);
+  cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height); URL.revokeObjectURL(src.src);
+  return cv.toDataURL('image/jpeg', 0.9);
+}
+async function makePhoto() {
+  const ok = photoPieces().filter(p => p.photos && p.photos.length); if (!ok.length || pt.busy) return;
+  pt.busy = true; $('#pbusy').hidden = false; $('#pgo').disabled = true;
+  $('#pbusyT').textContent = ok.length > 1 ? `Dressing ${pt.who === 'own' ? 'you' : 'the model'} in ${ok.length} pieces…` : `Dressing ${pt.who === 'own' ? 'you' : 'the model'}…`;
+  try {
+    const body = { items: ok.map(p => p.id), ...(pt.who === 'own' ? { photo: pt.own } : { modelId: pt.who }) };
+    const r = await fetch('/api/tryon', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Maka': '1' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'The photo try-on didn\'t work. Try again.');
+    pt.last[resultKey(ok)] = j.image;
+  } catch (err) { toast(err.message); }
+  pt.busy = false; $('#pbusy').hidden = true; renderPhoto();
+}
+$('#vPhoto').onclick = () => setView(true);
+$('#v3d').onclick = () => setView(false);
+$('#pgo').onclick = makePhoto;
+$('#pown').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { pt.own = await shrinkPhoto(f); pt.who = 'own'; renderPhoto(); } catch (err) { toast(err.message); }
+};
+$('#pmodels').addEventListener('click', e => {
+  const b = e.target.closest('[data-who]'); if (!b) return;
+  if (b.dataset.who === 'own' && (!pt.own || pt.who === 'own')) { $('#pown').click(); pt.who = 'own'; renderPhoto(); return; }
+  pt.who = b.dataset.who; renderPhoto();
+});
+$('#pstage').addEventListener('click', e => { if (e.target.closest('[data-pickown]')) $('#pown').click(); });
+const _renderStudio = renderStudio;
+renderStudio = function () { _renderStudio(); if (pt.on) renderPhoto(); };
 
 /* ---------- events ---------- */
 const go = id => { if (location.hash.slice(1) in PAGES) location.hash = id; else document.getElementById(id).scrollIntoView(); };
@@ -538,6 +608,7 @@ try { initShots(); initStage(); } catch (err) {
   document.querySelectorAll('.shot.loading').forEach(s => s.classList.remove('loading'));
 }
 if (gl) { fill(document.querySelector('[data-shot="hero"]'), true); fillAll(); }
+if (TRYON) { $('#viewSw').hidden = false; setView(true); }
 renderStudio();
 route();
 window.__maka = { ready: () => !queue.length && !pumping };

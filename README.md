@@ -50,6 +50,37 @@ Saving makes it live in the shop immediately.
 
 To add someone, go to admin → People. Give them a starting password privately. They can change it with the Password button.
 
+## Photo try-on (real photos, AI)
+
+The fitting room has two views:
+
+- **Real photo (AI):** a real photo of a person, dressed in your real product photo by FASHN's try-on AI.
+- **3D model:** the free 3D figure.
+
+The Real photo view appears once `FASHN_API_KEY` is set.
+
+**Set it up**
+1. Make an account at fashn.ai, buy a few credits, and create an API key. It costs about US$0.075 per new picture.
+2. Add `FASHN_API_KEY` to Render's environment variables and redeploy.
+3. In **admin → Models**, upload one to three model photos:
+   - Full body, standing, facing the camera.
+   - Fitted clothes and a plain background.
+   - Only photos of people who agreed to it.
+4. For each piece, upload a clean product photo: the garment alone, front view, flat or on a hanger. Tap **AI** on it in the editor.
+
+**How it behaves**
+- Shoppers pick a model, or upload their own full-body photo, then tap **Make the photo**.
+- Pieces set to "Mine" stay as they are in the photo. So shoppers can see a shop shirt with the black pants they're already wearing.
+- Their own photo is sent to FASHN to make the picture and is not saved by MAKA.
+- Results on MAKA's model photos are saved, so the same outfit never costs twice.
+- Tops, jackets and pants work. Hats and shoes stay in 3D.
+
+**Cost limits** (environment variables)
+- `TRYON_PER_HOUR`: new pictures per visitor per hour (default 10).
+- `TRYON_DAILY_LIMIT`: new pictures per day for the whole shop (default 150, about US$11 at most).
+
+**Test without spending credits:** run locally with `TRYON_MOCK=1`.
+
 ## Deploying for free: Render + Turso
 
 The website runs on **Render** (free web service). The database, including all photos and graphics, lives on **Turso** (free). Render's free servers lose any files on restart, so nothing is stored there.
@@ -70,6 +101,7 @@ The website runs on **Render** (free web service). The database, including all p
    - `TURSO_AUTH_TOKEN` = the token
    - `ADMIN_EMAIL` = your email
    - `ADMIN_PASSWORD` = a long password. Remove it after the first start.
+   - `FASHN_API_KEY` = optional, turns on photo try-on.
    - `NODE_VERSION` = `22`
 4. Deploy. Your link is `https://<name>.onrender.com`, and the admin is at `/admin`.
 
@@ -90,6 +122,7 @@ public/
   app.js          shop logic, fitting room, bag
   engine.js       the 3D model and clothes (three.js)
   data.js         starting catalogue, partner pages, page text
+  (tryon.js at the top level: the AI photo try-on, calls FASHN)
   admin.html/js   the admin
   three/          three.js library files
 ```

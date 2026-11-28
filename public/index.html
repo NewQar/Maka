@@ -188,6 +188,31 @@ section{padding:56px 0}
 .pick span{display:block;font-weight:600;padding:0 7px}
 .pick small{display:block;color:var(--mute);padding:0 7px}
 
+/* photo try-on */
+.viewsw{background:rgba(255,255,255,.1);border-color:rgba(233,241,236,.2);justify-self:start}
+.viewsw button{color:var(--on-forest)}
+.viewsw button[aria-pressed="true"]{background:var(--gold);color:#16120a}
+.pstage{position:relative;overflow:hidden;border-radius:22px;background:radial-gradient(90% 70% at 50% 38%,#fbfaf6,#dcd9cf);height:min(72vh,640px);display:grid;place-items:center}
+.pstage img{width:100%;height:100%;object-fit:contain}
+.pstage img:not([src]){display:none}
+.pbusy{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;background:rgba(251,250,246,.82);color:#111412;text-align:center;padding:20px}
+.pbusy small{color:#4c524e}
+.spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(0,0,0,.12);border-top-color:#111412;animation:spin .9s linear infinite}
+.pempty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#4c524e;padding:28px;gap:6px}
+.pempty b{color:#111412;font:700 22px var(--d)}
+.pctl{display:grid;gap:10px}
+.pmodels{display:flex;gap:8px;overflow-x:auto;padding:2px;scrollbar-width:none}
+.pm{flex:0 0 64px;height:84px;border-radius:12px;border:2px solid transparent;padding:0;overflow:hidden;background:rgba(255,255,255,.1);position:relative}
+.pm img{width:100%;height:100%;object-fit:cover;display:block}
+.pm[aria-pressed=true]{border-color:var(--gold)}
+.pm.own{display:grid;place-content:center;font-size:12px;font-weight:600;color:var(--on-forest);border:2px dashed rgba(233,241,236,.35);line-height:1.25;text-align:center;padding:4px}
+.pm.own[aria-pressed=true]{border-style:solid;border-color:var(--gold)}
+.pwhat{font-size:14.5px;color:rgba(233,241,236,.85)}
+.prow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.pnote{font-size:12.5px;color:rgba(233,241,236,.65);max-width:46ch}
+.photo-mode #stage,.photo-mode #turnRow,.photo-mode .mrow{display:none!important}
+@media(max-width:900px){.pstage{height:52vh}}
+
 /* marketplace */
 .shop{display:grid;grid-template-columns:240px minmax(0,1fr);gap:32px;align-items:start}
 .filters{position:sticky;top:84px;display:grid;gap:22px}
@@ -423,6 +448,18 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold sm" id="tryBag">Try on my bag</button><button class="btn ghost sm" id="resetStudio">Reset</button></div></div>
     <div class="studio">
       <div class="stagebox">
+        <div class="seg viewsw" id="viewSw" role="group" aria-label="Fitting room view" hidden><button id="vPhoto" aria-pressed="true">Real photo (AI)</button><button id="v3d" aria-pressed="false">3D model</button></div>
+        <div class="pstage" id="pstage" hidden>
+          <img id="pimg" alt="">
+          <div class="pbusy" id="pbusy" hidden><span class="spin"></span><b id="pbusyT">Dressing the model…</b><small>This takes about 15–40 seconds.</small></div>
+          <div class="pempty" id="pempty" hidden></div>
+        </div>
+        <div class="pctl" id="pctl" hidden>
+          <div class="pmodels" id="pmodels" role="group" aria-label="Who to dress"></div>
+          <p class="pwhat" id="pwhat"></p>
+          <div class="prow"><button class="btn gold" id="pgo">Make the photo</button><span class="pnote" id="pnote"></span></div>
+          <input type="file" id="pown" accept="image/png,image/jpeg,image/webp" hidden>
+        </div>
         <div class="stage" id="stage">
           <div class="ov tl"><div class="seg" role="group" aria-label="View mode"><button id="m2d" aria-pressed="false">2D</button><button id="m3d" aria-pressed="true">3D</button></div></div>
           <div class="ov tr">

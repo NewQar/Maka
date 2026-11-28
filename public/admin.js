@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const money = n => 'RM ' + (n % 1 ? Number(n).toFixed(2) : n);
-let me = null, products = [], brands = [];
+let me = null, products = [], brands = [], models = [], tryonOn = false;
 
 /* ---------- api ---------- */
 async function api(method, url, body) {
@@ -47,15 +47,16 @@ async function startApp() {
   await loadAll(); showTab('pieces');
 }
 async function loadAll() {
-  const c = await api('GET', '/api/catalog'); brands = c.brands;
+  const c = await api('GET', '/api/catalog'); brands = c.brands; models = c.models || []; tryonOn = !!c.tryon;
   products = await api('GET', '/api/admin/products');
   $('#pbrand').innerHTML = '<option value="">All labels</option>' + brands.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
   renderPieces(); renderLabels();
 }
 function showTab(t) {
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
-  for (const id of ['pieces', 'labels', 'people']) $('#tab-' + id).hidden = id !== t;
+  for (const id of ['pieces', 'labels', 'models', 'people']) $('#tab-' + id).hidden = id !== t;
   if (t === 'people') loadPeople();
+  if (t === 'models') renderModels();
 }
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 
@@ -176,15 +177,18 @@ async function upload(file, max, keepAlpha) {
 }
 // photos
 function renderPhotos() {
-  $('#photos').innerHTML = cur.photos.map((id, i) => `<div class="ph"><img src="/img/${id}" alt="Photo ${i + 1}">${i === 0 ? '<span class="cov">Cover</span>' : ''}
-    <div class="ctl"><button type="button" data-mv="${i}" data-d="-1" aria-label="Move earlier" ${i === 0 ? 'disabled' : ''}>←</button><button type="button" data-rmp="${i}" aria-label="Remove photo">✕</button><button type="button" data-mv="${i}" data-d="1" aria-label="Move later" ${i === cur.photos.length - 1 ? 'disabled' : ''}>→</button></div></div>`).join('') +
+  const ti = cur.tryonPhoto || 0, showTry = cur.cat !== 'Hats';
+  $('#photos').innerHTML = cur.photos.map((id, i) => `<div class="ph"><img src="/img/${id}" alt="Photo ${i + 1}">${i === 0 ? '<span class="cov">Cover</span>' : ''}${showTry && i === ti ? '<span class="ton">AI try-on</span>' : ''}
+    <div class="ctl"><button type="button" data-mv="${i}" data-d="-1" aria-label="Move earlier" ${i === 0 ? 'disabled' : ''}>←</button>${showTry ? `<button type="button" data-tp="${i}" class="${i === ti ? 'on' : ''}" aria-label="Use for AI try-on" aria-pressed="${i === ti}" style="width:auto;padding:0 6px;font-size:11px;font-weight:600">AI</button>` : ''}<button type="button" data-rmp="${i}" aria-label="Remove photo">✕</button><button type="button" data-mv="${i}" data-d="1" aria-label="Move later" ${i === cur.photos.length - 1 ? 'disabled' : ''}>→</button></div></div>`).join('') +
     `<button type="button" class="drop" id="photoDrop">+ Add photos<br>or drop them here</button>`;
 }
 $('#photos').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'photoDrop') return $('#photoIn').click();
-  if (b.dataset.rmp) { cur.photos.splice(+b.dataset.rmp, 1); dirty = true; renderPhotos(); }
-  if (b.dataset.mv) { const i = +b.dataset.mv, j = i + +b.dataset.d; [cur.photos[i], cur.photos[j]] = [cur.photos[j], cur.photos[i]]; dirty = true; renderPhotos(); }
+  const ti = cur.tryonPhoto || 0;
+  if (b.dataset.tp) { cur.tryonPhoto = +b.dataset.tp; dirty = true; renderPhotos(); }
+  if (b.dataset.rmp) { const i = +b.dataset.rmp; cur.photos.splice(i, 1); if (i === ti) cur.tryonPhoto = 0; else if (i < ti) cur.tryonPhoto = ti - 1; dirty = true; renderPhotos(); }
+  if (b.dataset.mv) { const i = +b.dataset.mv, j = i + +b.dataset.d; [cur.photos[i], cur.photos[j]] = [cur.photos[j], cur.photos[i]]; if (ti === i) cur.tryonPhoto = j; else if (ti === j) cur.tryonPhoto = i; dirty = true; renderPhotos(); }
 };
 async function addPhotos(files) {
   const drop = $('#photoDrop'); if (drop) drop.textContent = 'Uploading…';
@@ -325,6 +329,22 @@ $('#llist').onclick = async e => {
   if (b.dataset.el) openLabel(brands.find(x => x.id === b.dataset.el));
   if (b.dataset.dl) { if (!armed(b)) return; try { await api('DELETE', '/api/admin/brands/' + b.dataset.dl); await loadAll(); toast('Label deleted.'); } catch (err) { toast(err.message, true); } }
 };
+
+/* ---------- model photos ---------- */
+function renderModels() {
+  $('#tryonState').innerHTML = tryonOn ? '<b>Photo try-on is on.</b> Shoppers will see these models in the fitting room.' : '<b>Photo try-on is off.</b> It switches on when FASHN_API_KEY is set on the server. You can add model photos now.';
+  $('#mlist').innerHTML = models.map(m => `<div class="mcard"><img src="/img/${m.img}" alt="${esc(m.name)}"><div><b>${esc(m.name)}</b><button class="btn sm warn" data-dm="${m.id}">Remove</button></div></div>`).join('') || '<p class="empty">No model photos yet.</p>';
+}
+$('#addModel').onclick = () => $('#modelIn').click();
+$('#modelIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const name = (f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Model').slice(0, 40);
+  $('#addModel').disabled = true; $('#addModel').textContent = 'Uploading…';
+  try { const img = await upload(f, 1600, false); const m = await api('POST', '/api/admin/models', { img, name }); models.push(m); renderModels(); toast('Model photo added.'); }
+  catch (err) { toast(err.message, true); }
+  $('#addModel').disabled = false; $('#addModel').textContent = '+ Add model photo';
+};
+$('#mlist').onclick = async e => { const b = e.target.closest('[data-dm]'); if (!b || !armed(b, 'Tap again to remove')) return; try { await api('DELETE', '/api/admin/models/' + b.dataset.dm); models = models.filter(m => m.id !== b.dataset.dm); renderModels(); } catch (err) { toast(err.message, true); } };
 
 /* ---------- people ---------- */
 async function loadPeople() {
