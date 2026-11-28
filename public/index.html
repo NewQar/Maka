@@ -397,8 +397,51 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
+<link rel="stylesheet" href="intro.css">
+<script>try{var q=/[?&]intro\b/.test(location.search);if(q||!localStorage.getItem('maka-intro-seen'))document.documentElement.classList.add('intro-on')}catch(e){}</script>
 </head>
 <body>
+<div id="intro" role="dialog" aria-modal="true" aria-label="Welcome to MAKA">
+  <div class="glow"></div><div class="grain"></div>
+  <div class="bar"><span class="mark">MAKA</span><button class="skip" type="button">Skip intro <span aria-hidden="true">→</span></button></div>
+  <div class="cloud" aria-hidden="true"></div>
+  <section class="sc sc1"><div>
+    <span class="k">Kuala Lumpur</span>
+    <h2><span class="w"><span>Every</span></span> <span class="w"><span>street</span></span> <span class="w"><span>has</span></span> <span class="w"><span>a</span></span> <span class="w"><span><em>story.</em></span></span></h2>
+    <p class="sub">And the best ones are worn.</p></div>
+    <svg class="rebung" viewBox="0 0 1200 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 64 H1200 M10 60 L50 8 L90 60 M110 60 L150 8 L190 60 M210 60 L250 8 L290 60 M310 60 L350 8 L390 60 M410 60 L450 8 L490 60 M510 60 L550 8 L590 60 M610 60 L650 8 L690 60 M710 60 L750 8 L790 60 M810 60 L850 8 L890 60 M910 60 L950 8 L990 60 M1010 60 L1050 8 L1090 60 M1110 60 L1150 8 L1190 60"/></svg>
+  </section>
+  <section class="sc sc2"><div>
+    <span class="k">The makers</span>
+    <h2><span class="w"><span>Small</span></span> <span class="w"><span>studios.</span></span><br><span class="w"><span>Big</span></span> <span class="w"><span><em>ideas.</em></span></span></h2>
+    <p class="sub">Malaysia's best local labels, scattered across a hundred different shops.</p></div>
+  </section>
+  <section class="sc sc3"><div>
+    <span class="k">One place</span>
+    <h2><span class="w"><span>MAKA</span></span> <span class="w"><span>brings</span></span> <span class="w"><span>them</span></span> <span class="w"><span><em>together.</em></span></span></h2></div>
+  </section>
+  <section class="sc sc4"><div>
+    <svg class="fig" viewBox="0 0 220 360" aria-hidden="true"><g class="turn">
+      <circle cx="110" cy="52" r="26" fill="#c48b66"/>
+      <path class="cap" d="M82 48 Q84 18 110 18 Q136 18 138 48 Z M108 46 H160 Q158 54 138 54 H108 Z" fill="#d6a53a"/>
+      <rect x="99" y="74" width="22" height="16" fill="#c48b66"/>
+      <path class="tee" d="M62 92 Q110 80 158 92 L186 150 L162 160 L152 136 L152 210 H68 L68 136 L58 160 L34 150 Z" fill="#d6a53a"/>
+      <path d="M68 208 H152 L148 330 H116 L110 236 L104 330 H72 Z" fill="#1f2a3a"/>
+      <path d="M66 330 H106 V344 H60 Q60 334 66 330 Z M114 330 H154 Q160 334 160 344 H114 Z" fill="#f2f1ec"/>
+    </g></svg>
+    <span class="k">The fitting room</span>
+    <h2><span class="w"><span>Try</span></span> <span class="w"><span>it</span></span> <span class="w"><span>on</span></span> <span class="w"><span><em>first.</em></span></span></h2>
+    <p class="sub">Mix any piece with clothes you already own, on a 3D model you can turn around.</p></div>
+  </section>
+  <section class="sc sc5"><div>
+    <div class="logo5" aria-label="MAKA"><span>M</span><span>A</span><span>K</span><span>A</span><span>.</span></div>
+    <p class="sub">Quiet Malaysian streetwear, and a home for local labels.</p>
+    <button class="enter" type="button">Enter the shop</button></div>
+  </section>
+  <span class="chap" aria-hidden="true"></span>
+  <div class="prog" aria-hidden="true"><i></i></div>
+</div>
+<script src="intro.js"></script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6L5 8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
@@ -547,7 +590,7 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
 <footer id="mainFooter"><div class="wrap">
   <div class="cols">
     <div><div class="logo">MAKA</div><p style="margin-top:12px;max-width:36ch;opacity:.8">Quiet streetwear with Malaysian roots, and a home for local makers.</p><p style="margin-top:14px;font-size:14px;opacity:.7">Printed by <a href="#chetak" style="text-decoration:underline">Chetak Studio</a> · Media by <a href="#riwayat" style="text-decoration:underline">Riwayat</a></p></div>
-    <div><h5>Shop</h5><ul><li><a href="#drop">New drop</a></li><li><a href="#marketplace">Marketplace</a></li><li><a href="#fitting">Fitting room</a></li></ul></div>
+    <div><h5>Shop</h5><ul><li><a href="#drop">New drop</a></li><li><a href="#marketplace">Marketplace</a></li><li><a href="#fitting">Fitting room</a></li><li><a href="/?intro">Watch the intro</a></li></ul></div>
     <div><h5>Partners</h5><ul><li><a href="#riwayat">Riwayat</a></li><li><a href="#chetak">Chetak Studio</a></li><li id="adminLink" hidden><a href="/admin">Admin</a></li></ul></div>
     <div><h5>Contact</h5><ul><li id="mail"></li></ul></div>
   </div>

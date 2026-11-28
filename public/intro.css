@@ -1,0 +1,74 @@
+/* MAKA intro: a short story shown on a visitor's first visit (about 11 seconds, skippable) */
+#intro{display:none;position:fixed;inset:0;z-index:1000;background:#0f2a20;color:#eef3ee;overflow:hidden;font-family:var(--b);
+  --g:#d6a53a;--c:#efe7d4;transition:transform .9s cubic-bezier(.7,0,.2,1),opacity .9s}
+html.intro-on #intro{display:block}
+html.intro-on body{overflow:hidden}
+#intro.out{transform:translateY(-100%)}
+#intro .grain{position:absolute;inset:-50%;opacity:.07;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");animation:ig 1s steps(4) infinite}
+@keyframes ig{to{transform:translate(8%,5%)}}
+#intro .glow{position:absolute;width:90vmax;height:90vmax;left:50%;top:50%;translate:-50% -50%;border-radius:50%;background:radial-gradient(circle,rgba(214,165,58,.16),transparent 60%);transition:scale 2s,opacity 2s;scale:.6;opacity:.5}
+#intro.s3 .glow,#intro.s5 .glow{scale:1.1;opacity:1}
+
+/* top bar */
+#intro .bar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:20px 24px;z-index:3}
+#intro .mark{font:800 18px var(--d);letter-spacing:.18em;opacity:.85}
+#intro .skip{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.06);color:#fff;height:40px;padding:0 18px;border-radius:999px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px;backdrop-filter:blur(6px)}
+#intro .skip:hover{background:#fff;color:#0f2a20}
+#intro .prog{position:absolute;left:24px;right:24px;bottom:22px;height:2px;background:rgba(255,255,255,.15);border-radius:2px;z-index:3}
+#intro .prog i{display:block;height:100%;width:0;background:var(--g);border-radius:2px}
+#intro.run .prog i{width:100%;transition:width var(--len,11s) linear}
+#intro .chap{position:absolute;left:24px;bottom:36px;font:600 12px var(--b);letter-spacing:.16em;text-transform:uppercase;opacity:.6;z-index:3}
+
+/* scenes */
+#intro .sc{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:90px 24px;pointer-events:none;opacity:0;transition:opacity .6s}
+#intro .sc.on{opacity:1}
+#intro h2{font:800 clamp(40px,8.4vw,120px)/.98 var(--d);letter-spacing:-.035em;color:#fff;margin:0}
+#intro h2 em{font-style:normal;color:var(--g)}
+#intro .k{font:600 13px var(--b);letter-spacing:.2em;text-transform:uppercase;color:var(--g);margin-bottom:18px;display:block}
+#intro .w{display:inline-block;overflow:hidden;vertical-align:bottom;padding-bottom:.08em}
+#intro .w>span{display:inline-block;transform:translateY(110%);transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+#intro .sc.on .w>span{transform:none}
+#intro .sc .w:nth-child(2)>span{transition-delay:.08s}#intro .sc .w:nth-child(3)>span{transition-delay:.16s}#intro .sc .w:nth-child(4)>span{transition-delay:.24s}#intro .sc .w:nth-child(5)>span{transition-delay:.32s}
+#intro .sub{margin-top:22px;font-size:clamp(16px,1.8vw,21px);color:rgba(238,243,238,.75);max-width:34ch;margin-inline:auto;opacity:0;transform:translateY(10px);transition:.8s .5s}
+#intro .sc.on .sub{opacity:1;transform:none}
+
+/* 1: the bamboo-shoot (rebung) line draws itself */
+#intro .rebung{position:absolute;left:0;right:0;bottom:16vh;width:100%;height:70px;opacity:.9}
+#intro .rebung path{fill:none;stroke:var(--g);stroke-width:1.6;stroke-dasharray:3000;stroke-dashoffset:3000;transition:stroke-dashoffset 2.6s cubic-bezier(.4,0,.2,1)}
+#intro .sc.on .rebung path{stroke-dashoffset:0}
+
+/* 2: labels drifting, scattered */
+#intro .cloud{position:absolute;inset:0}
+#intro .ilab{position:absolute;left:var(--x);top:var(--y);font:700 clamp(15px,2vw,26px) var(--d);color:rgba(239,231,212,.55);white-space:nowrap;padding:8px 14px;border:1px solid rgba(239,231,212,.18);border-radius:999px;
+  transform:translate(-50%,-50%) rotate(var(--r));transition:left 1.2s cubic-bezier(.7,0,.2,1),top 1.2s cubic-bezier(.7,0,.2,1),transform 1.2s cubic-bezier(.7,0,.2,1),opacity .8s,color .8s;animation:drift 6s ease-in-out infinite alternate}
+@keyframes drift{to{translate:0 -14px}}
+/* 3: they all come together */
+#intro.s3 .ilab{left:50%;top:var(--ty);transform:translate(-50%,-50%) rotate(0) scale(.92);color:#fff;border-color:rgba(214,165,58,.6);background:rgba(214,165,58,.12);animation:none}
+#intro.s4 .ilab,#intro.s5 .ilab{opacity:0}
+#intro .sc3{align-items:start;padding-top:12vh}
+
+/* 4: the fitting room — a figure whose tee and cap change colour */
+#intro .fig{width:min(30vh,220px);height:auto;margin:0 auto 18px;display:block;overflow:visible}
+#intro .fig .tee,#intro .fig .cap{animation:swap 2.4s steps(1) infinite;transition:fill .3s}
+#intro .fig .cap{animation-delay:.6s}
+@keyframes swap{0%{fill:#d6a53a}25%{fill:#efe7d4}50%{fill:#b5402c}75%{fill:#3d5a80}}
+#intro .fig .turn{transform-origin:110px 0;animation:turn 2.4s ease-in-out infinite alternate}
+@keyframes turn{from{transform:scaleX(1)}to{transform:scaleX(.82)}}
+
+/* 5: logo */
+#intro .logo5{font:800 clamp(80px,19vw,260px)/.85 var(--d);letter-spacing:-.05em;color:#fff;display:flex;gap:.02em;justify-content:center}
+#intro .logo5 span{display:inline-block;transform:translateY(40%) scale(.9);opacity:0;transition:transform 1s cubic-bezier(.2,.8,.2,1),opacity .8s}
+#intro .sc.on .logo5 span{transform:none;opacity:1}
+#intro .logo5 span:nth-child(2){transition-delay:.07s}#intro .logo5 span:nth-child(3){transition-delay:.14s}#intro .logo5 span:nth-child(4){transition-delay:.21s}
+#intro .logo5 span:last-child{color:var(--g)}
+#intro .enter{pointer-events:auto;margin-top:30px;height:52px;padding:0 26px;border-radius:999px;border:0;background:var(--g);color:#16120a;font-weight:700;font-size:16px;opacity:0;transform:translateY(10px);transition:.7s .7s}
+#intro .sc.on .enter{opacity:1;transform:none}
+#intro .enter:hover{background:#fff}
+
+@media (max-width:640px){
+  #intro .ilab{font-size:14px;padding:6px 11px}
+  #intro .rebung{bottom:12vh;height:44px}
+}
+@media (prefers-reduced-motion:reduce){
+  #intro *{animation:none!important;transition-duration:.01s!important;transition-delay:0s!important}
+}
