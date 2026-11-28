@@ -19,12 +19,16 @@ export const RIWAYAT = {
   feedTitle: 'Latest from Riwayat',
   feedSub: 'Tap a post to watch it, and follow Riwayat for more.',
   team: [
-    { name: 'Faiz Rahman', role: 'Co-founder & Creative Director' },
-    { name: 'Ain Sulaiman', role: 'Head of Content' },
-    { name: 'Hafiz Noor', role: 'Videographer' },
-    { name: 'Syazana Yusuf', role: 'Brand Partnerships' }
+    { name: 'Naim Rudy', role: 'Co-founder' },
+    { name: 'Ammar Riwayat', role: 'Co-founder' },
+    { name: 'Irman', role: 'Lawyer' },
+    { name: 'Qardhawi', role: 'Team member' }
   ],
-  /* url: the real post link. Leave '' until you have it. */
+  tiktok: 'https://www.tiktok.com/@riwayatkitaaa',
+  instagram: '',
+  /* url: paste a TikTok video link (open the video > Share > Copy link), e.g.
+     https://www.tiktok.com/@riwayatkitaaa/video/1234567890123456789
+     It plays right on the site. Leave '' and the card opens Riwayat's TikTok profile. */
   social: [
     { type: 'TikTok', url: '', caption: 'Behind the seams', brand: 'MAKA × Chetak', featured: true },
     { type: 'Instagram', url: '', caption: 'Night market lookbook', brand: 'Riwayat × MAKA', featured: true },
@@ -49,10 +53,13 @@ export const CHETAK = {
     'We handle the whole chain: concept, artwork, sampling, printing, cutting, sewing. You handle the brand.'
   ],
   team: [
-    { name: 'Izwan Rashid', role: 'Founder & Lead Designer' },
-    { name: 'Siti Aisyah', role: 'Production Manager' },
-    { name: 'Dani Halim', role: 'Senior Printer' },
-    { name: 'Lina Osman', role: 'Quality & Finishing' }
+    { name: 'Haziq', role: 'Co-founder' },
+    { name: 'Syafiqah', role: 'Co-founder' },
+    { name: 'Qardhawi', role: 'Lead Designer' },
+    { name: 'Tom', role: 'Designer' },
+    { name: 'Pijol', role: 'Designer' },
+    { name: 'Din', role: 'Designer' },
+    { name: 'Elly', role: 'Sales' }
   ]
 };
 

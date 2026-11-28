@@ -183,8 +183,12 @@ function productCard(p) {
 }
 
 /* ---------- page sections ---------- */
-const postCard = p => `<article class="post"><div class="frame"><small>${esc(p.type)}</small><b>${esc(p.caption)}</b></div>
-  <div class="ep"><span>${esc(p.brand)}</span>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">Watch ↗</a>` : '<span>Coming soon</span>'}</div></article>`;
+const ttId = u => (String(u || '').match(/tiktok\.com\/@[^/]+\/(?:video|photo)\/(\d+)/) || [])[1];
+const postCard = p => {
+  const id = ttId(p.url), link = p.url || (p.type === 'Instagram' ? RIWAYAT.instagram : RIWAYAT.tiktok);
+  const top = id ? `<div class="frame tt"><iframe src="https://www.tiktok.com/embed/v2/${id}" title="${esc(p.caption)}" loading="lazy" allow="encrypted-media; fullscreen" allowfullscreen></iframe></div>` : `<div class="frame"><small>${esc(p.type)}</small><b>${esc(p.caption)}</b></div>`;
+  return `<article class="post">${top}<div class="ep"><span>${esc(p.brand)}</span>${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${p.url ? 'Watch' : 'See on ' + esc(p.type)} ↗</a>` : '<span>Coming soon</span>'}</div></article>`;
+};
 const labelCard = b => {
   const n = PRODUCTS.filter(p => p.brand === b.id).length;
   return `<div class="lab"><b>${esc(b.name)}</b><span class="t">${esc(b.type || '')}</span><span class="n">${esc(b.note || '')}</span>
@@ -208,6 +212,7 @@ function buildPage() {
   $('#stGrid').innerHTML = STREET.photos.map((f, i) => `<figure><img src="${esc(f.src)}" alt="${esc(f.title)}" style="object-position:${esc(f.pos || '50% 50%')}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async" width="900" height="1125">${f.credit ? `<a class="cr" href="${esc(f.creditUrl || 'https://unsplash.com')}" target="_blank" rel="noopener">Photo: ${esc(f.credit)}</a>` : ''}<figcaption><span><small>${esc(f.place || '')}</small><b>${esc(f.title)}</b></span>${f.cat ? `<button class="go" data-c="${esc(f.cat)}" data-go="1">Shop ${esc(f.cat.toLowerCase())}</button>` : ''}</figcaption></figure>`).join('');
   $('#dropRail').innerHTML = PRODUCTS.filter(p => p.brand === 'maka').map(productCard).join('') || '<p class="empty">No MAKA pieces yet.</p>';
   $('#rwPreview').innerHTML = RIWAYAT.social.filter(p => p.featured).slice(0, 3).map(postCard).join('');
+  document.querySelectorAll('[data-rwtt]').forEach(a => { a.href = RIWAYAT.tiktok; a.hidden = !RIWAYAT.tiktok; });
   $('#labelsGrid').innerHTML = BRANDS.map(labelCard).join('');
   $('#mnote').textContent = `Names and prices for the other labels come from each label's own online shop (checked ${SETTINGS.checked}). Sold-out colours can still go on the model. The 3D pieces show cut and colour; labels' own artwork only appears when they upload it.`;
   $('#sh').textContent = PAGE.story.title;
