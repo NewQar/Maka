@@ -33,7 +33,7 @@ async function fashn(modelImage, garmentImage, category) {
     throw new TryOnError(r.status === 401 ? 'Photo try-on is not set up correctly. (Check FASHN_API_KEY.)' : r.status === 402 ? 'Photo try-on is out of credits for now. Try the 3D view.' : 'The try-on service is busy. Try again in a minute.', 503);
   }
   const t0 = Date.now();
-  while (Date.now() - t0 < 150000) {
+  while (Date.now() - t0 < 120000) {
     await sleep(2000);
     const s = await (await fetch(API + '/status/' + j.id, { headers: auth })).json().catch(() => ({}));
     if (s.status === 'completed' && s.output && s.output[0]) return s.output[0];

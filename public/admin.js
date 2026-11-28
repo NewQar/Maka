@@ -166,7 +166,12 @@ async function shrink(file, max, keepAlpha) {
   URL.revokeObjectURL(src.src);
   let data = keepAlpha ? cv.toDataURL('image/png') : cv.toDataURL('image/webp', 0.86);
   if (!keepAlpha && !data.startsWith('data:image/webp')) data = cv.toDataURL('image/jpeg', 0.88);
-  if (keepAlpha && data.length > 6e6) data = cv.toDataURL('image/webp', 0.9);
+  // keep each upload under ~3 MB so it fits hosting limits (Vercel allows 4.5 MB per request)
+  if (data.length > 3.2e6) data = cv.toDataURL('image/webp', 0.9);
+  if (data.length > 3.2e6 || data.startsWith('data:image/png') && data.length > 3.2e6) {
+    const c2 = document.createElement('canvas'), k2 = Math.sqrt(3e6 / data.length); c2.width = Math.round(w * k2); c2.height = Math.round(h * k2);
+    c2.getContext('2d').drawImage(cv, 0, 0, c2.width, c2.height); data = c2.toDataURL(keepAlpha ? 'image/png' : 'image/jpeg', 0.85);
+  }
   return { data, width: w, height: h };
 }
 async function upload(file, max, keepAlpha) {

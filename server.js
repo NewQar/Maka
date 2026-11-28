@@ -258,9 +258,11 @@ app.delete('/api/admin/users/:id', need('admin'), A(async (req, res) => {
 
 /* ---------- pages ---------- */
 const pub = path.join(process.cwd(), 'public');
-app.get(['/admin', '/admin/'], (req, res) => res.sendFile(path.join(pub, 'admin.html')));
+app.get(['/admin', '/admin/'], (req, res) => res.redirect(302, '/admin.html'));
 app.use(express.static(pub, { extensions: ['html'], maxAge: '1h' }));
 app.use('/api', (req, res) => bad(res, 'Not found.', 404));
 
 await seed();
-app.listen(PORT, () => console.log(`MAKA is running on http://localhost:${PORT}  (admin: /admin)`));
+// On Vercel the app runs as a function; everywhere else it listens on a port.
+if (!process.env.VERCEL) app.listen(PORT, () => console.log(`MAKA is running on http://localhost:${PORT}  (admin: /admin)`));
+export default app;

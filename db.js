@@ -6,13 +6,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-let url = process.env.TURSO_DATABASE_URL;
+const env = process.env;
+let url = env.TURSO_DATABASE_URL || env.TURSO_URL || env.LIBSQL_URL;
 if (!url) {
-  const file = process.env.DATABASE_PATH || path.join(process.cwd(), 'data', 'maka.db');
+  // Vercel can't keep files, so without Turso the data only lasts until the function restarts.
+  if (env.VERCEL) console.warn('TURSO_DATABASE_URL is not set: using a temporary database that will be wiped. Connect Turso to keep your data.');
+  const file = env.DATABASE_PATH || (env.VERCEL ? '/tmp/maka.db' : path.join(process.cwd(), 'data', 'maka.db'));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   url = 'file:' + file;
 }
-export const client = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
+export const client = createClient({ url, authToken: env.TURSO_AUTH_TOKEN || env.TURSO_TOKEN || env.LIBSQL_AUTH_TOKEN });
 export const remote = !url.startsWith('file:');
 
 // small helpers: every call returns a promise
