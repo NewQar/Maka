@@ -1,7 +1,7 @@
 import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, FIGURES, HIJAB, setImageResolver } from './engine.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { SETTINGS, RIWAYAT, CHETAK, SIZES, CATEGORIES, PAGE, STYLES, OWN_COLORS, PRODUCTS as DEFAULT_PRODUCTS, BRANDS as DEFAULT_BRANDS } from './data.js';
+import { SETTINGS, RIWAYAT, CHETAK, SIZES, CATEGORIES, PAGE, STREET, STYLES, OWN_COLORS, PRODUCTS as DEFAULT_PRODUCTS, BRANDS as DEFAULT_BRANDS } from './data.js';
 
 /* ---------- catalogue: from the database when the server is running, else the built-in list ---------- */
 let PRODUCTS = DEFAULT_PRODUCTS, BRANDS = DEFAULT_BRANDS, LIVE = false, TRYON = false, MODELS = [];
@@ -204,6 +204,8 @@ function buildPage() {
     const list = PRODUCTS.filter(p => p.cat === c), rep = list.find(p => !(p.photos && p.photos.length)) || list[0];
     return `<button class="qc" data-c="${c}" data-go="1"><b>${c}<small>${list.length} piece${list.length === 1 ? '' : 's'}</small></b>${rep ? `<div class="shot" data-shot="${rep.id}-${firstCi(rep)}"></div>` : ''}</button>`;
   }).join('');
+  $('#stE').textContent = STREET.eyebrow; $('#stT').textContent = STREET.title; $('#stP').textContent = STREET.text;
+  $('#stGrid').innerHTML = STREET.photos.map((f, i) => `<figure><img src="${esc(f.src)}" alt="${esc(f.title)}" style="object-position:${esc(f.pos || '50% 50%')}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async" width="900" height="1125">${f.credit ? `<a class="cr" href="${esc(f.creditUrl || 'https://unsplash.com')}" target="_blank" rel="noopener">Photo: ${esc(f.credit)}</a>` : ''}<figcaption><span><small>${esc(f.place || '')}</small><b>${esc(f.title)}</b></span>${f.cat ? `<button class="go" data-c="${esc(f.cat)}" data-go="1">Shop ${esc(f.cat.toLowerCase())}</button>` : ''}</figcaption></figure>`).join('');
   $('#dropRail').innerHTML = PRODUCTS.filter(p => p.brand === 'maka').map(productCard).join('') || '<p class="empty">No MAKA pieces yet.</p>';
   $('#rwPreview').innerHTML = RIWAYAT.social.filter(p => p.featured).slice(0, 3).map(postCard).join('');
   $('#labelsGrid').innerHTML = BRANDS.map(labelCard).join('');

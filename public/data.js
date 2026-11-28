@@ -123,6 +123,29 @@ export const SIZES = { Shirts: ['S', 'M', 'L', 'XL'], Jackets: ['S', 'M', 'L', '
 export const CATEGORIES = ['All', 'Shirts', 'Jackets', 'Pants', 'Hats'];
 
 /* ---------- 5. PAGE ---------- */
+/* ---------- 5b. STREET PHOTOS (homepage "Worn in the city" section) ----------
+   Real photos so the homepage isn't all 3D. These are free Unsplash photos used as
+   placeholders until MAKA has its own shoot. To swap one:
+     src: put your photo in public/photos/ and write '/photos/your-file.jpg'
+          (or any full https link). Tall photos (portrait) work best.
+     pos: which part of the photo to keep when it's cropped ('50% 30%' = middle, near the top).
+     credit / creditUrl: who took it. Leave both '' for your own photos.
+     cat: which marketplace category the "Shop" button opens.
+   The first photo is the big one. */
+const U = (id, w = 1200) => `https://images.unsplash.com/${id}?w=${w}&q=80&auto=format&fit=crop`;
+export const STREET = {
+  eyebrow: 'Worn in the city',
+  title: 'Basics, on real people',
+  text: 'Plain tees, light jackets, everyday fits. This is the kind of wardrobe MAKA is made to sit in.',
+  photos: [
+    { src: U('photo-1753487050407-8e92c66d9af4', 1400), pos: '50% 30%', place: 'Sentul, KL', title: 'Light layers for the afternoon rain', cat: 'Jackets', credit: 'Muhammad Faiz Zulkeflee', creditUrl: 'https://unsplash.com/@fzeo' },
+    { src: U('photo-1602107525858-2de7d7cf21b3'), pos: '50% 25%', place: 'Everyday', title: 'The white tee', cat: 'Shirts', credit: 'John Arano', creditUrl: 'https://unsplash.com/@johnarano' },
+    { src: U('photo-1621446511130-0ed6519bfeb6'), pos: '50% 30%', place: 'Weekend', title: 'Grey crew neck', cat: 'Shirts', credit: 'Corey Watson', creditUrl: 'https://unsplash.com/s/photos/corey-watson-streetwear' },
+    { src: U('photo-1601995391856-a0df60b2c3dc'), pos: '50% 30%', place: 'Kuala Lumpur', title: 'All black, no noise', cat: 'Jackets', credit: 'afiq fatah', creditUrl: 'https://unsplash.com/@under_afiq' },
+    { src: U('photo-1520823591453-587fd10f9ae4'), pos: '50% 35%', place: 'Out late', title: 'Clean and simple', cat: 'Shirts', credit: 'Nathan Dumlao', creditUrl: 'https://unsplash.com/@nate_dumlao' }
+  ]
+};
+
 export const PAGE = {
   hero: { title: 'Quiet streetwear, rooted in Malaysia.', subtitle: 'Modern pieces that carry our culture without shouting it.', text: 'Our first batch: two shirts, a jacket and a cap, made in small numbers. Try any of it on next to the clothes you already own.' },
   perks: [['Free delivery', 'Across Malaysia, on every order'], ['Try before you buy', 'A 3D fitting room for every piece'], ['Backing local makers', 'Every label here is independent']],

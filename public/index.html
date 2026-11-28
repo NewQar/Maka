@@ -403,6 +403,27 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   .card h4{font-size:15px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+
+/* street photos */
+.stgrid{display:grid;grid-template-columns:1.25fr 1fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr));gap:12px;aspect-ratio:2/1;max-height:720px}
+.stgrid figure{position:relative;margin:0;overflow:hidden;border-radius:var(--r);background:var(--line);min-height:0}
+.stgrid figure:first-child{grid-row:span 2}
+.stgrid img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .6s ease}
+.stgrid figure:hover img{transform:scale(1.03)}
+.stgrid figcaption{position:absolute;inset:auto 0 0 0;padding:44px 16px 14px;color:#fff;background:linear-gradient(transparent,rgba(8,12,10,.72));display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.stgrid figcaption small{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.8}
+.stgrid figcaption b{display:block;font:600 17px/1.25 var(--d)}
+.stgrid figure:first-child figcaption b{font-size:clamp(20px,2vw,28px)}
+.stgrid .go{flex:none;height:34px;padding:0 14px;border-radius:999px;border:0;background:#fff;color:#111;font-weight:600;font-size:13px}
+.stgrid .go:hover{background:var(--gold)}
+.stgrid .cr{position:absolute;top:10px;right:10px;font-size:10.5px;color:#fff;background:rgba(0,0,0,.38);padding:2px 8px;border-radius:999px;opacity:.85}
+.stgrid .cr:hover{opacity:1}
+@media(max-width:899px){
+  .stgrid{display:flex;aspect-ratio:auto;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px;scrollbar-width:none}
+  .stgrid::-webkit-scrollbar{display:none}
+  .stgrid figure{flex:0 0 74%;aspect-ratio:4/5;scroll-snap-align:start}
+  .stgrid figure:first-child{flex-basis:84%}
+}
 </style>
 <link rel="stylesheet" href="intro.css">
 <script>try{var q=/[?&]intro\b/.test(location.search);if(q||!localStorage.getItem('maka-intro-seen'))document.documentElement.classList.add('intro-on')}catch(e){}</script>
@@ -489,6 +510,11 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   </div>
 
   <div class="wrap quick" id="quick" aria-label="Shop by category"></div>
+
+  <section id="street" class="street"><div class="wrap">
+    <div class="sh"><div><p class="eyebrow" id="stE"></p><h2 id="stT"></h2><p id="stP"></p></div></div>
+    <div class="stgrid" id="stGrid"></div>
+  </div></section>
 
   <section id="drop"><div class="wrap">
     <div class="sh"><div><p class="eyebrow">MAKA</p><h2>The first batch</h2><p>Two shirts, a jacket and a cap. Designed and printed by Chetak Studio, made in small numbers.</p></div>
