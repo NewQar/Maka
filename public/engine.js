@@ -170,7 +170,8 @@ export function fabric(hex, kind, extra = {}) {
   if (f.map) m.map = tex(f.map, f.rep / 8, true);
   if (pat) { // tile the uploaded pattern; garment UVs are in metres
     const t = pat.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; const s = 100 / Math.min(80, Math.max(2, +PATTERN.patternCm || 12));
-    t.repeat.set(s, s); t.needsUpdate = true; m.map = t; m.color = WHITE.clone(); m.sheenColor = new THREE.Color(0.25, 0.25, 0.25);
+    const cm = Math.min(80, Math.max(2, +PATTERN.patternCm || 12));
+    t.repeat.set(s, s); t.offset.set(-(PATTERN.px || 0) / cm, -(PATTERN.py || 0) / cm); t.rotation = (PATTERN.pr || 0) * Math.PI / 180; t.needsUpdate = true; m.map = t; m.color = WHITE.clone(); m.sheenColor = new THREE.Color(0.25, 0.25, 0.25);
   }
   Object.assign(m, extra);
   return m;
@@ -384,7 +385,27 @@ function motifTex(kind, color) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   return (decalCache[key] = t);
 }
-const decalMat = (map) => new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.7, alphaTest: 0.05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+// xf (optional) places an image of size w x h (m) inside a decal patch of size W x H, rotated by rot (radians);
+// anything outside the image is clipped, so the patch can be bigger than the picture.
+function decalMat(map, xf) {
+  const m = new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.7, alphaTest: 0.05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  if (xf) {
+    const t = map.clone(); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.center.set(0.5, 0.5);
+    t.rotation = xf.rot || 0; t.repeat.set(xf.W / xf.w * (xf.flipU ? -1 : 1), xf.H / xf.h * (xf.flipV ? -1 : 1)); t.needsUpdate = true; m.map = t;
+    m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\n if (vMapUv.x < 0.0 || vMapUv.x > 1.0 || vMapUv.y < 0.0 || vMapUv.y > 1.0) discard;\n#endif\n#include <map_fragment>'); };
+  }
+  return m;
+}
+// size of the patch a graphic needs (rotated pictures need a bigger patch), and its material
+function placed(gr) {
+  const tx = texFor(gr.img); if (!tx) return null;
+  const img = tx.image, w = clamp((+gr.widthCm || 24) / 100, 0.02, 0.6), h = w * (img.naturalHeight || img.height) / (img.naturalWidth || img.width);
+  const rot = (+gr.rot || 0) * Math.PI / 180, c = Math.abs(Math.cos(rot)), sn = Math.abs(Math.sin(rot));
+  const W = w * c + h * sn, H = w * sn + h * c;
+  return { tx, w, h, W, H, rot, x: (+gr.x || 0) / 100, mat: flip => decalMat(tx, { w, h, W, H, rot, ...flip }) };
+}
+const SH = (p, k, d = 1) => { const v = p && p.shape && +p.shape[k]; return v ? v : d; };
+const DT = (p, k) => p && p.details ? p.details[k] : undefined;
 
 const sleevePath = (s, len) => {
   const A = armOf(), a = s > 0 ? A : mirror(A);
@@ -432,10 +453,12 @@ function tops(style, color, kind, product) {
   add(hemRing(tPath, 0.985, rows[rows.length - 1][1] - 0.002, rows[rows.length - 1][2] - 0.002, hood ? 0.012 : 0.0065));
   const long = hood || ls;
   const sleeve = s => {
-    const sp = sleevePath(s, long ? 'long' : 'short');
+    const sp0 = sleevePath(s, long ? 'long' : 'short'), kL = clamp(SH(product, 'sleeveLen'), 0.5, long ? 1.05 : 1.8);
+    const sp = sp0.map(p => sp0[0].clone().lerp(p, kL));   // longer / shorter sleeve along its own direction
     const sProf = (hood ? [[0, 0.08, 0.084], [0.2, 0.084, 0.084], [0.5, 0.07, 0.07], [0.9, 0.06, 0.058], [1, 0.05, 0.048]]
       : ls ? [[0, 0.072, 0.076], [0.2, 0.074, 0.074], [0.5, 0.06, 0.062], [0.92, 0.05, 0.048], [1, 0.044, 0.041]]
         : [[0, 0.058, 0.062], [0.3, 0.07, 0.071], [0.8, 0.075, 0.072], [1, 0.079, 0.074]]).map(([t, a, b]) => [t, Math.max(a * fit.w, t < 0.5 ? 0.058 : 0.04), Math.max(b * fit.w, t < 0.5 ? 0.056 : 0.038)])
+      .map(([t, a, b]) => { const k = 1 + (clamp(SH(product, 'sleeveW'), 0.75, 1.5) - 1) * sstep(0, 0.4, t); return [t, a * k, b * k]; })
       .map(([t, a, b]) => FIG.hijab && t < 0.3 ? [t, Math.min(a, 0.058 + t * 0.05), Math.min(b, 0.058 + t * 0.05)] : [t, a, b]);
     const sf = long
       ? (t, a) => 0.003 * Math.exp(-(((t - 0.53) / 0.1) ** 2)) * (1 + Math.sin(t * 90 + a * 2 + Math.sin(a * 3 + t * 20))) + 0.004 * sstep(0.78, 1, t) * Math.sin(t * 150 + Math.sin(a * 3) * 2) + 0.002 * Math.sin(a * 5 + t * 9)
@@ -456,10 +479,11 @@ function tops(style, color, kind, product) {
     const dark = fabric(new THREE.Color(color).multiplyScalar(0.8).getStyle(), kind);
     const plk = new THREE.Mesh(tube({ path: tPath, prof: tProf, t0: 0.02, t1: 0.95, a0: Math.PI / 2 - 0.05, a1: Math.PI / 2 + 0.05, off: 0.006, n: 2.2, rings: 60, seg: 4, fold: drape }), dark);
     plk.castShadow = true; g.add(plk);
-    const snapM = fabric('#b9b3a6', 'leather', { metalness: 0.8, roughness: 0.3 });
+    const snapM = fabric(/^#[0-9a-f]{6}$/i.test(DT(product, 'buttonColor') || '') ? DT(product, 'buttonColor') : '#b9b3a6', 'leather', { metalness: 0.8, roughness: 0.3 });
     const curve = makeCurve(tPath);
-    for (let i = 0; i < 5; i++) {
-      const t = 0.12 + i * 0.18, c = curve.getPointAt(t), rz = herm(tProf, t, 2) + 0.006 + drape(t, Math.PI / 2) + 0.004;
+    const nS = clamp(Math.round(+DT(product, 'buttonCount') || 5), 2, 8);
+    for (let i = 0; i < nS; i++) {
+      const t = 0.12 + i * (0.72 / (nS - 1)), c = curve.getPointAt(t), rz = herm(tProf, t, 2) + 0.006 + drape(t, Math.PI / 2) + 0.004;
       const sn = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.004, 20), snapM); sn.rotation.x = Math.PI / 2; sn.position.set(c.x, c.y, c.z + rz); g.add(sn);
     }
   } else if (hood) {
@@ -475,22 +499,41 @@ function tops(style, color, kind, product) {
       const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 12), fabric('#c9c9c4', 'leather')); tip.position.set(0.037 * s, 1.29, 0.152); g.add(tip);
     }
   }
+  // graphics: x = cm to the right as you look at that face, y = cm down from the collar (or the shoulder seam on sleeves)
   for (const gr of (product && product.graphics) || []) {
-    const tx = texFor(gr.img); if (!tx) continue;
-    const img = tx.image, wM = clamp((+gr.widthCm || 24) / 100, 0.03, 0.5), hM = wM * (img.naturalHeight || img.height) / (img.naturalWidth || img.width);
-    const place = gr.place || 'front', mat = decalMat(tx);
+    const P = placed(gr); if (!P) continue;
+    const place = gr.place || 'front';
     if (place.endsWith('sleeve')) {
       const s = place === 'left-sleeve' ? 1 : -1, { sp, sProf, sf } = sleeve(s);
-      const len = makeCurve(sp).getLength(), tc = long ? 0.25 : 0.5, th = Math.min(hM / 2 / len, long ? 0.22 : 0.45);
-      const out = s > 0 ? 0 : Math.PI, r = herm(sProf, tc, 2), ha = Math.min(wM / 2 / r, 1.3);
-      g.add(new THREE.Mesh(tube({ path: sp, prof: sProf, t0: Math.max(0.02, tc - th), t1: Math.min(0.98, tc + th), a0: out - ha, a1: out + ha, off: 0.0018, rings: 16, seg: 20, decal: true, fold: (t, a) => Math.max(0, sf(t, a)) }), mat));
+      const len = makeCurve(sp).getLength(), yS = gr.y != null && gr.y !== '' ? +gr.y / 100 : len * (long ? 0.25 : 0.5);
+      const tc = clamp(yS / len, 0.03, 0.97), th = P.H / 2 / len;
+      const out = s > 0 ? 0 : Math.PI, r = herm(sProf, tc, 2), ac = out - P.x / r, ha = Math.min(P.W / 2 / r, 2.6);
+      g.add(new THREE.Mesh(tube({ path: sp, prof: sProf, t0: Math.max(0.0, tc - th), t1: Math.min(1, tc + th), a0: ac - ha, a1: ac + ha, off: 0.0018, rings: 18, seg: 24, decal: true, fold: (t, a) => Math.max(0, sf(t, a)) }), P.mat({ flipV: true })));
     } else {
-      const yc = { chest: 1.29, center: 1.15, low: 0.99 }[gr.pos || 'chest'] || 1.29, H = yt - yb;
-      const tc = clamp((yc - yb) / H, 0.12, 0.85), th = Math.min(hM / 2 / H, 0.4);
-      const ac = { front: Math.PI / 2, back: Math.PI * 1.5, 'left-side': 0, 'right-side': Math.PI }[place] ?? Math.PI / 2;
-      const side = place.endsWith('side'), rad = herm(tProf, tc, side ? 2 : 1), ha = Math.min(wM / 2 / rad, side ? 1.2 : 1.5);
-      g.add(new THREE.Mesh(tube({ path: tPath, prof: tProf, t0: Math.max(0.01, tc - th), t1: Math.min(0.97, tc + th), a0: ac - ha, a1: ac + ha, off: 0.0016, n: 2.2, rings: 24, seg: 36, decal: true, fold: drape }), mat));
+      const yc = gr.y != null && gr.y !== '' ? yt - +gr.y / 100 : ({ chest: 1.29, center: 1.15, low: 0.99 }[gr.pos || 'chest'] || 1.29), H = yt - yb;
+      const tc = clamp((yc - yb) / H, 0.02, 0.98), th = P.H / 2 / H;
+      const base = { front: Math.PI / 2, back: Math.PI * 1.5, 'left-side': 0, 'right-side': Math.PI }[place] ?? Math.PI / 2;
+      const side = place.endsWith('side'), rad = herm(tProf, tc, side ? 2 : 1), ac = base - P.x / rad, ha = Math.min(P.W / 2 / rad, 2.8);
+      g.add(new THREE.Mesh(tube({ path: tPath, prof: tProf, t0: Math.max(0.0, tc - th), t1: Math.min(0.99, tc + th), a0: ac - ha, a1: ac + ha, off: 0.0016, n: 2.2, rings: 28, seg: 40, decal: true, fold: drape }), P.mat()));
     }
+  }
+  // details: buttons / placket and chest pocket
+  const btn = DT(product, 'buttons');
+  if (btn && btn !== 'none' && !coach && !hood) {
+    const span = { placket: [0.04, 0.975], henley: [0.7, 0.975], polo: [0.78, 0.975] }[btn] || [0.7, 0.975];
+    const dark = fabric(new THREE.Color(color).multiplyScalar(0.88).getStyle(), kind);
+    const pl = new THREE.Mesh(tube({ path: tPath, prof: tProf, t0: span[0], t1: span[1], a0: Math.PI / 2 - 0.085, a1: Math.PI / 2 + 0.085, off: 0.0025, n: 2.2, rings: 40, seg: 6, fold: drape }), dark); pl.castShadow = true; g.add(pl);
+    const bm = fabric(/^#[0-9a-f]{6}$/i.test(DT(product, 'buttonColor') || '') ? DT(product, 'buttonColor') : '#efece4', 'leather', { roughness: 0.35 });
+    const n = clamp(Math.round(+DT(product, 'buttonCount') || (btn === 'placket' ? 6 : btn === 'henley' ? 3 : 2)), 1, 10), curve = makeCurve(tPath);
+    for (let i = 0; i < n; i++) {
+      const t = span[1] - 0.03 - (span[1] - 0.03 - span[0] - 0.02) * (n > 1 ? i / (n - 1) : 0), c = curve.getPointAt(t), rz = herm(tProf, t, 2) + 0.0035 + drape(t, Math.PI / 2);
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0058, 0.0058, 0.0028, 20), bm); b.rotation.x = Math.PI / 2; b.position.set(c.x, c.y, c.z + rz); g.add(b);
+    }
+    if (btn === 'polo') { const col = add(new THREE.TorusGeometry(0.092, 0.017, 12, 64)); col.rotation.x = Math.PI / 2 + 0.3; col.scale.set(1.05, 0.95, 0.45); col.position.set(0, yt - 0.004, -0.004); }
+  }
+  if (DT(product, 'pocket') && !(product && product.decal === 'pocket')) {
+    const pk = new THREE.Mesh(tube({ path: tPath, prof: tProf, t0: 0.62, t1: 0.74, a0: Math.PI / 2 - 0.78, a1: Math.PI / 2 - 0.36, off: 0.004, n: 2.2, rings: 8, seg: 10, fold: drape }), fabric(new THREE.Color(color).multiplyScalar(0.94).getStyle(), kind));
+    pk.castShadow = true; g.add(pk);
   }
   const dec = product && product.decal;
   if (dec === 'rebung') { // one line of bamboo shoots at the hem
@@ -525,13 +568,17 @@ function bottoms(style, color, kind, product) {
     relaxed: { prof: [[0, 0.098, 0.106], [0.15, 0.096, 0.108], [0.5, 0.092, 0.098], [0.85, 0.09, 0.095], [1, 0.09, 0.095]], t1: 1, fold: (t, a) => 0.004 * sstep(0.5, 1, t) * (1 + Math.sin(a * 5 + t * 3)) + 0.004 * sstep(0.9, 1, t) * (1 + Math.sin(t * 70 + a * 2)) },
     shorts: { prof: [[0, 0.098, 0.106], [0.15, 0.098, 0.108], [0.42, 0.102, 0.106]], t1: 0.42, fold: (t, a) => 0.004 * sstep(0.15, 0.42, t) * Math.sin(a * 6 + 0.8) }
   }[style];
+  const legs = {};
   for (const s of [1, -1]) {
     const lp = LEGPATH(s);
-    const prof = P.prof.map(([t, a, b]) => { const k = (1 + (fw - 1) * sstep(0.12, 0.35, t)) * (t < 0.4 ? FIG.legK : 1); return [t, a * k, b * k]; });
+    const legW = clamp(SH(product, 'legW'), 0.8, 1.5), hemW = clamp(SH(product, 'hemW'), 0.7, 1.6);
+    const prof = P.prof.map(([t, a, b]) => { const k = (1 + (fw - 1) * sstep(0.12, 0.35, t)) * (t < 0.4 ? FIG.legK : 1) * (1 + (legW - 1) * sstep(0.1, 0.35, t)) * (1 + (hemW - 1) * sstep(0.35, 1, t / P.t1)); return [t, a * k, b * k]; });
     const lg = { path: lp, prof, t1: P.t1, rings: Math.round(80 * P.t1), seg: 44, fold: P.fold };
     add(tube(lg));
     const e = prof[prof.length - 1];
     add(hemRing(lp, P.t1 - 0.004, e[1] + 0.002, e[2] + 0.002, 0.005));
+    if (DT(product, 'cuff')) { add(tube({ ...lg, t0: P.t1 - 0.06, t1: P.t1 - 0.002, off: 0.006, rings: 8 })); add(hemRing(lp, P.t1 - 0.06, e[1] + 0.006, e[2] + 0.006, 0.004)); }
+    legs[s] = lg;
     if (style === 'relaxed') add(tube({ ...lg, t0: 0.4, t1: 0.64, a0: Math.PI / 2 - 1.0, a1: Math.PI / 2 + 1.0, off: 0.004, rings: 16, seg: 24 }));
     if (style === 'wide') { // cargo pocket + flap on the outer thigh
       const out = s > 0 ? 0 : Math.PI;
@@ -570,6 +617,19 @@ function bottoms(style, color, kind, product) {
     const t = 0.94, c = makeCurve(cPath).getPointAt(t), rx = herm(cProf, t, 1) + 0.0075, rz = herm(cProf, t, 2) + 0.0075;
     const lp = add(new THREE.BoxGeometry(0.011, 0.04, 0.004));
     lp.position.set(Math.cos(a) * rx, c.y, Math.sin(a) * rz); lp.rotation.y = Math.PI / 2 - a;
+  }
+  // graphics: front/back of the seat, or the outer side of a leg. y = cm down from the waistband
+  for (const gr of (product && product.graphics) || []) {
+    const P = placed(gr); if (!P) continue;
+    const place = gr.place || 'front', yc = 1.058 - (gr.y != null && gr.y !== '' ? +gr.y : place.endsWith('leg') ? 30 : 12) / 100;
+    if (place.endsWith('leg')) {
+      const s = place === 'left-leg' ? 1 : -1, lg = legs[s], L = makeCurve(lg.path), top = lg.path[0].y, bot = lg.path[lg.path.length - 1].y;
+      const tc = clamp((top - yc) / (top - bot), 0.02, lg.t1 - 0.02), th = P.H / 2 / L.getLength(), r = herm(lg.prof, tc, 1), out = s > 0 ? 0 : Math.PI, ac = out - P.x / r, ha = Math.min(P.W / 2 / r, 2.6);
+      g.add(new THREE.Mesh(tube({ ...lg, t0: Math.max(0, tc - th), t1: Math.min(lg.t1, tc + th), a0: ac - ha, a1: ac + ha, off: 0.0016, rings: 18, seg: 24, decal: true }), P.mat({ flipV: true })));
+    } else {
+      const H = 1.058 - 0.745, tc = clamp((yc - 0.745) / H, 0.3, 0.98), th = P.H / 2 / H, base = place === 'back' ? Math.PI * 1.5 : Math.PI / 2, rad = herm(cProf, tc, 1), ac = base - P.x / rad, ha = Math.min(P.W / 2 / rad, 2.8);
+      g.add(new THREE.Mesh(tube({ path: cPath, prof: cProf, t0: Math.max(0, tc - th), t1: Math.min(1, tc + th), a0: ac - ha, a1: ac + ha, off: 0.0045, n: 2.1, rings: 18, seg: 30, decal: true }), P.mat()));
+    }
   }
   return g;
 }
@@ -642,8 +702,8 @@ function footwear(style, color, kind) {
 
 // a structured 6-panel crown: taller and more upright at the front, lower at the back,
 // squarer than a half sphere. at(theta, h, off) gives a point on it (theta PI/2 = front, h 0..1 = band..button).
-function capCrown(fit) {
-  const y0 = 1.657, z0 = -0.015, rx = 0.095, rz = 0.112, hF = fit ? 0.127 : 0.119, hB = fit ? 0.118 : 0.112, tiltB = 0.014;
+function capCrown(fit, kH = 1) {
+  const y0 = 1.657, z0 = -0.015, rx = 0.095, rz = 0.112, hF = (fit ? 0.127 : 0.119) * kH, hB = (fit ? 0.118 : 0.112) * kH, tiltB = 0.014;
   const at = (th, h, off = 0) => {
     const f = (Math.sin(th) + 1) / 2, phi = h * Math.PI / 2;
     const cr = Math.pow(Math.cos(phi), 0.62), top = Math.pow(Math.sin(phi), 0.95);
@@ -668,9 +728,10 @@ function capCrown(fit) {
 function hats(style, color, kind, product) {
   const g = new THREE.Group(), m = fabric(color, kind);
   const add = (geo, mat = m) => { const x = new THREE.Mesh(geo, mat); x.castShadow = x.receiveShadow = true; g.add(x); return x; };
+  let crown = null;
   if (style === 'cap' || style === 'fitted') {
     const fit = style === 'fitted', dark = fabric(new THREE.Color(color).multiplyScalar(0.62).getStyle(), kind);
-    const C = capCrown(fit);
+    const C = crown = capCrown(fit, clamp(SH(product, 'crownH'), 0.8, 1.25)), curveK = clamp(SH(product, 'brimCurve'), 0, 2.2);
     const cr = add(C.geo);
     // six panel seams from the button down to the band
     for (let k = 0; k < 6; k++) add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(C.meridian(Math.PI / 2 + k * Math.PI / 3, 0.0012)), 32, 0.0011, 5), dark);
@@ -686,9 +747,9 @@ function hats(style, color, kind, product) {
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(band, true), 96, 0.0016, 6, true), dark);
     // brim: its back edge follows the curve of the crown so it sits flush on the forehead.
     // curved for a dad cap / snapback, flat for a fitted cap
-    const front = C.at(Math.PI / 2, 0, 0), BW = 0.092, BL = 0.074;
+    const front = C.at(Math.PI / 2, 0, 0), BW = 0.092, BL = 0.074 * clamp(SH(product, 'brimL'), 0.6, 1.5);
     const zIn = x => C.at(Math.acos(Math.max(-1, Math.min(1, x / 0.095))), 0, 0).z - 0.004;   // crown front at this x
-    const bendY = (x, z) => { const d = Math.max(0, z - zIn(x)); return -(fit ? 0.35 : 2.4) * x * x * Math.min(1, d / 0.035) - d * (fit ? 0.05 : 0.16) - (fit ? 0 : 0.5) * d * d; };   // the back edge stays on the crown; the curve grows toward the front
+    const bendY = (x, z) => { const d = Math.max(0, z - zIn(x)); return -(fit ? 0.35 : 2.4) * curveK * x * x * Math.min(1, d / 0.035) - d * (fit ? 0.05 : 0.16) - (fit ? 0 : 0.5) * d * d; };   // the back edge stays on the crown; the curve grows toward the front
     // brim as a smooth grid: u across (-1..1), v from the crown (0) to the front edge (1); top, underside and edge
     const NU = 48, NV = 16, TH = 0.0045, bp = (u, v, dy = 0) => { const x = u * BW, z = zIn(x) + v * BL * Math.sqrt(Math.max(0, 1 - u * u)) ** 0.9; return [x, bendY(x, z) + dy, z]; };
     const pos = [], uvs = [], idx = [];
@@ -729,11 +790,31 @@ function hats(style, color, kind, product) {
   } else {
     const cp = [V(0, 1.64, -0.012), V(0, 1.779, -0.016)];
     add(tube({ path: cp, prof: byY(1.64, 1.779, [[1.64, 0.098, 0.112], [1.74, 0.09, 0.104], [1.768, 0.08, 0.093], [1.776, 0.05, 0.06], [1.779, 0.0, 0.0]]), seg: 56, rings: 30, fold: (t, a) => 0.002 * Math.sin(a * 4 + 1) * (1 - t) }));
-    const bp = [V(0, 1.648, -0.012), V(0, 1.608, -0.012)];
+    const bp = [V(0, 1.648, -0.012), V(0, 1.648 - 0.04 * clamp(SH(product, 'brimL'), 0.6, 1.5), -0.012)];
     add(tube({ path: bp, prof: [[0, 0.096, 0.11], [0.5, 0.128, 0.143], [1, 0.158, 0.172]], seg: 64, rings: 14, fold: (t, a) => 0.006 * t * Math.sin(a * 5 + 0.5) }));
     add(hemRing(bp, 0.995, 0.158, 0.172, 0.003));
     // stitched rings on the brim
     for (const t of [0.45, 0.75]) add(hemRing(bp, t, 0.096 + 0.062 * t, 0.11 + 0.062 * t, 0.0012), fabric(new THREE.Color(color).lerp(WHITE, 0.15).getStyle(), kind));
+  }
+  // graphics on the crown: front/back/left/right, x = cm to the right as you look at it, y = cm up from the band
+  for (const gr of (product && product.graphics) || []) {
+    const P = placed(gr); if (!P) continue;
+    const base = { front: Math.PI / 2, back: -Math.PI / 2, left: 0, right: Math.PI }[gr.place] ?? Math.PI / 2, R = 0.1, ARC = 0.16;
+    const yc = (gr.y != null && gr.y !== '' ? +gr.y : 4.5) / 100, thc = base - P.x / R, dth = P.W / 2 / R;
+    if (crown) {
+      const hc = clamp(yc / ARC, 0.05, 0.95), dh = P.H / 2 / ARC, NU = 24, NV = 16, pos = [], uv = [], idx = [];
+      for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
+        const th = thc - dth + 2 * dth * i / NU, h = clamp(hc - dh + 2 * dh * j / NV, 0.005, 0.99), p = crown.at(th, h, 0.0015);
+        pos.push(p.x, p.y, p.z); uv.push(1 - i / NU, j / NV);
+      }
+      for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const p = j * (NU + 1) + i, q = p + NU + 1; idx.push(p, p + 1, q, q, p + 1, q + 1); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+      g.add(new THREE.Mesh(geo, P.mat()));
+    } else {   // bucket hat crown
+      const cp = [V(0, 1.64, -0.012), V(0, 1.779, -0.016)], prof = byY(1.64, 1.779, [[1.64, 0.098, 0.112], [1.74, 0.09, 0.104], [1.768, 0.08, 0.093], [1.776, 0.05, 0.06], [1.779, 0.0, 0.0]]);
+      const tc = clamp(yc / 0.139, 0.05, 0.85), th = P.H / 2 / 0.139;
+      g.add(new THREE.Mesh(tube({ path: cp, prof, t0: Math.max(0, tc - th), t1: Math.min(0.9, tc + th), a0: thc - dth, a1: thc + dth, off: 0.0025, seg: 24, rings: 16, decal: true }), P.mat()));
+    }
   }
   return g;
 }
@@ -750,7 +831,7 @@ export function buildGarment(cat, style, color, kind, product, fig = 'man') {
 }
 function garment(cat, style, color, kind, product) {
   if (color && typeof color === 'object') {
-    PATTERN = color.pattern ? { hex: color.hex, pattern: color.pattern, patternCm: product && product.patternCm } : null;
+    PATTERN = color.pattern ? { hex: color.hex, pattern: color.pattern, patternCm: product && product.patternCm, px: product && +product.patternX || 0, py: product && +product.patternY || 0, pr: product && +product.patternRot || 0 } : null;
     try { return garment(cat, style, color.hex, kind, product); } finally { PATTERN = null; }
   }
   if (cat === 'top') return tops(style, color, kind, product);
@@ -776,3 +857,31 @@ export function rig(scene, shadows) {
   const rim = new THREE.DirectionalLight('#ffffff', 1.3); rim.position.set(-0.6, 2.4, -3); scene.add(rim);
 }
 export { THREE };
+
+/* ---------- where on a piece a point is (used by the admin to drag graphics onto the 3D preview) ----------
+   p is a point on the garment in its own space. Returns { place, x, y } in the same units the engine uses. */
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+const r05 = v => Math.round(v * 2) / 2;
+export function graphicAt(slot, style, p) {
+  if (slot === 'hat') {
+    const th = Math.atan2(p.z + 0.015, p.x), place = Math.abs(wrapA(th - Math.PI / 2)) < Math.PI / 4 ? 'front' : Math.abs(wrapA(th + Math.PI / 2)) < Math.PI / 4 ? 'back' : Math.abs(th) < Math.PI / 2 ? 'left' : 'right';
+    const base = { front: Math.PI / 2, back: -Math.PI / 2, left: 0, right: Math.PI }[place], h = (2 / Math.PI) * Math.asin(clamp((p.y - 1.657) / 0.118, 0, 1));
+    return { place, x: r05(-wrapA(th - base) * 10), y: r05(h * 16) };
+  }
+  if (slot === 'bottom') {
+    const y = r05((1.058 - p.y) * 100);
+    if (p.y > 0.86) { const a = Math.atan2(p.z, p.x), place = p.z >= 0 ? 'front' : 'back', base = place === 'front' ? Math.PI / 2 : -Math.PI / 2; return { place, x: r05(-wrapA(a - base) * 19), y }; }
+    const s = p.x >= 0 ? 1 : -1, a = Math.atan2(p.z, p.x - s * 0.105), out = s > 0 ? 0 : Math.PI;
+    return { place: s > 0 ? 'left-leg' : 'right-leg', x: r05(-wrapA(a - out) * 8.5), y };
+  }
+  const long = style !== 'tee', yt = style === 'hoodie' || style === 'coach' ? 1.494 : 1.486;
+  if (Math.abs(p.x) > 0.205 && p.y < 1.44) {
+    const s = p.x >= 0 ? 1 : -1, st = long ? V(0.152 * s, 1.392, 0) : V(0.16 * s, 1.418, 0);
+    const cx = st.x + s * (st.y - p.y) * (long ? 0.12 : 0.45), a = Math.atan2(p.z, p.x - cx), out = s > 0 ? 0 : Math.PI;
+    return { place: s > 0 ? 'left-sleeve' : 'right-sleeve', x: r05(-wrapA(a - out) * 7), y: r05(Math.hypot(p.x - st.x, p.y - st.y) * 100) };
+  }
+  const a = Math.atan2(p.z + 0.005, p.x);
+  const place = Math.abs(wrapA(a - Math.PI / 2)) < Math.PI / 4 ? 'front' : Math.abs(wrapA(a + Math.PI / 2)) < Math.PI / 4 ? 'back' : Math.abs(a) < Math.PI / 2 ? 'left-side' : 'right-side';
+  const base = { front: Math.PI / 2, back: -Math.PI / 2, 'left-side': 0, 'right-side': Math.PI }[place], rad = place.endsWith('side') ? 14 : 21;
+  return { place, x: r05(-wrapA(a - base) * rad), y: r05((yt - p.y) * 100) };
+}

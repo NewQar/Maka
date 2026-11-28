@@ -109,6 +109,14 @@ legend{font:500 22px var(--h);margin-bottom:6px;padding:0}
 .drop:hover,.drop.over{border-color:var(--ink);color:var(--ink)}
 .gfx{display:grid;gap:10px}
 .grow{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:start;border:1px solid var(--line);padding:10px}
+.grow.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.sliders{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 16px}
+.linkb{border:0;background:none;padding:0;text-decoration:underline;color:var(--ink);font:inherit;cursor:pointer}
+.sl{display:grid;gap:4px}.sl span{display:flex;justify-content:space-between;gap:8px}.sl output{font-variant-numeric:tabular-nums;color:var(--mute)}
+.sl input[type=range]{width:100%;accent-color:var(--ink)}
+.dragbtn[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#pvStage.placing{cursor:crosshair}
+.pvtip{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(17,20,18,.88);color:#fff;padding:8px 12px;font-size:13px;pointer-events:none}
 .grow .gi{width:72px;height:72px;background:repeating-conic-gradient(var(--card) 0 25%,var(--paper) 0 50%) 0 0/14px 14px;display:grid;place-items:center}
 .grow .gi img{max-width:100%;max-height:100%}
 .pvbox{position:sticky;top:0;align-self:start;display:grid;gap:10px}
@@ -270,7 +278,18 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
           <label for="fChest"><span>Chest width, cm (optional)</span><input type="number" id="fChest" data-f="chestCm" min="35" max="80" step="0.5" inputmode="decimal" placeholder="Pit to pit, size M"></label>
           <label for="fLen"><span>Body length, cm (optional)</span><input type="number" id="fLen" data-f="lengthCm" min="50" max="95" step="0.5" inputmode="decimal" placeholder="Collar to hem, size M"></label>
         </div>
+        <div class="sliders" id="shapeBox"></div>
         <p class="hintx" id="measHint">Measure size M laid flat. These override the fit above: about 50 cm chest is a slim tee, 56 cm relaxed, 60 cm or more is boxy and oversized.</p>
+      </fieldset>
+      <fieldset id="detBox">
+        <legend>Details</legend>
+        <div class="g3" id="detTop">
+          <label><span id="btnLbl">Buttons</span><select data-dt="buttons" id="dtButtons"><option value="none">None</option><option value="placket">Shirt placket (full)</option><option value="henley">Henley (3 at the neck)</option><option value="polo">Polo (2 + collar)</option></select></label>
+          <label><span>How many</span><input type="number" data-dt="buttonCount" min="1" max="10" step="1" placeholder="Auto" inputmode="numeric"></label>
+          <label><span>Button colour</span><input type="color" data-dt="buttonColor" value="#efece4"></label>
+        </div>
+        <label class="check" id="detPocket"><input type="checkbox" data-dt="pocket"> Chest pocket</label>
+        <label class="check" id="detCuff"><input type="checkbox" data-dt="cuff"> Turn-up cuffs at the hem</label>
       </fieldset>
       <fieldset>
         <legend>Colours</legend>
@@ -278,6 +297,11 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
         <div class="colors" id="colors"></div>
         <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap"><button class="btn sm" id="addColor">+ Add colour</button>
           <label for="fPat" id="patSize" style="max-width:220px"><span>Pattern size (cm per repeat)</span><input type="number" id="fPat" data-f="patternCm" min="2" max="80" step="1" placeholder="12" inputmode="numeric"></label></div>
+        <div class="sliders" id="patMove" hidden>
+          <label class="sl"><span>Move sideways <output data-o="patternX">0 cm</output></span><input type="range" data-f="patternX" min="-40" max="40" step="0.5" value="0"></label>
+          <label class="sl"><span>Move up / down <output data-o="patternY">0 cm</output></span><input type="range" data-f="patternY" min="-40" max="40" step="0.5" value="0"></label>
+          <label class="sl"><span>Rotate <output data-o="patternRot">0°</output></span><input type="range" data-f="patternRot" min="-180" max="180" step="1" value="0"></label>
+        </div>
         <input type="file" id="patIn" accept="image/png,image/jpeg,image/webp" hidden>
       </fieldset>
       <fieldset>
@@ -288,7 +312,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       </fieldset>
       <fieldset id="gfxBox">
         <legend>Graphics</legend>
-        <p class="hintx">Prints that go on the 3D model: front, back, sleeves or sides. Use a PNG with a transparent background so only the artwork shows.</p>
+        <p class="hintx">Prints on the 3D model. Use a PNG with a transparent background. Tap <b>Drag on model</b>, then drag the graphic on the 3D preview to put it exactly where you want, or fine-tune it with the sliders.</p>
         <div class="gfx" id="gfx"></div>
         <div><button class="btn sm" id="addGfx">+ Add graphic</button></div>
         <input type="file" id="gfxIn" accept="image/png,image/jpeg,image/webp" hidden>

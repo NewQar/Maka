@@ -125,7 +125,9 @@ const CATS = ['Shirts', 'Jackets', 'Pants', 'Hats'];
 const STYLES = { Shirts: ['tee', 'longsleeve', 'hoodie'], Jackets: ['coach', 'hoodie', 'longsleeve'], Pants: ['straight', 'wide', 'relaxed', 'shorts'], Hats: ['cap', 'fitted', 'bucket'] };
 const FABRICS = ['jersey', 'linen', 'fleece', 'nylon', 'cord', 'denim', 'twill', 'canvas'];
 const FITS = ['slim', 'regular', 'relaxed', 'oversized'];
-const PLACES = ['front', 'back', 'left-sleeve', 'right-sleeve', 'left-side', 'right-side'];
+const PLACES = ['front', 'back', 'left-sleeve', 'right-sleeve', 'left-side', 'right-side', 'left-leg', 'right-leg', 'left', 'right'];
+const SHAPE = { sleeveLen: [0.5, 1.8], sleeveW: [0.75, 1.5], legW: [0.8, 1.5], hemW: [0.7, 1.6], crownH: [0.8, 1.25], brimL: [0.6, 1.5], brimCurve: [0, 2.2] };
+const BUTTONS = ['none', 'placket', 'henley', 'polo'];
 const POS = ['chest', 'center', 'low'];
 const HEX = /^#[0-9a-f]{6}$/i, IMG = /^[a-f0-9]{24}$/;
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -149,7 +151,19 @@ async function cleanProduct(b) {
   if (!p.colors.length) throw new Error('Add at least one colour.');
   p.photos = (Array.isArray(b.photos) ? b.photos : []).filter(id => IMG.test(id)).slice(0, 12);
   p.graphics = (Array.isArray(b.graphics) ? b.graphics : []).filter(g => IMG.test(g.img)).slice(0, 8)
-    .map(g => ({ img: g.img, place: PLACES.includes(g.place) ? g.place : 'front', pos: POS.includes(g.pos) ? g.pos : 'chest', widthCm: num(g.widthCm, 3, 50) || 24 }));
+    .map(g => { const o = { img: g.img, place: PLACES.includes(g.place) ? g.place : 'front', pos: POS.includes(g.pos) ? g.pos : 'chest', widthCm: num(g.widthCm, 2, 60) || 24 };
+      for (const [k, lo, hi] of [['x', -40, 40], ['y', -5, 100], ['rot', -180, 180]]) { const v = num(g[k], lo, hi); if (v != null) o[k] = v; }
+      return o; });
+  // shape sliders (1 = standard), details, pattern placement
+  const shape = {}; for (const [k, [lo, hi]] of Object.entries(SHAPE)) { const v = num(b.shape && b.shape[k], lo, hi); if (v != null && v !== 1) shape[k] = v; }
+  if (Object.keys(shape).length) p.shape = shape;
+  const d = b.details || {}, det = {};
+  if (BUTTONS.includes(d.buttons) && d.buttons !== 'none') det.buttons = d.buttons;
+  const bc = num(d.buttonCount, 1, 10); if (bc) det.buttonCount = Math.round(bc);
+  if (HEX.test(d.buttonColor || '')) det.buttonColor = d.buttonColor.toLowerCase();
+  if (d.pocket) det.pocket = 1; if (d.cuff) det.cuff = 1;
+  if (Object.keys(det).length) p.details = det;
+  for (const [k, lo, hi] of [['patternX', -100, 100], ['patternY', -100, 100], ['patternRot', -180, 180]]) { const v = num(b[k], lo, hi); if (v && p.colors.some(c => c.pattern)) p[k] = v; }
   const tp = num(b.tryonPhoto, 0, 11); if (tp && tp < p.photos.length) p.tryonPhoto = tp;
   if (b.decal && ['rebung', 'malam', 'tumpal', 'pocket'].includes(b.decal)) p.decal = b.decal;
   if (b.lining && HEX.test(b.lining)) p.lining = b.lining;

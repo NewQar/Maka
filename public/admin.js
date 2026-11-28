@@ -1,4 +1,4 @@
-import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, setImageResolver } from './engine.js';
+import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, setImageResolver, graphicAt } from './engine.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -87,7 +87,20 @@ const STYLE_OPTS = {
 };
 const FABRICS = [['jersey', 'Cotton jersey (tees)'], ['linen', 'Linen / oxford'], ['fleece', 'Fleece (hoodies)'], ['nylon', 'Nylon (jackets)'], ['cord', 'Corduroy'], ['denim', 'Denim'], ['twill', 'Twill / chino'], ['canvas', 'Canvas / cargo']];
 const FITS = [['slim', 'Slim', 'Close to the body'], ['regular', 'Regular', 'Classic tee fit'], ['relaxed', 'Relaxed', 'Roomy, boxy'], ['oversized', 'Oversized', 'Big and dropped']];
-const PLACES = [['front', 'Front'], ['back', 'Back'], ['left-sleeve', 'Left sleeve'], ['right-sleeve', 'Right sleeve'], ['left-side', 'Left side'], ['right-side', 'Right side']];
+const PLACES_BY = {
+  top: [['front', 'Front'], ['back', 'Back'], ['left-sleeve', 'Left sleeve'], ['right-sleeve', 'Right sleeve'], ['left-side', 'Left side'], ['right-side', 'Right side']],
+  bottom: [['front', 'Front'], ['back', 'Back'], ['left-leg', 'Left leg'], ['right-leg', 'Right leg']],
+  hat: [['front', 'Front'], ['back', 'Back'], ['left', 'Left side'], ['right', 'Right side']]
+};
+const SLOT_OF_CAT = { Shirts: 'top', Jackets: 'top', Pants: 'bottom', Hats: 'hat' };
+const placesFor = () => PLACES_BY[SLOT_OF_CAT[cur.cat]];
+// shape sliders per kind of piece: [key, label, min, max]
+const SHAPES = {
+  top: [['sleeveLen', 'Sleeve length', 0.5, 1.8], ['sleeveW', 'Sleeve width', 0.75, 1.5]],
+  bottom: [['legW', 'Leg width', 0.8, 1.5], ['hemW', 'Hem: tapered ↔ flared', 0.7, 1.6]],
+  hat: [['crownH', 'Crown height', 0.8, 1.25], ['brimL', 'Brim length', 0.6, 1.5], ['brimCurve', 'Brim curve', 0, 2.2]]
+};
+const pct = v => Math.round(v * 100) + '%';
 const POS = [['chest', 'Chest height'], ['center', 'Middle'], ['low', 'Low, near hem']];
 $('#fFabric').innerHTML = FABRICS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
 let cur = null, editingId = null, dirty = false, pvColor = 0;
@@ -97,7 +110,7 @@ function openEditor(p) {
   editingId = p ? p.id : null;
   cur = p ? JSON.parse(JSON.stringify(p)) : blank();
   delete cur.id; delete cur.updated_at; delete cur.updated_by;
-  cur.photos ||= []; cur.graphics ||= [];
+  cur.photos ||= []; cur.graphics ||= []; cur.shape ||= {}; cur.details ||= {}; activeG = -1;
   dirty = false; pvColor = 0;
   $('#eTitle').textContent = p ? p.name : 'New piece';
   $('#eDel').hidden = !p; $('#eErr').textContent = '';
@@ -115,24 +128,53 @@ function fillForm() {
   if (!STYLE_OPTS[cur.cat].some(s => s[0] === cur.style)) cur.style = STYLE_OPTS[cur.cat][0][0];
   $('#fStyle').value = cur.style;
   const top = cur.cat === 'Shirts' || cur.cat === 'Jackets';
-  $('#fitBox').hidden = cur.cat === 'Hats'; $('#measBox').hidden = !top; $('#measHint').hidden = !top; $('#gfxBox').hidden = !top;
+  $('#fitBox').hidden = cur.cat === 'Hats'; $('#measBox').hidden = !top; $('#measHint').hidden = !top; $('#gfxBox').hidden = false;
+  renderShape(); renderDetails();
   $('#fits').innerHTML = FITS.map(([v, l, s]) => `<button type="button" data-fit="${v}" aria-pressed="${cur.fit === v}"><b>${l}</b><small>${s}</small></button>`).join('');
   renderColors(); renderPhotos(); renderGfx();
 }
 $('#eform').addEventListener('input', e => {
   const el = e.target.closest('[data-f]'); if (!el) return;
   const f = el.dataset.f;
-  cur[f] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.type === 'number' ? (el.value === '' ? '' : +el.value) : el.value;
-  if (f === 'cat') fillForm();
+  cur[f] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.type === 'number' || el.type === 'range' ? (el.value === '' ? '' : +el.value) : el.value;
+  showOutputs();
+  if (f === 'cat' || f === 'style') { if (f === 'cat') cur.graphics.forEach(g => { if (!placesFor().some(p => p[0] === g.place)) g.place = 'front'; }); fillForm(); }
   if (f === 'name') $('#eTitle').textContent = cur.name || 'New piece';
   dirty = true; refreshPreview();
 });
 $('#fits').onclick = e => { const b = e.target.closest('[data-fit]'); if (!b) return; cur.fit = b.dataset.fit; fillFitsOnly(); dirty = true; refreshPreview(); };
 const fillFitsOnly = () => document.querySelectorAll('[data-fit]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fit === cur.fit)));
 
+// shape sliders
+function renderShape() {
+  const slot = SLOT_OF_CAT[cur.cat], long = cur.style !== 'tee';
+  $('#shapeBox').innerHTML = SHAPES[slot].filter(([k]) => !(k === 'brimCurve' && cur.style === 'bucket')).map(([k, l, lo, hi]) => {
+    const mx = k === 'sleeveLen' && long ? 1.05 : hi, v = +(cur.shape[k] ?? 1);
+    return `<label class="sl"><span>${l} <output>${pct(v)}</output></span><input type="range" data-sh="${k}" min="${lo}" max="${mx}" step="0.01" value="${v}"></label>`;
+  }).join('') + `<p class="hintx" style="grid-column:1/-1">100% is the standard shape. <button type="button" class="linkb" id="shapeReset">Reset shape</button></p>`;
+}
+$('#shapeBox').addEventListener('input', e => { const el = e.target.closest('[data-sh]'); if (!el) return; cur.shape[el.dataset.sh] = +el.value; el.previousElementSibling.querySelector('output').textContent = pct(+el.value); dirty = true; refreshPreview(); });
+$('#shapeBox').addEventListener('click', e => { if (e.target.id === 'shapeReset') { cur.shape = {}; renderShape(); dirty = true; refreshPreview(); } });
+// details: buttons, pocket, cuffs
+function renderDetails() {
+  const slot = SLOT_OF_CAT[cur.cat], coach = cur.style === 'coach', hood = cur.style === 'hoodie';
+  $('#detBox').hidden = slot === 'hat' || (slot === 'top' && hood);
+  $('#detTop').hidden = slot !== 'top'; $('#detPocket').hidden = slot !== 'top' || coach; $('#detCuff').hidden = slot !== 'bottom';
+  $('#dtButtons').closest('label').hidden = coach; $('#btnLbl').textContent = 'Buttons';
+  document.querySelectorAll('[data-dt]').forEach(el => { const v = cur.details[el.dataset.dt]; if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? (el.type === 'color' ? '#efece4' : el.tagName === 'SELECT' ? 'none' : ''); });
+}
+$('#detBox').addEventListener('input', e => {
+  const el = e.target.closest('[data-dt]'); if (!el) return;
+  cur.details[el.dataset.dt] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.type === 'number' ? (el.value === '' ? undefined : +el.value) : el.value;
+  dirty = true; refreshPreview();
+});
+function showOutputs() {
+  document.querySelectorAll('#patMove [data-f]').forEach(el => { el.value = cur[el.dataset.f] ?? 0; const o = document.querySelector(`[data-o="${el.dataset.f}"]`); if (o) o.textContent = (+el.value) + (el.dataset.f === 'patternRot' ? '°' : ' cm'); });
+}
+
 // colours
 function renderColors() {
-  $('#patSize').hidden = !cur.colors.some(c => c.pattern);
+  $('#patSize').hidden = $('#patMove').hidden = !cur.colors.some(c => c.pattern); showOutputs();
   $('#colors').innerHTML = cur.colors.map((c, i) => `<div class="crow">
     ${c.pattern ? `<span class="pat" style="background-image:url(/img/${c.pattern})" title="Pattern"></span>` : `<input type="color" value="${c.hex}" data-ci="${i}" data-k="hex" aria-label="Colour ${i + 1}">`}
     <input type="text" value="${esc(c.name)}" data-ci="${i}" data-k="name" aria-label="Colour name" placeholder="Colour name">
@@ -221,28 +263,55 @@ $('#photos').addEventListener('dragover', e => { e.preventDefault(); $('#photoDr
 $('#photos').addEventListener('dragleave', () => $('#photoDrop')?.classList.remove('over'));
 $('#photos').addEventListener('drop', e => { e.preventDefault(); addPhotos([...e.dataTransfer.files].filter(f => f.type.startsWith('image/'))); });
 // graphics
+let activeG = -1;   // graphic being dragged on the preview
 function renderGfx() {
-  $('#gfx').innerHTML = cur.graphics.map((g, i) => `<div class="grow">
+  const slot = SLOT_OF_CAT[cur.cat], yLbl = slot === 'hat' ? 'Up from the band' : slot === 'bottom' ? 'Down from the waistband' : 'Down from the collar';
+  $('#gfx').innerHTML = cur.graphics.map((g, i) => {
+    const sleeve = (g.place || '').endsWith('sleeve'), yl = sleeve ? 'Down from the shoulder' : yLbl, ymax = slot === 'hat' ? 14 : slot === 'bottom' ? 90 : sleeve ? 60 : 70;
+    const yv = g.y ?? (slot === 'hat' ? 4.5 : slot === 'bottom' ? ((g.place || '').endsWith('leg') ? 30 : 12) : sleeve ? 10 : { chest: 19, center: 33, low: 49 }[g.pos || 'chest']);
+    const sl = (k, l, lo, hi, st, v, unit) => `<label class="sl"><span>${l} <output>${v}${unit}</output></span><input type="range" data-gi="${i}" data-k="${k}" min="${lo}" max="${hi}" step="${st}" value="${v}"></label>`;
+    return `<div class="grow ${activeG === i ? 'on' : ''}" data-row="${i}">
     <span class="gi"><img src="/img/${g.img}" alt="Graphic ${i + 1}"></span>
-    <div class="g3">
-      <label><span>Where</span><select data-gi="${i}" data-k="place">${PLACES.map(([v, l]) => `<option value="${v}" ${g.place === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label ${g.place.endsWith('sleeve') ? 'hidden' : ''}><span>Height</span><select data-gi="${i}" data-k="pos">${POS.map(([v, l]) => `<option value="${v}" ${g.pos === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label><span>Width (cm)</span><input type="number" min="3" max="50" step="0.5" value="${g.widthCm}" data-gi="${i}" data-k="widthCm" inputmode="decimal"></label>
+    <div style="display:grid;gap:10px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+        <label style="min-width:150px"><span>Where</span><select data-gi="${i}" data-k="place">${placesFor().map(([v, l]) => `<option value="${v}" ${g.place === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <button type="button" class="btn sm dragbtn" data-drag="${i}" aria-pressed="${activeG === i}">${activeG === i ? 'Done placing' : 'Drag on model'}</button>
+      </div>
+      <div class="sliders">
+        ${sl('x', 'Left ↔ right', -25, 25, 0.5, g.x ?? 0, ' cm')}
+        ${sl('y', yl, slot === 'hat' ? 0 : -2, ymax, 0.5, yv, ' cm')}
+        ${sl('rot', 'Rotate', -180, 180, 1, g.rot ?? 0, '°')}
+        ${sl('widthCm', 'Width', 2, slot === 'hat' ? 16 : 45, 0.5, g.widthCm ?? 24, ' cm')}
+      </div>
     </div>
-    <button type="button" class="x" data-rmg="${i}" aria-label="Remove graphic">✕</button></div>`).join('') || '<p class="hintx">No graphics yet.</p>';
+    <button type="button" class="x" data-rmg="${i}" aria-label="Remove graphic">✕</button></div>`;
+  }).join('') || '<p class="hintx">No graphics yet.</p>';
 }
+const faceTurn = p => ({ back: 180, 'left-sleeve': 70, 'left-side': 90, 'left-leg': 80, left: 90, 'right-sleeve': -70, 'right-side': -90, 'right-leg': -80, right: -90 }[p] || 0);
 $('#gfx').addEventListener('input', e => {
   const el = e.target; if (el.dataset.gi == null) return;
-  const g = cur.graphics[+el.dataset.gi]; g[el.dataset.k] = el.type === 'number' ? +el.value : el.value;
-  if (el.dataset.k === 'place') { renderGfx(); turnTo({ back: 180, 'left-sleeve': 70, 'left-side': 90, 'right-sleeve': -70, 'right-side': -90 }[g.place] || 0); }
+  const g = cur.graphics[+el.dataset.gi]; g[el.dataset.k] = el.type === 'range' || el.type === 'number' ? +el.value : el.value;
+  if (el.type === 'range') { const o = el.previousElementSibling.querySelector('output'); o.textContent = el.value + (el.dataset.k === 'rot' ? '°' : ' cm'); }
+  if (el.dataset.k === 'place') { delete g.y; delete g.x; renderGfx(); turnTo(faceTurn(g.place)); }
   dirty = true; refreshPreview();
 });
-$('#gfx').onclick = e => { const b = e.target.closest('[data-rmg]'); if (b) { cur.graphics.splice(+b.dataset.rmg, 1); dirty = true; renderGfx(); refreshPreview(); } };
+$('#gfx').onclick = e => {
+  const b = e.target.closest('[data-rmg]');
+  if (b) { cur.graphics.splice(+b.dataset.rmg, 1); activeG = -1; setPlacing(); dirty = true; renderGfx(); refreshPreview(); return; }
+  const d = e.target.closest('[data-drag]');
+  if (d) { const i = +d.dataset.drag; activeG = activeG === i ? -1 : i; setPlacing(); renderGfx(); if (activeG >= 0) turnTo(faceTurn(cur.graphics[i].place)); }
+};
+function setPlacing() {
+  const on = activeG >= 0; $('#pvStage').classList.toggle('placing', on);
+  let tip = $('#pvStage').querySelector('.pvtip');
+  if (on && !tip) { tip = document.createElement('div'); tip.className = 'pvtip'; $('#pvStage').appendChild(tip); }
+  if (tip) { if (on) tip.textContent = `Drag on the piece to move graphic ${activeG + 1}. Turn the model with the Front / Side / Back buttons.`; else tip.remove(); }
+}
 $('#addGfx').onclick = () => $('#gfxIn').click();
 $('#gfxIn').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   $('#addGfx').disabled = true; $('#addGfx').textContent = 'Uploading…';
-  try { const id = await upload(f, 1400, true); cur.graphics.push({ img: id, place: 'front', pos: 'chest', widthCm: 24 }); dirty = true; renderGfx(); refreshPreview(); turnTo(0); }
+  try { const id = await upload(f, 1400, true); const slot = SLOT_OF_CAT[cur.cat]; cur.graphics.push({ img: id, place: 'front', pos: 'chest', widthCm: slot === 'hat' ? 6 : slot === 'bottom' ? 10 : 24 }); activeG = cur.graphics.length - 1; setPlacing(); dirty = true; renderGfx(); refreshPreview(); turnTo(0); }
   catch (err) { toast(err.message, true); }
   $('#addGfx').disabled = false; $('#addGfx').textContent = '+ Add graphic';
 };
@@ -322,6 +391,29 @@ function refreshPreview(reframe) {
 }
 document.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { pvMode = b.dataset.pv; document.querySelectorAll('[data-pv]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); refreshPreview(true); });
 document.querySelectorAll('[data-turn]').forEach(b => b.onclick = () => turnTo(+b.dataset.turn));
+// dragging a graphic: find where the pointer meets the piece and turn that into place / x / y
+{
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let dragging = false;
+  const hit = e => {
+    if (!piece || activeG < 0) return null;
+    const r = R.domElement.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, cam);
+    const main = piece.children[0]; if (!main) return null;
+    const hits = ray.intersectObject(main, true).filter(h => h.object.material && !h.object.material.alphaTest);
+    return hits[0] ? main.worldToLocal(hits[0].point.clone()) : null;
+  };
+  const move = e => {
+    const p = hit(e); if (!p) return;
+    const g = cur.graphics[activeG], at = graphicAt(CAT_SLOT[cur.cat], cur.style, p);
+    if (g.place !== at.place) { g.place = at.place; }
+    g.x = at.x; g.y = at.y; dirty = true; refreshPreview();
+    clearTimeout(move.t); move.t = setTimeout(renderGfx, 120);
+  };
+  const el = () => R && R.domElement;
+  document.addEventListener('pointerdown', e => { if (activeG < 0 || !R || e.target !== el()) return; if (!hit(e)) return; dragging = true; ctl.enabled = false; el().setPointerCapture(e.pointerId); move(e); }, true);
+  document.addEventListener('pointermove', e => { if (dragging) move(e); });
+  document.addEventListener('pointerup', () => { if (dragging) { dragging = false; ctl.enabled = true; } });
+}
 
 /* ---------- labels ---------- */
 let editingLabel = null;
