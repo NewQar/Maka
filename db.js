@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS models (
   id TEXT PRIMARY KEY, data TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS tryon_log (
   ts INTEGER NOT NULL, ip TEXT, cached INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS images (
   id TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes BLOB NOT NULL, width INTEGER, height INTEGER,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, created_by INTEGER);
@@ -80,11 +81,25 @@ export async function seed() {
     await client.batch(stmts, 'write');
     console.log(`Loaded ${data.PRODUCTS.length} pieces and ${data.BRANDS.length} labels into the database.`);
   }
-  const users = Number((await row('SELECT COUNT(*) AS n FROM users')).n);
-  if (!users && process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
-    await createUser({ email: process.env.ADMIN_EMAIL, name: process.env.ADMIN_NAME || 'Admin', password: process.env.ADMIN_PASSWORD, role: 'admin' });
-    console.log(`Created admin account for ${process.env.ADMIN_EMAIL}. You can remove ADMIN_PASSWORD from the environment now.`);
-  } else if (!users) {
-    console.log('No accounts yet. Set ADMIN_EMAIL and ADMIN_PASSWORD and restart, or run: npm run create-admin -- you@example.com "a long password"');
+  // The admin account follows ADMIN_EMAIL / ADMIN_PASSWORD. Whenever ADMIN_PASSWORD changes on the host,
+  // the account is created or its password reset to match. A password changed inside the admin stays
+  // until ADMIN_PASSWORD is changed again.
+  const email = (process.env.ADMIN_EMAIL || '').trim(), pw = (process.env.ADMIN_PASSWORD || '').trim();
+  if (email && pw) {
+    if (pw.length < 10) { console.log('ADMIN_PASSWORD is too short. Use at least 10 characters.'); return; }
+    const mark = crypto.createHash('sha256').update(email.toLowerCase() + '\n' + pw).digest('hex');
+    const seen = await row("SELECT v FROM meta WHERE k = 'admin_env'");
+    const u = await row('SELECT id FROM users WHERE email = ?', email);
+    if (!u) {
+      await createUser({ email, name: process.env.ADMIN_NAME || 'Admin', password: pw, role: 'admin' });
+      console.log(`Created admin account for ${email}.`);
+    } else if (!seen || seen.v !== mark) {
+      await run("UPDATE users SET pass = ?, role = 'admin' WHERE id = ?", hashPassword(pw), u.id);
+      await run('DELETE FROM sessions WHERE user_id = ?', u.id);
+      console.log(`Admin password for ${email} reset from ADMIN_PASSWORD.`);
+    }
+    await run("INSERT INTO meta (k, v) VALUES ('admin_env', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", mark);
+  } else if (!Number((await row('SELECT COUNT(*) AS n FROM users')).n)) {
+    console.log('No accounts yet. Set ADMIN_EMAIL and ADMIN_PASSWORD and redeploy, or run: npm run create-admin -- you@example.com "a long password"');
   }
 }
