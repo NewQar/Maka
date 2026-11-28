@@ -388,7 +388,7 @@ const decalMat = (map) => new THREE.MeshStandardMaterial({ map, transparent: tru
 
 const sleevePath = (s, len) => {
   const A = armOf(), a = s > 0 ? A : mirror(A);
-  const st = V((0.168 + FIG.armDx) * s, 1.37, -0.002);
+  const st = len === 'short' ? V((0.168 + FIG.armDx) * s, 1.37, -0.002) : V((0.152 + FIG.armDx) * s, 1.392, -0.002);   // long sleeves start higher so the shoulder stays covered
   if (len === 'short') return [st, V((0.204 + FIG.armDx) * s, 1.30, -0.006), V((0.222 + FIG.armDx) * s, 1.205, -0.009)];
   return [st, a[1].clone().add(V(0.004 * s, 0, 0)), a[2].clone().add(V(0.004 * s, 0.012, 0))];
 };
@@ -411,7 +411,7 @@ function tops(style, color, kind, product) {
   const fit = fitOf(product);
   if (FIG.female) rows = rows.map(([y, rx, rz]) => [y, rx * (1 + (FIG.topK - 1) * sstep(1.22, 1.36, y)) * (1 + 0.07 * (1 - sstep(0.95, 1.1, y))), rz + 0.01 * Math.exp(-(((y - 1.26) / 0.07) ** 2))]);
   rows = rows.map(([y, rx, rz]) => {
-    const k = y < 1.4 ? fit.w : fit.w + (1 - fit.w) * sstep(1.4, yt, y);
+    const k0 = y < 1.4 ? fit.w : fit.w + (1 - fit.w) * sstep(1.4, yt, y), k = Math.max(k0, 0.98 * sstep(1.26, 1.33, y));   // slim fits never get tighter than the shoulders
     const y2 = y < 1.36 ? yt - (yt - y) * fit.l : y;
     return [y2, rx * k, rz * (1 + (k - 1) * 0.75)];
   });
@@ -444,6 +444,8 @@ function tops(style, color, kind, product) {
   for (const s of [1, -1]) {
     const { sp, sProf, sf } = sleeve(s);
     add(tube({ path: sp, prof: sProf, rings: long ? 70 : 24, seg: 40, fold: sf }));
+    // sleeve head: closes the top of the sleeve so no shoulder shows through the seam
+    const h0 = sProf[0], cap = add(ellipsoid(h0[1] * 1.01, 0.04, h0[2] * 1.01)); cap.position.copy(sp[0]).add(V(-0.004 * s, 0.004, 0));
     const e = sProf[sProf.length - 1];
     if (long) add(tube({ path: [sp[2].clone().add(V(0.003 * s, 0.04, -0.002)), sp[2].clone().add(V(0.004 * s, -0.012, 0.001))], prof: [[0, e[1] - 0.004, e[2] - 0.004], [1, e[1] - 0.008, e[2] - 0.008]], seg: 36, rings: 10, fold: hood ? (t, a) => 0.0011 * Math.sin(a * 70) : null }));
     add(hemRing(sp, 0.995, e[1], e[2], 0.0045));

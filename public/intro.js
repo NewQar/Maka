@@ -23,7 +23,7 @@
   const finish = () => {
     if (done) return; done = true;
     timers.forEach(clearTimeout); quiet();
-    try { localStorage.setItem('maka-intro-seen', '1'); } catch { }
+    try { localStorage.setItem('maka-intro-seen', '1'); if (/[?&]intro\b/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash); } catch { }
     el.classList.add('out');
     setTimeout(() => { html.classList.remove('intro-on'); el.remove(); document.removeEventListener('keydown', key); }, 950);
   };

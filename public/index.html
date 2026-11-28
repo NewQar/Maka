@@ -65,6 +65,9 @@ header.top{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--b
 .search input{width:100%;height:42px;border-radius:999px;border:1px solid var(--line);background:var(--surface);padding:0 16px 0 42px;font-size:15px}
 .search input:focus{outline:none;border-color:var(--ink)}
 .search svg{position:absolute;left:14px;top:11px;color:var(--mute)}
+.introbtn{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px 0 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-weight:600;font-size:14px;flex:none;white-space:nowrap}
+.introbtn .ic{width:16px;height:16px;color:var(--gold)}
+.introbtn:hover{background:var(--forest);border-color:var(--forest);color:var(--on-forest)}
 .bagbtn{position:relative;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:999px;border:1px solid var(--line);background:var(--surface);flex:none}
 .bagbtn .n{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:999px;background:var(--gold);color:#16120a;font:700 11px/20px var(--b);text-align:center;padding:0 5px}
 .bagbtn .n:empty{display:none}
@@ -367,7 +370,9 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   .rail{grid-auto-columns:64%}
   .fit{margin:0;border-radius:0;padding:32px 16px}
   .studio,.shop,.story,.partners,.ckabout,#modal,footer .cols,.ckp{grid-template-columns:1fr}
-  .stagebox{top:58px;z-index:5;background:var(--forest);padding-bottom:10px}
+  /* phones: only the model view stays pinned while the outfit controls scroll past underneath it */
+  .stagebox{display:contents}
+  .stage,.pstage{position:sticky;top:10px;z-index:5;box-shadow:0 -14px 0 12px var(--forest)}
   .stage{height:42vh}
   .turn label,.turn input,.palette{display:none}
   .stagebox{gap:8px}
@@ -389,6 +394,7 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   .bagbtn{display:none}
 }
 @media(max-width:520px){
+  .introbtn{padding:0;width:40px;justify-content:center}.introbtn span{display:none}
   .hero h1{font-size:46px}
   .grid{grid-template-columns:1fr 1fr;gap:20px 10px}
   .feed{grid-template-columns:1fr}
@@ -460,6 +466,7 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
       <a href="#drop">New drop</a><a href="#marketplace">Shop</a><a href="#fitting">Fitting room</a><a href="#labels">Labels</a><a href="#story">Story</a>
     </nav>
     <label class="search" for="q"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="q" placeholder="Search caps, tees, labels…" aria-label="Search the shop" autocomplete="off"></label>
+    <a class="introbtn" href="/?intro" aria-label="Replay the MAKA intro" title="Replay the intro"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg><span>Intro</span></a>
     <button class="bagbtn" id="bag" aria-label="Open bag"><svg class="ic"><use href="#i-bag"/></svg><span class="n" id="bagN"></span></button>
   </div>
 </header>
