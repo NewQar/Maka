@@ -1,0 +1,540 @@
+// MAKA fitting engine: procedural human model + garments, rendered with three.js
+import * as THREE from 'three';
+
+const Z = new THREE.Vector3(0, 0, 1);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/* ---------- smooth profile interpolation (cubic Hermite) ---------- */
+function herm(keys, t, k) {
+  const n = keys.length;
+  if (t <= keys[0][0]) return keys[0][k];
+  if (t >= keys[n - 1][0]) return keys[n - 1][k];
+  let i = 0; while (i < n - 2 && t > keys[i + 1][0]) i++;
+  const slope = j => {
+    if (j <= 0) return (keys[1][k] - keys[0][k]) / (keys[1][0] - keys[0][0]);
+    if (j >= n - 1) return (keys[n - 1][k] - keys[n - 2][k]) / (keys[n - 1][0] - keys[n - 2][0]);
+    return (keys[j + 1][k] - keys[j - 1][k]) / (keys[j + 1][0] - keys[j - 1][0]);
+  };
+  const t0 = keys[i][0], h = keys[i + 1][0] - t0, u = (t - t0) / h, u2 = u * u, u3 = u2 * u;
+  const v0 = keys[i][k], v1 = keys[i + 1][k], m0 = slope(i) * h, m1 = slope(i + 1) * h;
+  const lo = Math.min(v0, v1), hi = Math.max(v0, v1), sp = (hi - lo) * 0.25 + 0.002;
+  const v = (2 * u3 - 3 * u2 + 1) * v0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * v1 + (u3 - u2) * m1;
+  return Math.min(hi + sp, Math.max(lo - sp, v));
+}
+// profile keyed by world y on a straight vertical path
+const byY = (y0, y1, rows) => rows.map(([y, a, b]) => [(y - y0) / (y1 - y0), a, b]);
+
+function makeCurve(path) {
+  return path.length > 2 ? new THREE.CatmullRomCurve3(path, false, 'centripetal') : new THREE.LineCurve3(path[0], path[1]);
+}
+function frameAt(curve, t) {
+  const c = curve.getPointAt(t), T = curve.getTangentAt(t).normalize();
+  const S = new THREE.Vector3().crossVectors(T, Z);
+  if (S.lengthSq() < 1e-8) S.set(1, 0, 0);
+  S.normalize(); if (S.x < 0) S.negate();
+  const B = new THREE.Vector3().crossVectors(S, T).normalize(); if (B.z < 0) B.negate();
+  return { c, T, S, B };
+}
+
+/* ---------- the one shape primitive: an elliptical tube along a path ---------- */
+function tube(o) {
+  const { path, prof, seg = 48, rings = 60, t0 = 0, t1 = 1, a0 = 0, a1 = Math.PI * 2, off = 0, fold = null, n = 2, decal = false } = o;
+  const curve = makeCurve(path), len = curve.getLength();
+  const pos = [], uv = [], idx = [], centers = [];
+  const full = Math.abs(a1 - a0 - Math.PI * 2) < 1e-6;
+  const r = new THREE.Vector3(), rn = new THREE.Vector3();
+  for (let i = 0; i <= rings; i++) {
+    const t = t0 + (t1 - t0) * i / rings, f = frameAt(curve, t);
+    const rx = Math.max(0, herm(prof, t, 1)), rz = Math.max(0, herm(prof, t, 2));
+    centers.push(f.c);
+    for (let j = 0; j <= seg; j++) {
+      const a = a0 + (a1 - a0) * j / seg, ca = Math.cos(a), sa = Math.sin(a);
+      const cx = Math.sign(ca) * Math.pow(Math.abs(ca), 2 / n), sz = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / n);
+      r.copy(f.S).multiplyScalar(cx * rx).addScaledVector(f.B, sz * rz);
+      let d = off + (fold ? fold(t, a) : 0);
+      if (d && r.lengthSq() > 1e-10) { rn.copy(f.S).multiplyScalar(ca).addScaledVector(f.B, sa).normalize(); r.addScaledVector(rn, d); }
+      pos.push(f.c.x + r.x, f.c.y + r.y, f.c.z + r.z);
+      if (decal) uv.push(1 - j / seg, i / rings); else uv.push((a - a0) * (rx + rz) * 0.5, t * len);
+    }
+  }
+  for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) {
+    const a = i * (seg + 1) + j, b = a + seg + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  // make normals point outward
+  const mi = Math.floor(rings / 2), mj = Math.floor(seg / 2), vi = mi * (seg + 1) + mj;
+  const P = new THREE.Vector3().fromBufferAttribute(g.attributes.position, vi), N = new THREE.Vector3().fromBufferAttribute(g.attributes.normal, vi);
+  if (N.dot(P.sub(centers[mi])) < 0) {
+    for (let k = 0; k < idx.length; k += 3) { const s = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = s; }
+    g.setIndex(idx); g.computeVertexNormals();
+  }
+  if (full) { // weld the seam's normals
+    const nr = g.attributes.normal;
+    for (let i = 0; i <= rings; i++) {
+      const a = i * (seg + 1), b = a + seg;
+      const x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = Math.hypot(x, y, z) || 1;
+      nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l);
+    }
+  }
+  g.userData.curve = curve;
+  return g;
+}
+// thick rolled edge (hem, cuff, collar) at parameter t of a path
+function hemRing(path, t, rx, rz, thick) {
+  const f = frameAt(makeCurve(path), t);
+  const g = new THREE.TorusGeometry(1, thick / ((rx + rz) / 2), 10, 56);
+  const m = new THREE.Matrix4().makeBasis(f.S.clone().multiplyScalar(rx), f.B.clone().multiplyScalar(rz), f.T.clone().multiplyScalar((rx + rz) / 2));
+  m.setPosition(f.c); g.applyMatrix4(m); g.computeVertexNormals();
+  return g;
+}
+function ellipsoid(rx, ry, rz, opts = {}) {
+  const g = new THREE.SphereGeometry(1, opts.w || 48, opts.h || 32, 0, Math.PI * 2, opts.t0 || 0, opts.tl || Math.PI);
+  g.scale(rx, ry, rz); return g;
+}
+
+/* ---------- procedural fabric textures ---------- */
+function hash(x, y) { let h = x * 374761393 + y * 668265263; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) & 0xffff) / 0xffff; }
+function vnoise(x, y, p) { // tileable value noise, period p
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const g = (a, b) => hash(((a % p) + p) % p, ((b % p) + p) % p);
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return (g(xi, yi) * (1 - u) + g(xi + 1, yi) * u) * (1 - v) + (g(xi, yi + 1) * (1 - u) + g(xi + 1, yi + 1) * u) * v;
+}
+const S = 256;
+function canvasTex(fn, color = false) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const cx = cv.getContext('2d'), im = cx.createImageData(S, S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const v = fn(x, y), o = (y * S + x) * 4;
+    const c = Array.isArray(v) ? v : [v, v, v];
+    im.data[o] = c[0] * 255; im.data[o + 1] = c[1] * 255; im.data[o + 2] = c[2] * 255; im.data[o + 3] = 255;
+  }
+  cx.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  if (color) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const fbm = (x, y, sc, oct = 3) => { let v = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { v += a * vnoise(x * f / sc, y * f / sc, Math.round(S * f / sc)); a *= 0.5; f *= 2; } return v / 0.875; };
+const PAT = {
+  knit: (x, y) => { const col = x % 8, row = Math.floor(y / 6); const vv = Math.abs(col - 4) / 4; const sh = ((y % 6) / 6); return 0.35 + 0.4 * (1 - Math.abs(vv - sh)) + 0.12 * fbm(x, y, 16); },
+  slub: (x, y) => 0.45 + 0.22 * Math.sin(x * Math.PI / 3) * Math.sin(y * Math.PI / 3) + 0.3 * (fbm(x, y * 0.08, 8) - 0.5) + 0.1 * fbm(x, y, 4),
+  fleece: (x, y) => 0.3 + 0.55 * fbm(x, y, 6, 4),
+  twill: (x, y) => 0.5 + 0.32 * Math.sin((x + y) * Math.PI * 2 / 8) + 0.18 * (fbm(x, y, 4) - 0.5),
+  canvas: (x, y) => 0.5 + 0.2 * Math.sin(x * Math.PI * 2 / 6) * (y % 12 < 6 ? 1 : -1) + 0.2 * Math.sin(y * Math.PI * 2 / 6) + 0.12 * fbm(x, y, 4),
+  cord: (x, y) => 0.5 + 0.48 * Math.sin(x * Math.PI * 2 / 12) + 0.08 * fbm(x, y, 4),
+  grain: (x, y) => 0.5 + 0.45 * (fbm(x, y, 5, 4) - 0.5),
+  hair: (x, y) => 0.25 + 0.6 * fbm(x * 0.15, y * 3, 6, 3),
+  denimColor: (x, y) => { const s = 0.86 + 0.24 * fbm(x * 0.25, y * 2.5, 10, 3) + 0.08 * Math.sin((x + y) * Math.PI * 2 / 8); return [s, s, s]; }
+};
+const texCache = {};
+function tex(kind, rep, color = false) {
+  const key = kind + rep;
+  if (!texCache[key]) {
+    const base = texCache['_' + kind] || (texCache['_' + kind] = canvasTex(PAT[kind], color));
+    const t = base.clone(); t.repeat.set(rep, rep); t.needsUpdate = true; texCache[key] = t;
+  }
+  return texCache[key];
+}
+const FAB = {
+  jersey: { rough: 0.9, sheen: 0.7, bump: 'knit', rep: 24, bs: 1.1 },
+  linen: { rough: 0.95, sheen: 0.45, bump: 'slub', rep: 18, bs: 1.4 },
+  fleece: { rough: 1, sheen: 1, bump: 'fleece', rep: 14, bs: 1.2 },
+  denim: { rough: 0.85, sheen: 0.35, bump: 'twill', rep: 28, bs: 1.6, map: 'denimColor' },
+  twill: { rough: 0.9, sheen: 0.5, bump: 'twill', rep: 44, bs: 0.6 },
+  canvas: { rough: 0.95, sheen: 0.5, bump: 'canvas', rep: 34, bs: 0.6 },
+  leather: { rough: 0.45, sheen: 0, bump: 'grain', rep: 14, bs: 0.5, cc: 0.35 },
+  suede: { rough: 1, sheen: 0.9, bump: 'fleece', rep: 30, bs: 0.7 },
+  rubber: { rough: 0.7, sheen: 0, bump: 'grain', rep: 40, bs: 0.3 },
+  cord: { rough: 1, sheen: 1, bump: 'cord', rep: 12, bs: 1.5 },
+  nylon: { rough: 0.5, sheen: 0.25, bump: 'grain', rep: 50, bs: 0.25, cc: 0.2 },
+  satin: { rough: 0.35, sheen: 0.6, bump: 'twill', rep: 60, bs: 0.2 }
+};
+const WHITE = new THREE.Color(1, 1, 1);
+export function fabric(hex, kind, extra = {}) {
+  const f = FAB[kind] || FAB.jersey, c = new THREE.Color(hex);
+  const m = new THREE.MeshPhysicalMaterial({
+    color: c, roughness: f.rough, metalness: 0, side: THREE.DoubleSide,
+    sheen: f.sheen, sheenRoughness: 0.75, sheenColor: c.clone().lerp(WHITE, 0.35),
+    bumpMap: tex(f.bump, f.rep), bumpScale: f.bs, clearcoat: f.cc || 0, clearcoatRoughness: 0.6
+  });
+  if (f.map) m.map = tex(f.map, f.rep / 8, true);
+  Object.assign(m, extra);
+  return m;
+}
+
+/* ---------- body ---------- */
+const ARM = [V(0.176, 1.383, 0), V(0.222, 1.115, -0.015), V(0.258, 0.86, 0.01)];
+const LEG = [V(0.09, 0.97, 0), V(0.112, 0.50, 0.012), V(0.128, 0.085, -0.01)];
+const mirror = p => p.map(v => V(-v.x, v.y, v.z));
+const TORSO = byY(0.83, 1.48, [[0.83, 0.07, 0.06], [0.88, 0.165, 0.11], [0.95, 0.178, 0.115], [1.04, 0.152, 0.1], [1.10, 0.142, 0.095], [1.20, 0.155, 0.105], [1.29, 0.168, 0.115], [1.37, 0.178, 0.105], [1.42, 0.158, 0.085], [1.46, 0.075, 0.06], [1.48, 0.05, 0.05]]);
+const ARMP = [[0, 0.05, 0.052], [0.15, 0.048, 0.05], [0.42, 0.039, 0.042], [0.53, 0.035, 0.037], [0.66, 0.039, 0.037], [0.9, 0.028, 0.023], [1, 0.025, 0.02]];
+const LEGP = [[0, 0.1, 0.1], [0.12, 0.088, 0.092], [0.3, 0.078, 0.083], [0.5, 0.055, 0.058], [0.62, 0.058, 0.063], [0.85, 0.042, 0.043], [1, 0.033, 0.035]];
+
+function footShape(scale = 1, toe = 0.215, heel = -0.065, w = 0.05) {
+  const s = new THREE.Shape(), m = (x, z) => [x * scale, -z * scale];
+  s.moveTo(...m(0, heel));
+  s.bezierCurveTo(...m(w * 0.9, heel), ...m(w * 0.92, heel + 0.03), ...m(w * 0.9, -0.01));
+  s.bezierCurveTo(...m(w * 0.92, 0.05), ...m(w * 1.04, 0.09), ...m(w * 1.0, 0.12));
+  s.bezierCurveTo(...m(w * 1.0, toe - 0.02), ...m(w * 0.4, toe), ...m(-w * 0.15, toe - 0.004));
+  s.bezierCurveTo(...m(-w * 0.8, toe - 0.01), ...m(-w * 0.92, toe - 0.05), ...m(-w * 0.9, 0.1));
+  s.bezierCurveTo(...m(-w * 0.85, 0.05), ...m(-w * 0.82, 0.0), ...m(-w * 0.8, -0.02));
+  s.bezierCurveTo(...m(-w * 0.82, heel + 0.03), ...m(-w * 0.8, heel), ...m(0, heel));
+  return s;
+}
+function extrudeUp(shape, depth, bt, bs, segs = 5) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bt, bevelSize: bs, bevelSegments: segs, curveSegments: 28 });
+  g.rotateX(-Math.PI / 2); g.translate(0, bt, 0);
+  return g;
+}
+// shape the top of a foot/shoe: lower toward the toe, optional extra height at the heel
+function sculpt(g, base, toeLow, heelUp = 1, heelZ = 0) {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), z = p.getZ(i);
+    if (y > base) {
+      const k = (1 - (1 - toeLow) * sstep(0.02, 0.2, z)) * (1 + (heelUp - 1) * (1 - sstep(heelZ - 0.03, heelZ + 0.05, z)));
+      p.setY(i, base + (y - base) * k);
+    }
+  }
+  g.computeVertexNormals(); return g;
+}
+
+export const SKIN = [['Light', '#e6bfa0'], ['Medium', '#c48b66'], ['Tan', '#a26c49'], ['Deep', '#6b432c']];
+
+export function buildBody(skinHex) {
+  const grp = new THREE.Group();
+  const skin = new THREE.MeshPhysicalMaterial({ color: skinHex, roughness: 0.55, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(skinHex).lerp(new THREE.Color('#ffd9c4'), 0.5), bumpMap: tex('grain', 60), bumpScale: 0.15 });
+  const skinDark = skin.clone(); skinDark.color = new THREE.Color(skinHex).multiplyScalar(0.72);
+  const lipM = skin.clone(); lipM.color = new THREE.Color(skinHex).lerp(new THREE.Color('#9a4a42'), 0.2);
+  const hairM = new THREE.MeshStandardMaterial({ color: '#17110e', roughness: 0.65, bumpMap: tex('hair', 10), bumpScale: 2 });
+  const add = (g, m = skin, name) => { const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; if (name) mesh.name = name; grp.add(mesh); return mesh; };
+  add(tube({ path: [V(0, 0.83, 0), V(0, 1.48, -0.01)], prof: TORSO, n: 2.3, rings: 70 }));
+  for (const s of [1, -1]) {
+    add(ellipsoid(0.046, 0.046, 0.047).translate(0.178 * s, 1.382, -0.004));
+    const arm = s > 0 ? ARM : mirror(ARM);
+    add(tube({ path: arm, prof: ARMP, rings: 60, seg: 32 }));
+    const w = arm[2];
+    add(tube({ path: [w.clone().add(V(0, 0.01, 0)), w.clone().add(V(0.006 * s, -0.05, 0.008)), w.clone().add(V(0.012 * s, -0.105, 0.014))], prof: [[0, 0.018, 0.028], [0.3, 0.02, 0.043], [0.75, 0.016, 0.038], [0.95, 0.009, 0.022], [1, 0.002, 0.004]], seg: 28, rings: 24 }));
+    add(tube({ path: [w.clone().add(V(-0.004 * s, -0.015, 0.025)), w.clone().add(V(-0.008 * s, -0.045, 0.04)), w.clone().add(V(-0.008 * s, -0.07, 0.045))], prof: [[0, 0.012, 0.012], [0.7, 0.009, 0.009], [1, 0.002, 0.002]], seg: 16, rings: 12 }));
+    const leg = s > 0 ? LEG : mirror(LEG);
+    add(tube({ path: leg, prof: LEGP, rings: 70, seg: 36 }));
+    const foot = add(sculpt(extrudeUp(footShape(0.93), 0.018, 0.026, 0.016), 0.02, 0.4), skin, 'foot');
+    foot.position.set(0.128 * s, 0, -0.01); foot.rotation.y = 0.1 * s; if (s < 0) foot.scale.x = -1;
+  }
+  add(tube({ path: [V(0, 1.455, -0.012), V(0, 1.565, 0)], prof: [[0, 0.058, 0.054], [0.5, 0.052, 0.05], [1, 0.05, 0.05]], seg: 32, rings: 12 }));
+  add(tube({ path: [V(0, 1.53, 0.012), V(0, 1.672, -0.005)], prof: byY(1.53, 1.672, [[1.53, 0.03, 0.035], [1.536, 0.048, 0.062], [1.552, 0.058, 0.078], [1.585, 0.068, 0.086], [1.615, 0.074, 0.088], [1.645, 0.077, 0.09], [1.672, 0.078, 0.093]]), seg: 48, rings: 30 }));
+  add(ellipsoid(0.079, 0.093, 0.098).translate(0, 1.662, -0.012));
+  const nose = add(ellipsoid(0.0095, 0.019, 0.013)); nose.position.set(0, 1.621, 0.083); nose.rotation.x = -0.35;
+  for (const s of [1, -1]) { const e = add(ellipsoid(0.009, 0.026, 0.017)); e.position.set(0.079 * s, 1.638, -0.014); }
+  const brow = add(ellipsoid(0.056, 0.014, 0.018)); brow.position.set(0, 1.662, 0.07);
+  const lips = add(ellipsoid(0.02, 0.007, 0.01), lipM); lips.position.set(0, 1.579, 0.077);
+
+  const hair = add(ellipsoid(0.0855, 0.103, 0.106, { t0: 0, tl: 1.86 }), hairM, 'hair');
+  hair.position.set(0, 1.666, -0.014); hair.rotation.x = -0.42;
+  const top = add(ellipsoid(0.082, 0.045, 0.095), hairM, 'hairtop'); top.position.set(0, 1.722, -0.008); top.rotation.x = 0.12;
+  return grp;
+}
+
+/* ---------- uploaded images (graphics) ---------- */
+let imageFor = () => null;            // id -> loaded HTMLImageElement, set by the page
+export function setImageResolver(fn) { imageFor = fn; }
+const imgTex = new Map();
+function texFor(id) {
+  const img = imageFor(id); if (!img) return null;
+  if (!imgTex.has(id)) { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; imgTex.set(id, t); }
+  return imgTex.get(id);
+}
+
+/* ---------- fit ----------
+   fit presets scale the garment around the body. chestCm / lengthCm (size M, laid flat) override them.
+   1.0 = the relaxed boxy cut the models were built with (about 56 cm pit to pit, 70 cm long). */
+export const FITS = { slim: [0.9, 0.97], regular: [0.95, 1], relaxed: [1, 1], oversized: [1.09, 1.05] };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+export function fitOf(p) {
+  const f = FITS[(p && p.fit) || 'relaxed'] || FITS.relaxed;
+  const w = p && +p.chestCm ? +p.chestCm / 56 : f[0], l = p && +p.lengthCm ? +p.lengthCm / 70 : f[1];
+  return { w: clamp(w, 0.9, 1.3), l: clamp(l, 0.85, 1.25) };
+}
+
+/* ---------- garments ---------- */
+const decalCache = {};
+function graphicDecal() {
+  if (decalCache.g) return decalCache.g;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512; const c = cv.getContext('2d');
+  c.fillStyle = '#efe4cf'; c.beginPath(); c.arc(256, 210, 130, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#d9a21f'; c.beginPath(); c.arc(256, 210, 100, Math.PI, 0); c.fill();
+  c.strokeStyle = '#efe4cf'; c.lineWidth = 10; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(120, 230 + i * 26); c.lineTo(392, 230 + i * 26); c.stroke(); }
+  c.fillStyle = '#efe4cf'; c.font = '700 84px Unbounded, Arial Black, sans-serif'; c.textAlign = 'center'; c.fillText('PASAR', 256, 440);
+  c.font = '500 28px DM Sans, Arial, sans-serif'; c.fillText('KUALA LUMPUR · EST. 2026', 256, 486);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return (decalCache.g = t);
+}
+
+function motifTex(kind, color) {
+  const key = kind + color; if (decalCache[key]) return decalCache[key];
+  const cv = document.createElement('canvas'), c = cv.getContext('2d');
+  if (kind === 'rebung' || kind === 'tumpal') { // row of bamboo-shoot triangles in songket gold
+    cv.width = 512; cv.height = 64; c.strokeStyle = color; c.fillStyle = color; c.lineWidth = 3;
+    for (let i = 0; i < 8; i++) {
+      const x = i * 64;
+      c.beginPath(); c.moveTo(x + 6, 54); c.lineTo(x + 32, 6); c.lineTo(x + 58, 54); c.closePath(); c.stroke();
+      c.beginPath(); c.moveTo(x + 20, 54); c.lineTo(x + 32, 28); c.lineTo(x + 44, 54); c.closePath(); c.fill();
+    }
+    c.fillRect(0, 56, 512, 3);
+  } else { // pasar malam: tiny lanterns and stars, tone on tone
+    cv.width = cv.height = 128; c.fillStyle = color;
+    const lantern = (x, y) => { c.beginPath(); c.ellipse(x, y, 7, 9, 0, 0, Math.PI * 2); c.fill(); c.fillRect(x - 1, y - 15, 2, 6); };
+    const star = (x, y, r) => { c.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, rr = k % 2 ? r * 0.4 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.fill(); };
+    lantern(30, 36); lantern(94, 100); star(96, 30, 7); star(28, 96, 6); star(64, 66, 4);
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return (decalCache[key] = t);
+}
+const decalMat = (map) => new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.7, alphaTest: 0.05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+
+const sleevePath = (s, len) => {
+  const a = s > 0 ? ARM : mirror(ARM);
+  const st = V(0.152 * s, 1.392, -0.002);
+  if (len === 'short') return [st, V(0.204 * s, 1.30, -0.006), V(0.222 * s, 1.205, -0.009)];
+  return [st, a[1].clone().add(V(0.004 * s, 0, 0)), a[2].clone().add(V(0.004 * s, 0.012, 0))];
+};
+const LEGPATH = s => { const l = s > 0 ? LEG : mirror(LEG); return [V(0.093 * s, 0.985, 0), l[1], l[2].clone().add(V(0, -0.03, 0.003))]; };
+
+function tops(style, color, kind, product) {
+  const g = new THREE.Group(), coach = style === 'coach';
+  const m = fabric(color, kind, coach ? { side: THREE.FrontSide } : {});
+  const lining = coach ? fabric((product && product.lining) || '#4a4a48', 'satin', { side: THREE.BackSide }) : null;
+  const add = geo => { const x = new THREE.Mesh(geo, m); x.castShadow = x.receiveShadow = true; g.add(x); if (lining && geo.type !== 'TorusGeometry') g.add(new THREE.Mesh(geo, lining)); return x; };
+  const hood = style === 'hoodie' || coach, ls = style === 'longsleeve';
+  let yb = coach ? 0.8 : hood ? 0.82 : 0.845; const yt = hood ? 1.494 : 1.486;
+  let rows = coach
+    ? [[0.8, 0.21, 0.146], [0.84, 0.226, 0.158], [1.1, 0.224, 0.156], [1.28, 0.226, 0.156], [1.36, 0.238, 0.146], [1.40, 0.238, 0.136], [1.445, 0.206, 0.118], [1.474, 0.142, 0.098], [1.494, 0.094, 0.084]]
+    : hood
+    ? [[0.82, 0.196, 0.132], [0.862, 0.222, 0.152], [1.1, 0.218, 0.15], [1.28, 0.222, 0.15], [1.36, 0.234, 0.142], [1.40, 0.234, 0.132], [1.445, 0.204, 0.116], [1.474, 0.14, 0.096], [1.494, 0.092, 0.082]]
+    : ls
+      ? [[0.845, 0.203, 0.144], [0.95, 0.202, 0.142], [1.1, 0.19, 0.128], [1.28, 0.198, 0.132], [1.36, 0.216, 0.126], [1.40, 0.216, 0.118], [1.44, 0.192, 0.104], [1.468, 0.136, 0.088], [1.486, 0.082, 0.07]]
+      : [[0.845, 0.212, 0.148], [0.95, 0.211, 0.147], [1.1, 0.203, 0.136], [1.28, 0.207, 0.138], [1.36, 0.224, 0.13], [1.40, 0.224, 0.122], [1.44, 0.198, 0.108], [1.468, 0.14, 0.09], [1.486, 0.083, 0.071]];
+  const fit = fitOf(product);
+  rows = rows.map(([y, rx, rz]) => {
+    const k = y < 1.4 ? fit.w : fit.w + (1 - fit.w) * sstep(1.4, yt, y);
+    const y2 = y < 1.36 ? yt - (yt - y) * fit.l : y;
+    return [y2, rx * k, rz * (1 + (k - 1) * 0.75)];
+  });
+  yb = rows[0][0];
+  const tPath = [V(0, yb, 0), V(0, yt, -0.01)], tProf = byY(yb, yt, rows);
+  const drape = (t, a) => {
+    const lower = 1 - sstep(0.25, 0.72, t);
+    let v = lower * (0.0032 * (1 + Math.sin(a * 7 + 1.3)) + 0.0016 * (1 + Math.sin(a * 13 + 0.4 + t * 3)));
+    v += 0.0018 * Math.sin(t * 40 + a * 2) * sstep(0.55, 0.8, t) * Math.abs(Math.cos(a)); // underarm pull
+    if (hood && t < 0.065) v = -0.004 + 0.0012 * Math.sin(a * 140);
+    if (coach) v = v * 1.4 + 0.0025 * Math.sin(t * 22 + a * 3) * sstep(0.1, 0.6, t);
+    return v;
+  };
+  add(tube({ path: tPath, prof: tProf, n: 2.2, rings: 80, seg: 64, fold: drape }));
+  if (!hood) add(hemRing(tPath, 0.004, rows[0][1] + 0.001, rows[0][2] + 0.001, 0.0035));
+  add(hemRing(tPath, 0.985, rows[rows.length - 1][1] - 0.002, rows[rows.length - 1][2] - 0.002, hood ? 0.012 : 0.0065));
+  const long = hood || ls;
+  const sleeve = s => {
+    const sp = sleevePath(s, long ? 'long' : 'short');
+    const sProf = (hood ? [[0, 0.08, 0.084], [0.2, 0.084, 0.084], [0.5, 0.07, 0.07], [0.9, 0.06, 0.058], [1, 0.05, 0.048]]
+      : ls ? [[0, 0.072, 0.076], [0.2, 0.074, 0.074], [0.5, 0.06, 0.062], [0.92, 0.05, 0.048], [1, 0.044, 0.041]]
+        : [[0, 0.074, 0.078], [0.3, 0.082, 0.08], [1, 0.077, 0.072]]).map(([t, a, b]) => [t, Math.max(a * fit.w, t < 0.5 ? 0.058 : 0.04), Math.max(b * fit.w, t < 0.5 ? 0.056 : 0.038)]);
+    const sf = long
+      ? (t, a) => 0.003 * Math.exp(-(((t - 0.53) / 0.1) ** 2)) * (1 + Math.sin(t * 90 + a * 2 + Math.sin(a * 3 + t * 20))) + 0.004 * sstep(0.78, 1, t) * Math.sin(t * 150 + Math.sin(a * 3) * 2) + 0.002 * Math.sin(a * 5 + t * 9)
+      : (t, a) => 0.0022 * (1 + Math.sin(a * 5 + 0.7 + t * 2)) * t;
+    return { sp, sProf, sf };
+  };
+  for (const s of [1, -1]) {
+    const { sp, sProf, sf } = sleeve(s);
+    add(tube({ path: sp, prof: sProf, rings: long ? 70 : 24, seg: 40, fold: sf }));
+    const e = sProf[sProf.length - 1];
+    if (long) add(tube({ path: [sp[2].clone().add(V(0.003 * s, 0.04, -0.002)), sp[2].clone().add(V(0.004 * s, -0.012, 0.001))], prof: [[0, e[1] - 0.004, e[2] - 0.004], [1, e[1] - 0.008, e[2] - 0.008]], seg: 36, rings: 10, fold: hood ? (t, a) => 0.0011 * Math.sin(a * 70) : null }));
+    add(hemRing(sp, 0.995, e[1], e[2], 0.0045));
+  }
+  if (coach) {
+    const col = add(new THREE.TorusGeometry(0.1, 0.02, 14, 64)); col.rotation.x = Math.PI / 2 + 0.25; col.scale.set(1.04, 0.95, 0.55); col.position.set(0, 1.488, -0.006);
+    const dark = fabric(new THREE.Color(color).multiplyScalar(0.8).getStyle(), kind);
+    const plk = new THREE.Mesh(tube({ path: tPath, prof: tProf, t0: 0.02, t1: 0.95, a0: Math.PI / 2 - 0.05, a1: Math.PI / 2 + 0.05, off: 0.006, n: 2.2, rings: 60, seg: 4, fold: drape }), dark);
+    plk.castShadow = true; g.add(plk);
+    const snapM = fabric('#b9b3a6', 'leather', { metalness: 0.8, roughness: 0.3 });
+    const curve = makeCurve(tPath);
+    for (let i = 0; i < 5; i++) {
+      const t = 0.12 + i * 0.18, c = curve.getPointAt(t), rz = herm(tProf, t, 2) + 0.006 + drape(t, Math.PI / 2) + 0.004;
+      const sn = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.004, 20), snapM); sn.rotation.x = Math.PI / 2; sn.position.set(c.x, c.y, c.z + rz); g.add(sn);
+    }
+  } else if (hood) {
+    const hb = add(ellipsoid(0.125, 0.07, 0.075)); hb.position.set(0, 1.45, -0.125); hb.rotation.x = -0.35;
+    const rim = add(new THREE.TorusGeometry(0.098, 0.026, 16, 60)); rim.rotation.x = Math.PI / 2 + 0.12; rim.scale.set(1, 0.85, 1); rim.position.set(0, 1.482, -0.018);
+    { const pk = new THREE.Mesh(tube({ path: tPath, prof: tProf, t0: 0.12, t1: 0.36, a0: Math.PI / 2 - 0.75, a1: Math.PI / 2 + 0.75, off: 0.006, n: 2.2, rings: 20, seg: 30, fold: drape }), fabric(new THREE.Color(color).multiplyScalar(0.9).getStyle(), kind)); pk.castShadow = true; g.add(pk); }
+    const cord = fabric('#efefea', 'twill');
+    for (const s of [1, -1]) {
+      const c = new THREE.Mesh(tube({ path: [V(0.03 * s, 1.47, 0.084), V(0.034 * s, 1.41, 0.136), V(0.037 * s, 1.3, 0.152)], prof: [[0, 0.0035, 0.0035], [1, 0.0035, 0.0035]], seg: 10, rings: 20 }), cord);
+      c.castShadow = true; g.add(c);
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 12), fabric('#c9c9c4', 'leather')); tip.position.set(0.037 * s, 1.29, 0.152); g.add(tip);
+    }
+  }
+  for (const gr of (product && product.graphics) || []) {
+    const tx = texFor(gr.img); if (!tx) continue;
+    const img = tx.image, wM = clamp((+gr.widthCm || 24) / 100, 0.03, 0.5), hM = wM * (img.naturalHeight || img.height) / (img.naturalWidth || img.width);
+    const place = gr.place || 'front', mat = decalMat(tx);
+    if (place.endsWith('sleeve')) {
+      const s = place === 'left-sleeve' ? 1 : -1, { sp, sProf, sf } = sleeve(s);
+      const len = makeCurve(sp).getLength(), tc = long ? 0.25 : 0.5, th = Math.min(hM / 2 / len, long ? 0.22 : 0.45);
+      const out = s > 0 ? 0 : Math.PI, r = herm(sProf, tc, 2), ha = Math.min(wM / 2 / r, 1.3);
+      g.add(new THREE.Mesh(tube({ path: sp, prof: sProf, t0: Math.max(0.02, tc - th), t1: Math.min(0.98, tc + th), a0: out - ha, a1: out + ha, off: 0.0018, rings: 16, seg: 20, decal: true, fold: (t, a) => Math.max(0, sf(t, a)) }), mat));
+    } else {
+      const yc = { chest: 1.29, center: 1.15, low: 0.99 }[gr.pos || 'chest'] || 1.29, H = yt - yb;
+      const tc = clamp((yc - yb) / H, 0.12, 0.85), th = Math.min(hM / 2 / H, 0.4);
+      const ac = { front: Math.PI / 2, back: Math.PI * 1.5, 'left-side': 0, 'right-side': Math.PI }[place] ?? Math.PI / 2;
+      const side = place.endsWith('side'), rad = herm(tProf, tc, side ? 2 : 1), ha = Math.min(wM / 2 / rad, side ? 1.2 : 1.5);
+      g.add(new THREE.Mesh(tube({ path: tPath, prof: tProf, t0: Math.max(0.01, tc - th), t1: Math.min(0.97, tc + th), a0: ac - ha, a1: ac + ha, off: 0.0016, n: 2.2, rings: 24, seg: 36, decal: true, fold: drape }), mat));
+    }
+  }
+  const dec = product && product.decal;
+  if (dec === 'rebung') { // one line of bamboo shoots at the hem
+    const tx = motifTex('rebung', '#c8a24a').clone(); tx.repeat.set(7, 1); tx.needsUpdate = true;
+    g.add(new THREE.Mesh(tube({ path: tPath, prof: tProf, t0: 0.03, t1: 0.075, off: 0.0014, n: 2.2, rings: 6, seg: 96, decal: true, fold: drape }), decalMat(tx)));
+  }
+  if (dec === 'pocket') { // chest pocket on the wearer's left
+    const pk = new THREE.Mesh(tube({ path: tPath, prof: tProf, t0: 0.62, t1: 0.74, a0: Math.PI / 2 - 0.78, a1: Math.PI / 2 - 0.36, off: 0.004, n: 2.2, rings: 8, seg: 10, fold: drape }), fabric(new THREE.Color(color).multiplyScalar(0.94).getStyle(), kind));
+    pk.castShadow = true; g.add(pk);
+  }
+  if (dec === 'malam') { // night-market print, only visible up close
+    const tx = motifTex('malam', new THREE.Color(color).lerp(WHITE, 0.085).getStyle()).clone(); tx.repeat.set(16, 11); tx.needsUpdate = true;
+    g.add(new THREE.Mesh(tube({ path: tPath, prof: tProf, t0: 0.02, t1: 0.96, off: 0.0012, n: 2.2, rings: 80, seg: 64, decal: true, fold: drape }), decalMat(tx)));
+  }
+  return g;
+}
+
+function bottoms(style, color, kind, product) {
+  const fw = clamp(fitOf(product).w, 0.95, 1.3);
+  const g = new THREE.Group(), m = fabric(color, kind);
+  const add = (geo, mat = m) => { const x = new THREE.Mesh(geo, mat); x.castShadow = x.receiveShadow = true; g.add(x); return x; };
+  const cPath = [V(0, 0.745, 0), V(0, 1.058, 0)];
+  const cProf = byY(0.745, 1.058, [[0.745, 0.04, 0.03], [0.775, 0.15, 0.1], [0.8, 0.172, 0.112], [0.84, 0.19, 0.125], [0.95, 0.193, 0.129], [1.058, 0.168, 0.113]]);
+  add(tube({ path: cPath, prof: cProf, n: 2.1, rings: 30, seg: 64 }));
+  add(tube({ path: cPath, prof: cProf, t0: 0.875, t1: 1, off: 0.004, n: 2.25, rings: 6, seg: 64 }));
+  add(hemRing(cPath, 0.995, 0.172, 0.117, 0.004));
+  const P = {
+    straight: { prof: [[0, 0.098, 0.104], [0.15, 0.095, 0.102], [0.5, 0.077, 0.083], [0.64, 0.078, 0.084], [0.85, 0.072, 0.075], [1, 0.069, 0.071]], t1: 1, fold: (t, a) => 0.0022 * Math.exp(-(((t - 0.52) / 0.07) ** 2)) * (1 + Math.sin(t * 120 + a * 1)) + 0.0035 * sstep(0.86, 1, t) * (1 + Math.sin(t * 80 + a * 2 + Math.sin(a * 3))) + 0.001 * (1 + Math.sin(t * 50 + a * 2)) * sstep(0.08, 0.2, t) * (1 - sstep(0.2, 0.32, t)) },
+    wide: { prof: [[0, 0.098, 0.106], [0.15, 0.094, 0.11], [0.5, 0.106, 0.113], [0.88, 0.118, 0.122], [1, 0.122, 0.127]], t1: 1, fold: (t, a) => 0.008 * sstep(0.25, 1, t) * (Math.sin(a * 6 + t * 2) + 0.5 * Math.sin(a * 11 + 1)) + 0.004 * sstep(0.88, 1, t) * Math.sin(t * 80 + a) },
+    relaxed: { prof: [[0, 0.098, 0.106], [0.15, 0.096, 0.108], [0.5, 0.092, 0.098], [0.85, 0.09, 0.095], [1, 0.09, 0.095]], t1: 1, fold: (t, a) => 0.004 * sstep(0.5, 1, t) * (1 + Math.sin(a * 5 + t * 3)) + 0.004 * sstep(0.9, 1, t) * (1 + Math.sin(t * 70 + a * 2)) },
+    shorts: { prof: [[0, 0.098, 0.106], [0.15, 0.098, 0.108], [0.42, 0.102, 0.106]], t1: 0.42, fold: (t, a) => 0.004 * sstep(0.15, 0.42, t) * Math.sin(a * 6 + 0.8) }
+  }[style];
+  for (const s of [1, -1]) {
+    const lp = LEGPATH(s);
+    const prof = P.prof.map(([t, a, b]) => { const k = 1 + (fw - 1) * sstep(0.12, 0.35, t); return [t, a * k, b * k]; });
+    const lg = { path: lp, prof, t1: P.t1, rings: Math.round(80 * P.t1), seg: 44, fold: P.fold };
+    add(tube(lg));
+    const e = prof[prof.length - 1];
+    add(hemRing(lp, P.t1 - 0.004, e[1] + 0.002, e[2] + 0.002, 0.005));
+    if (style === 'relaxed') add(tube({ ...lg, t0: 0.4, t1: 0.64, a0: Math.PI / 2 - 1.0, a1: Math.PI / 2 + 1.0, off: 0.004, rings: 16, seg: 24 }));
+    if (style === 'wide') { // cargo pocket + flap on the outer thigh
+      const out = s > 0 ? 0 : Math.PI;
+      add(tube({ ...lg, t0: 0.34, t1: 0.5, a0: out - 0.6, a1: out + 0.6, off: 0.007, rings: 12, seg: 18 }));
+      add(tube({ ...lg, t0: 0.325, t1: 0.36, a0: out - 0.64, a1: out + 0.64, off: 0.011, rings: 4, seg: 18 }));
+    }
+    if (style === 'straight') { // back pocket
+      const cp = { path: cPath, prof: cProf, n: 2.25, rings: 10, seg: 14 };
+      add(tube({ ...cp, t0: 0.48, t1: 0.8, a0: (s > 0 ? -Math.PI / 2 + 0.25 : -Math.PI / 2 - 0.95), a1: (s > 0 ? -Math.PI / 2 + 0.95 : -Math.PI / 2 - 0.25), off: 0.003 }));
+    }
+  }
+  return g;
+}
+
+function footwear(style, color, kind) {
+  const g = new THREE.Group(), boot = style === 'boot';
+  const L = new THREE.Color(color).getHSL({}).l, light = L > 0.7;
+  const up = fabric(color, kind), soleM = fabric(boot ? '#2a1f18' : (light ? '#e8e2d2' : '#f1efe8'), 'rubber');
+  const laceM = fabric(light ? '#c9c6be' : L < 0.3 ? '#2c2c2e' : '#f1f1ec', 'twill');
+  const tabM = fabric(light ? '#2d3a2f' : new THREE.Color(color).multiplyScalar(0.7).getStyle(), 'leather');
+  const gumM = fabric('#9a6a3c', 'rubber');
+  for (const s of [1, -1]) {
+    const pair = new THREE.Group();
+    const add = (geo, mat) => { const x = new THREE.Mesh(geo, mat); x.castShadow = x.receiveShadow = true; pair.add(x); return x; };
+    add(extrudeUp(footShape(1.07, 0.235, -0.075, 0.053), boot ? 0.022 : 0.016, 0.007, 0.007, 3), soleM);
+    const upper = sculpt(extrudeUp(footShape(1.0, 0.232, -0.072, 0.052), 0.03, 0.045, 0.02, 7), 0.03, boot ? 0.55 : 0.42, boot ? 1.25 : 1.05, -0.03);
+    upper.translate(0, 0.014, 0); add(upper, up);
+    if (boot) {
+      add(tube({ path: [V(0, 0.05, -0.022), V(0, 0.185, -0.018)], prof: [[0, 0.06, 0.07], [0.6, 0.052, 0.058], [1, 0.054, 0.058]], seg: 36, rings: 12, fold: (t, a) => 0.002 * Math.sin(t * 30 + a * 3) }), up);
+      add(hemRing([V(0, 0.05, -0.022), V(0, 0.185, -0.018)], 0.99, 0.054, 0.058, 0.006), up);
+      const heel = add(new THREE.BoxGeometry(0.075, 0.025, 0.06), soleM); heel.position.set(0, 0.012, -0.045);
+    } else {
+      const col = add(new THREE.TorusGeometry(0.046, 0.013, 12, 40), up); col.rotation.x = Math.PI / 2 - 0.25; col.scale.set(1, 1.2, 1); col.position.set(0, 0.098, -0.03);
+      const tongue = add(ellipsoid(0.026, 0.008, 0.045), up); tongue.position.set(0, 0.098, 0.01); tongue.rotation.x = -0.55;
+      const out = add(extrudeUp(footShape(1.075, 0.236, -0.076, 0.0535), 0.002, 0.002, 0.006, 2), gumM); out.position.y = -0.001;
+      const tab = add(new THREE.BoxGeometry(0.03, 0.04, 0.008), tabM); tab.position.set(0, 0.075, -0.083);
+      for (const sd of [1, -1]) { const st = add(new THREE.BoxGeometry(0.004, 0.022, 0.07), tabM); st.position.set(0.058 * sd, 0.048, 0.02); st.rotation.y = -0.08 * sd; st.rotation.x = 0.25; }
+    }
+    for (let i = 0; i < 4; i++) {
+      const z = 0.03 + i * 0.024, y = (boot ? 0.115 : 0.092) - i * 0.011 + (boot ? 0.0 : 0);
+      const l = add(new THREE.BoxGeometry(0.045, 0.004, 0.006), laceM); l.position.set(0, y, z); l.rotation.x = -0.45;
+    }
+    pair.position.set(0.128 * s, 0, -0.01); pair.rotation.y = 0.1 * s; if (s < 0) pair.scale.x = -1;
+    g.add(pair);
+  }
+  return g;
+}
+
+function hats(style, color, kind, product) {
+  const g = new THREE.Group(), m = fabric(color, kind);
+  const add = (geo, mat = m) => { const x = new THREE.Mesh(geo, mat); x.castShadow = x.receiveShadow = true; g.add(x); return x; };
+  if (style === 'cap' || style === 'fitted') {
+    const fit = style === 'fitted';
+    const cr = add(ellipsoid(0.089, fit ? 0.112 : 0.104, 0.108, { tl: Math.PI / 2 + 0.05 })); cr.position.set(0, 1.666, -0.014); cr.rotation.x = -0.08;
+    const b = new THREE.Shape(); b.moveTo(-0.082, 0); b.bezierCurveTo(-0.08, -0.095, 0.08, -0.095, 0.082, 0); b.bezierCurveTo(0.05, -0.012, -0.05, -0.012, -0.082, 0);
+    const bg = new THREE.ExtrudeGeometry(b, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 2, curveSegments: 24 });
+    bg.rotateX(-Math.PI / 2);
+    const p = bg.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - (fit ? 0.5 : 2.2) * p.getX(i) ** 2); bg.computeVertexNormals();
+    const brim = add(bg); brim.position.set(0, 1.664, 0.072); brim.rotation.x = fit ? 0.06 : 0.16;
+    if (product && product.decal === 'tumpal') {
+      const ug = new THREE.ShapeGeometry(b, 24); ug.rotateX(-Math.PI / 2);
+      const q = ug.attributes.position, uv = ug.attributes.uv;
+      for (let i = 0; i < q.count; i++) { q.setY(i, q.getY(i) - 2.2 * q.getX(i) ** 2 - 0.0035); uv.setXY(i, q.getX(i) / 0.164 * 3 + 0.5, (q.getZ(i) - 0.02) / 0.045); }
+      const tx = motifTex('tumpal', '#c8a24a').clone(); tx.wrapT = THREE.ClampToEdgeWrapping; tx.needsUpdate = true; const um = decalMat(tx);
+      const under = new THREE.Mesh(ug, um); under.position.copy(brim.position); under.rotation.x = brim.rotation.x; g.add(under);
+    }
+    const btn = add(ellipsoid(0.008, 0.004, 0.008)); btn.position.set(0, 1.769, -0.022);
+    add(hemRing([V(0, 1.66, -0.014), V(0, 1.68, -0.014)], 0.1, 0.09, 0.109, 0.003));
+  } else {
+    const cp = [V(0, 1.64, -0.012), V(0, 1.779, -0.016)];
+    add(tube({ path: cp, prof: byY(1.64, 1.779, [[1.64, 0.098, 0.112], [1.74, 0.09, 0.104], [1.768, 0.08, 0.093], [1.776, 0.05, 0.06], [1.779, 0.0, 0.0]]), seg: 56, rings: 30, fold: (t, a) => 0.002 * Math.sin(a * 4 + 1) * (1 - t) }));
+    const bp = [V(0, 1.648, -0.012), V(0, 1.608, -0.012)];
+    add(tube({ path: bp, prof: [[0, 0.096, 0.11], [0.5, 0.128, 0.143], [1, 0.158, 0.172]], seg: 64, rings: 14, fold: (t, a) => 0.006 * t * Math.sin(a * 5 + 0.5) }));
+    add(hemRing(bp, 0.995, 0.158, 0.172, 0.003));
+    // stitched rings on the brim
+    for (const t of [0.45, 0.75]) add(hemRing(bp, t, 0.096 + 0.062 * t, 0.11 + 0.062 * t, 0.0012), fabric(new THREE.Color(color).lerp(WHITE, 0.15).getStyle(), kind));
+  }
+  return g;
+}
+
+export function buildGarment(cat, style, color, kind, product) {
+  if (cat === 'top') return tops(style, color, kind, product);
+  if (cat === 'bottom') return bottoms(style, color, kind, product);
+  if (cat === 'shoes') return footwear(style, color, kind);
+  return hats(style, color, kind, product);
+}
+export function disposeTree(obj) {
+  obj.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => m.dispose()); });
+}
+
+/* ---------- lighting rig shared by stage and product shots ---------- */
+export function rig(scene, shadows) {
+  scene.add(new THREE.HemisphereLight('#ffffff', '#8c8478', 0.55));
+  const key = new THREE.DirectionalLight('#fff4ea', 2.4); key.position.set(1.6, 3.2, 2.6);
+  if (shadows) {
+    key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+    Object.assign(key.shadow.camera, { left: -1.1, right: 1.1, top: 2.1, bottom: -0.3, near: 0.5, far: 8 });
+    key.shadow.bias = -0.0004; key.shadow.normalBias = 0.015; key.shadow.radius = 4;
+  }
+  scene.add(key);
+  const fill = new THREE.DirectionalLight('#e6efff', 0.7); fill.position.set(-2.4, 1.6, 1.4); scene.add(fill);
+  const rim = new THREE.DirectionalLight('#ffffff', 1.3); rim.position.set(-0.6, 2.4, -3); scene.add(rim);
+}
+export { THREE };

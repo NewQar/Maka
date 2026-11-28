@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MAKA Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"./three/three.module.min.js","three/addons/":"./three/addons/"}}</script>
+<style>
+:root{
+  /* Layout idea: a calm work tool in MAKA's colours. List on the left of the job, editor with live 3D preview on the right. */
+  --paper:#fbfaf7; --ink:#161a17; --mute:#5f665f; --line:#dcdcd5; --card:#efeee8; --forest:#12261f; --gold:#c8a24a;
+  --bad:#a8302a; --good:#2f6b4a; --stage-a:#f7f6f1; --stage-b:#dcdad1;
+  --h:'Cormorant Garamond',Georgia,serif; --b:'Jost',system-ui,sans-serif; color-scheme:light;
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#0e1512;--ink:#ecefe9;--mute:#9ba69e;--line:#2a3a32;--card:#17231e;--bad:#e2726b;--good:#6fc497;--stage-a:#2c3a33;--stage-b:#131c18;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#0e1512;--ink:#ecefe9;--mute:#9ba69e;--line:#2a3a32;--card:#17231e;--bad:#e2726b;--good:#6fc497;--stage-a:#2c3a33;--stage-b:#131c18;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:var(--paper);color:var(--ink);font:400 15px/1.55 var(--b)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+h1,h2,h3{font-family:var(--h);font-weight:500;text-wrap:balance}
+.logo{font:500 22px var(--h);letter-spacing:.32em}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--ink);background:transparent;padding:9px 16px;font:500 12px var(--b);letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+.btn.dk{background:var(--ink);color:var(--paper)}
+.btn.gd{background:var(--gold);border-color:var(--gold);color:#161a17}
+.btn.sm{padding:6px 10px;font-size:11px}
+.btn.warn{border-color:var(--bad);color:var(--bad)}
+.btn.warn.arm{background:var(--bad);color:#fff}
+.btn[disabled]{opacity:.5;cursor:wait}
+label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+label>span{font-weight:500;color:var(--ink)}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=url],input[type=search],select,textarea{width:100%;background:var(--paper);border:1px solid var(--line);padding:9px 11px;border-radius:0}
+textarea{min-height:84px;resize:vertical}
+input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
+.err{color:var(--bad);font-size:14px}
+.hintx{font-size:12.5px;color:var(--mute)}
+
+/* login */
+#login{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--forest)}
+#login form{background:var(--paper);width:min(380px,100%);padding:32px;display:grid;gap:16px}
+#login h1{font-size:30px}
+
+/* shell */
+.top{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:20px;padding:0 20px;height:58px}
+.tabs{display:flex;gap:2px}
+.tabs button{border:0;background:none;padding:18px 12px;font:500 12px var(--b);letter-spacing:.14em;text-transform:uppercase;color:var(--mute);border-bottom:2px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.who{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:13px;color:var(--mute)}
+.who a{color:var(--ink);text-decoration:underline}
+main{max-width:1280px;margin:0 auto;padding:24px 20px 80px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.bar h2{font-size:32px;margin-right:auto}
+.bar input[type=search]{width:220px}
+.bar select{width:auto}
+.list{display:grid;gap:8px}
+.rowi{display:grid;grid-template-columns:56px minmax(0,1fr) auto auto;gap:14px;align-items:center;border:1px solid var(--line);padding:8px 12px 8px 8px;background:var(--paper);text-align:left;width:100%}
+.rowi:hover{border-color:var(--ink)}
+.thumb{width:56px;height:70px;background:radial-gradient(110% 85% at 50% 35%,var(--stage-a),var(--stage-b));display:grid;place-items:center;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb i{width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 1px var(--line)}
+.rowi b{display:block;font-weight:500}
+.rowi small{color:var(--mute)}
+.pill{font-size:11px;letter-spacing:.1em;text-transform:uppercase;border:1px solid var(--line);padding:2px 8px;color:var(--mute)}
+.pill.so{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.price{font-variant-numeric:tabular-nums;min-width:80px;text-align:right}
+.empty{color:var(--mute);padding:32px 0}
+
+/* editor */
+#editor{position:fixed;inset:0;z-index:30;background:var(--paper);display:flex;flex-direction:column}
+.ehead{display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ehead h2{font-size:26px;margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ebody{flex:1;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);gap:28px;padding:20px 20px 60px;max-width:1280px;margin:0 auto;width:100%}
+.form{display:grid;gap:26px;align-content:start;min-width:0}
+fieldset{border:0;padding:0;display:grid;gap:12px;min-width:0}
+legend{font:500 22px var(--h);margin-bottom:6px;padding:0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.check{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)}
+.fits{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.fits button{border:1px solid var(--line);background:var(--paper);padding:10px 8px;text-align:left;display:grid;gap:2px}
+.fits button b{font-weight:500;font-size:14px}
+.fits button small{font-size:11.5px;color:var(--mute)}
+.fits button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.colors{display:grid;gap:8px}
+.crow{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:10px;align-items:center}
+.crow input[type=color]{width:44px;height:38px;border:1px solid var(--line);padding:2px;background:var(--paper)}
+.crow .pv{border:1px solid var(--line);background:none;padding:6px 10px;font-size:12px}
+.crow .pv[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.x{border:1px solid var(--line);background:none;width:32px;height:32px;display:grid;place-items:center;padding:0}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.ph{position:relative;aspect-ratio:4/5;background:var(--card);overflow:hidden;border:1px solid var(--line)}
+.ph img{width:100%;height:100%;object-fit:cover}
+.ph .ctl{position:absolute;left:4px;right:4px;bottom:4px;display:flex;gap:4px;justify-content:space-between}
+.ph .ctl button{background:var(--paper);border:0;width:28px;height:28px;padding:0}
+.ph .cov{position:absolute;top:4px;left:4px;background:var(--ink);color:var(--paper);font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:2px 6px}
+.drop{border:1px dashed var(--mute);aspect-ratio:4/5;display:grid;place-items:center;text-align:center;font-size:13px;color:var(--mute);padding:10px;cursor:pointer;background:transparent}
+.drop:hover,.drop.over{border-color:var(--ink);color:var(--ink)}
+.gfx{display:grid;gap:10px}
+.grow{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:start;border:1px solid var(--line);padding:10px}
+.grow .gi{width:72px;height:72px;background:repeating-conic-gradient(var(--card) 0 25%,var(--paper) 0 50%) 0 0/14px 14px;display:grid;place-items:center}
+.grow .gi img{max-width:100%;max-height:100%}
+.pvbox{position:sticky;top:0;align-self:start;display:grid;gap:10px}
+.stage{position:relative;height:min(68vh,560px);background:radial-gradient(90% 70% at 50% 38%,var(--stage-a),var(--stage-b));touch-action:none;overflow:hidden}
+.stage canvas{display:block;width:100%;height:100%;cursor:grab}
+.seg{display:flex;border:1px solid var(--line)}
+.seg button{border:0;background:none;padding:7px 12px;font-size:12px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.pvrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+
+/* labels + people */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.cardx{border:1px solid var(--line);padding:16px;display:grid;gap:10px;align-content:start}
+.cardx h3{font-size:22px}
+.cardx p{color:var(--mute);font-size:14px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.panel{border:1px solid var(--line);padding:18px;display:grid;gap:12px;max-width:560px;margin-bottom:20px}
+.panel h3{font-size:22px}
+dialog{border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:24px;width:min(420px,calc(100% - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,80px);background:var(--ink);color:var(--paper);padding:11px 18px;z-index:60;transition:transform .25s;max-width:calc(100% - 32px)}
+#toast.on{transform:translate(-50%,0)}
+#toast:empty{visibility:hidden}
+#toast.bad{background:var(--bad);color:#fff}
+
+@media(max-width:880px){
+  .ebody{grid-template-columns:1fr;padding:12px 16px 80px}
+  .pvbox{position:sticky;top:0;z-index:4;background:var(--paper);padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .stage{height:38vh}
+  .fits{grid-template-columns:1fr 1fr}
+  .top{gap:8px;padding:0 12px;overflow-x:auto}
+  .who span{display:none}
+  .rowi{grid-template-columns:48px minmax(0,1fr) auto}
+  .rowi .pills{display:none}
+  .bar input[type=search]{width:100%}
+}
+@media(max-width:520px){.g2,.g3{grid-template-columns:1fr}.crow{grid-template-columns:44px minmax(0,1fr) auto}.crow .pv{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<section id="login" hidden>
+  <form id="loginForm">
+    <div class="logo">MAKA</div>
+    <h1>Admin sign in</h1>
+    <label for="le"><span>Email</span><input type="email" id="le" autocomplete="username" required></label>
+    <label for="lp"><span>Password</span><input type="password" id="lp" autocomplete="current-password" required></label>
+    <p class="err" id="lerr" role="alert"></p>
+    <button class="btn dk" type="submit" id="lbtn">Sign in</button>
+    <a class="hintx" href="/">← Back to the shop</a>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header class="top">
+    <span class="logo">MAKA</span>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" data-tab="pieces" aria-selected="true">Pieces</button>
+      <button role="tab" data-tab="labels" aria-selected="false">Labels</button>
+      <button role="tab" data-tab="people" aria-selected="false" id="tabPeople">People</button>
+    </nav>
+    <div class="who"><span id="whoName"></span><a href="/" target="_blank" rel="noopener">View shop ↗</a><button class="btn sm" id="pwBtn">Password</button><button class="btn sm" id="outBtn">Sign out</button></div>
+  </header>
+  <main>
+    <div id="tab-pieces">
+      <div class="bar">
+        <h2>Pieces</h2>
+        <input type="search" id="pq" placeholder="Search pieces" aria-label="Search pieces">
+        <select id="pcat" aria-label="Category"><option value="">All categories</option><option>Shirts</option><option>Jackets</option><option>Pants</option><option>Hats</option></select>
+        <select id="pbrand" aria-label="Label"></select>
+        <button class="btn dk" id="addPiece">+ Add piece</button>
+      </div>
+      <div class="list" id="plist"></div>
+    </div>
+    <div id="tab-labels" hidden>
+      <div class="bar"><h2>Labels</h2><button class="btn dk" id="addLabel">+ Add label</button></div>
+      <div class="panel" id="labelForm" hidden>
+        <h3 id="lfTitle">New label</h3>
+        <label for="lbName"><span>Name</span><input type="text" id="lbName"></label>
+        <label for="lbType"><span>What they sell</span><input type="text" id="lbType" placeholder="Tees, caps, denim"></label>
+        <label for="lbNote"><span>Short note</span><textarea id="lbNote" placeholder="Where they're from, what they're known for"></textarea></label>
+        <label for="lbUrl"><span>Their shop link (optional)</span><input type="url" id="lbUrl" placeholder="https://"></label>
+        <p class="err" id="lbErr" role="alert"></p>
+        <div class="acts"><button class="btn dk" id="lbSave">Save label</button><button class="btn" id="lbCancel">Cancel</button></div>
+      </div>
+      <div class="cards" id="llist"></div>
+    </div>
+    <div id="tab-people" hidden>
+      <div class="bar"><h2>People</h2></div>
+      <div class="panel">
+        <h3>Add someone</h3>
+        <p class="hintx">Editors can add and change pieces and labels. Admins can also add people. Share the password with them privately; they can change it after signing in.</p>
+        <div class="g2"><label for="uName"><span>Name</span><input type="text" id="uName"></label><label for="uEmail"><span>Email</span><input type="email" id="uEmail"></label></div>
+        <div class="g2"><label for="uPw"><span>Starting password</span><input type="text" id="uPw" placeholder="At least 10 characters"></label>
+          <label for="uRole"><span>Role</span><select id="uRole"><option value="editor">Editor</option><option value="admin">Admin</option></select></label></div>
+        <p class="err" id="uErr" role="alert"></p>
+        <div><button class="btn dk" id="uAdd">Add person</button></div>
+      </div>
+      <div class="cards" id="ulist"></div>
+    </div>
+  </main>
+</div>
+
+<section id="editor" hidden aria-label="Edit piece">
+  <div class="ehead">
+    <button class="btn sm" id="eBack">← Back</button>
+    <h2 id="eTitle">New piece</h2>
+    <button class="btn warn sm" id="eDel" hidden>Delete</button>
+    <button class="btn dk" id="eSave">Save piece</button>
+  </div>
+  <div class="ebody">
+    <div class="pvbox">
+      <div class="stage" id="pvStage" aria-label="3D preview"></div>
+      <div class="pvrow">
+        <div class="seg" role="group" aria-label="Preview"><button data-pv="model" aria-pressed="true">On model</button><button data-pv="piece" aria-pressed="false">Piece only</button></div>
+        <div class="seg" role="group" aria-label="Turn"><button data-turn="0">Front</button><button data-turn="90">Side</button><button data-turn="180">Back</button></div>
+      </div>
+      <p class="hintx">Drag to turn. Pinch or scroll to zoom. The preview updates as you edit.</p>
+    </div>
+    <div class="form" id="eform">
+      <fieldset>
+        <legend>Basics</legend>
+        <label for="fName"><span>Name</span><input type="text" id="fName" data-f="name" placeholder="Rebung Tee"></label>
+        <div class="g2">
+          <label for="fBrand"><span>Label</span><select id="fBrand" data-f="brand"></select></label>
+          <label for="fCat"><span>Category</span><select id="fCat" data-f="cat"><option>Shirts</option><option>Jackets</option><option>Pants</option><option>Hats</option></select></label>
+        </div>
+        <div class="g2">
+          <label for="fPrice"><span>Price (RM)</span><input type="number" id="fPrice" data-f="price" min="0" step="0.01" inputmode="decimal"></label>
+          <label for="fWas"><span>Old price (optional)</span><input type="number" id="fWas" data-f="was" min="0" step="0.01" inputmode="decimal" placeholder="Shows as a sale"></label>
+        </div>
+        <label for="fDesc"><span>Description</span><textarea id="fDesc" data-f="desc"></textarea></label>
+        <label class="check" for="fBest"><input type="checkbox" id="fBest" data-f="best"> Show in Best sellers</label>
+      </fieldset>
+      <fieldset>
+        <legend>Shape and fit</legend>
+        <div class="g2">
+          <label for="fStyle"><span>3D shape</span><select id="fStyle" data-f="style"></select></label>
+          <label for="fFabric"><span>Fabric</span><select id="fFabric" data-f="fabric"></select></label>
+        </div>
+        <div id="fitBox">
+          <p class="hintx" style="margin-bottom:6px">Fit</p>
+          <div class="fits" id="fits" role="group" aria-label="Fit"></div>
+        </div>
+        <div class="g2" id="measBox">
+          <label for="fChest"><span>Chest width, cm (optional)</span><input type="number" id="fChest" data-f="chestCm" min="35" max="80" step="0.5" inputmode="decimal" placeholder="Pit to pit, size M"></label>
+          <label for="fLen"><span>Body length, cm (optional)</span><input type="number" id="fLen" data-f="lengthCm" min="50" max="95" step="0.5" inputmode="decimal" placeholder="Collar to hem, size M"></label>
+        </div>
+        <p class="hintx" id="measHint">Measure size M laid flat. These override the fit above: about 50 cm chest is a slim tee, 56 cm relaxed, 60 cm or more is boxy and oversized.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Colours</legend>
+        <div class="colors" id="colors"></div>
+        <div><button class="btn sm" id="addColor">+ Add colour</button></div>
+      </fieldset>
+      <fieldset>
+        <legend>Photos</legend>
+        <p class="hintx">The first photo is the cover in the shop. Photos show on the product card; the 3D model is still used in the fitting room.</p>
+        <div class="photos" id="photos"></div>
+        <input type="file" id="photoIn" accept="image/png,image/jpeg,image/webp" multiple hidden>
+      </fieldset>
+      <fieldset id="gfxBox">
+        <legend>Graphics</legend>
+        <p class="hintx">Prints that go on the 3D model: front, back, sleeves or sides. Use a PNG with a transparent background so only the artwork shows.</p>
+        <div class="gfx" id="gfx"></div>
+        <div><button class="btn sm" id="addGfx">+ Add graphic</button></div>
+        <input type="file" id="gfxIn" accept="image/png,image/jpeg,image/webp" hidden>
+      </fieldset>
+      <p class="err" id="eErr" role="alert"></p>
+    </div>
+  </div>
+</section>
+
+<dialog id="pwDlg">
+  <form method="dialog" id="pwForm" style="display:grid;gap:12px">
+    <h3 style="font-size:24px">Change password</h3>
+    <label for="pwCur"><span>Current password</span><input type="password" id="pwCur" autocomplete="current-password"></label>
+    <label for="pwNew"><span>New password</span><input type="password" id="pwNew" autocomplete="new-password" placeholder="At least 10 characters"></label>
+    <p class="err" id="pwErr" role="alert"></p>
+    <div class="acts"><button class="btn dk" id="pwSave" value="save">Save</button><button class="btn" value="cancel" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="./admin.js"></script>
+</body>
+</html>

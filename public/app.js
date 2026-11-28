@@ -1,0 +1,543 @@
+import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, setImageResolver } from './engine.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { SETTINGS, RIWAYAT, CHETAK, SIZES, CATEGORIES, PAGE, STYLES, OWN_COLORS, PRODUCTS as DEFAULT_PRODUCTS, BRANDS as DEFAULT_BRANDS } from './data.js';
+
+/* ---------- catalogue: from the database when the server is running, else the built-in list ---------- */
+let PRODUCTS = DEFAULT_PRODUCTS, BRANDS = DEFAULT_BRANDS, LIVE = false;
+try {
+  const r = await fetch('/api/catalog', { headers: { Accept: 'application/json' } });
+  if (r.ok && (r.headers.get('content-type') || '').includes('json')) {
+    const c = await r.json();
+    if (Array.isArray(c.products)) {
+      BRANDS = c.brands; LIVE = true;
+      PRODUCTS = c.products.filter(p => p.colors && p.colors.length).map(p => ({ ...p, colors: p.colors.map(x => [x.name, x.hex, x.soldOut ? 1 : 0]) }));
+    }
+  }
+} catch { /* static preview: keep the built-in catalogue */ }
+
+/* uploaded graphics have to be loaded before a garment is built */
+const imgs = new Map();
+const imgUrl = id => '/img/' + id;
+function loadImg(id) {
+  if (!imgs.has(id)) imgs.set(id, new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = imgUrl(id); }).then(im => { imgs.set(id, im); return im; }));
+  return Promise.resolve(imgs.get(id));
+}
+setImageResolver(id => { const v = imgs.get(id); return v instanceof HTMLImageElement ? v : null; });
+const preload = p => Promise.all(((p && p.graphics) || []).map(g => loadImg(g.img)));
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const P = id => PRODUCTS.find(p => p.id === id);
+const B = id => BRANDS.find(b => b.id === id);
+const money = n => SETTINGS.currency + ' ' + (n % 1 ? n.toFixed(2) : n.toLocaleString());
+const soldOut = (p, ci) => !!p.colors[ci][2];
+const allSold = p => p.colors.every(c => c[2]);
+const firstCi = p => Math.max(0, p.colors.findIndex(c => !c[2]));
+const SLOT_OF = { Shirts: 'top', Jackets: 'top', Pants: 'bottom', Hats: 'hat' };
+const SLOTS = [['hat', 'Hat', true, true], ['top', 'Top', false, true], ['bottom', 'Bottoms', false, true], ['shoes', 'Shoes', true, false]];
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const store = { get(k, d) { try { const v = localStorage.getItem('maka-' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('maka-' + k, JSON.stringify(v)); } catch { } } };
+let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => { t.classList.remove('show'); setTimeout(() => { if (!t.classList.contains('show')) t.textContent = ''; }, 350); }, 2000); }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---------- state ---------- */
+const initial = () => ({
+  slots: { hat: { src: 'none' }, top: { src: 'own' }, bottom: { src: 'shop', pid: 'svg-cargo', ci: 0 }, shoes: { src: 'own' } },
+  own: { hat: { color: '#1b1b1d', style: 'cap' }, top: { color: '#1b1b1d', style: 'tee' }, bottom: { color: '#1b1b1d', style: 'straight' }, shoes: { color: '#8a8d91', style: 'sneaker' } }
+});
+const state = { ...initial(), skin: store.get('skin', SKIN[1][1]) };
+const bag = [];
+const filter = { cat: 'All', brand: 'all', q: '' };
+const colorName = h => (OWN_COLORS.find(c => c[1] === h) || ['custom'])[0].toLowerCase();
+
+function resolve(k) {
+  const s = state.slots[k];
+  if (s.src === 'none') return null;
+  if (s.src === 'own') {
+    const o = state.own[k], st = STYLES[k].find(x => x[0] === o.style) || STYLES[k][0];
+    return { style: st[0].split('-')[0], fabric: st[2], color: o.color, label: 'Your ' + colorName(o.color) + ' ' + st[1].toLowerCase(), sig: 'own' + st[0] + o.color };
+  }
+  const p = P(s.pid);
+  if (!p) { state.slots[k] = { src: 'own' }; return resolve(k); }
+  if (s.ci >= p.colors.length) s.ci = 0;
+  return { style: p.style, fabric: p.fabric, color: p.colors[s.ci][1], label: `${p.name}, ${p.colors[s.ci][0].toLowerCase()} (${B(p.brand).name})`, p, sig: p.id + s.ci };
+}
+
+/* ---------- rendered product shots and model photos ---------- */
+const LOOKS = {
+  hero: { items: [['rebung', 1], ['ftmd-knee', 0], ['topi', 1], ['own-shoes', '#f2f1ec']], skin: 1, az: 0.42, w: 720, h: 900 },
+  'col-Shirts': { items: [['rebung', 0], ['svg-jeans', 0], ['own-shoes', '#f2f1ec']], skin: 2, az: -0.38, w: 720, h: 900 },
+  'col-Jackets': { items: [['hujan', 1], ['ftmd-knee', 1], ['own-shoes', '#1b1b1d']], skin: 3, az: 0.5, w: 720, h: 900 },
+  'col-Hats': { items: [['topi', 2], ['rebung', 1]], skin: 0, az: 0.62, w: 720, h: 900, head: true },
+  story: { items: [['malam', 0], ['svg-cargo', 0], ['own-shoes', '#f2f1ec']], skin: 1, az: 2.6, w: 720, h: 900 }
+};
+let shotR = null, shotScene, shotCam;
+function initShots() {
+  shotR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  shotR.setPixelRatio(1); shotR.toneMapping = THREE.ACESFilmicToneMapping; shotR.setClearColor(0, 0);
+  shotScene = new THREE.Scene();
+  shotScene.environment = new THREE.PMREMGenerator(shotR).fromScene(new RoomEnvironment(), 0.04).texture;
+  shotScene.environmentIntensity = 0.6; rig(shotScene, false);
+  shotCam = new THREE.PerspectiveCamera(24, 1, 0.01, 40);
+}
+function photo(obj, w, h, az, el, frame) {
+  shotR.setSize(w, h, false); shotCam.aspect = w / h; shotCam.updateProjectionMatrix();
+  shotScene.add(obj);
+  const tf = Math.tan(THREE.MathUtils.degToRad(shotCam.fov / 2));
+  let c, dist;
+  if (frame) { c = frame.c; dist = frame.half / tf; }
+  else {
+    const box = new THREE.Box3().setFromObject(obj), sz = box.getSize(new THREE.Vector3()); c = box.getCenter(new THREE.Vector3());
+    dist = Math.max(sz.y / 2 / tf, Math.max(sz.x, sz.z) / 2 / (tf * shotCam.aspect)) * 1.12 + Math.max(sz.x, sz.z) / 2;
+  }
+  shotCam.position.set(c.x + Math.sin(az) * Math.cos(el) * dist, c.y + Math.sin(el) * dist, c.z + Math.cos(az) * Math.cos(el) * dist);
+  shotCam.lookAt(c); shotR.render(shotScene, shotCam);
+  const url = shotR.domElement.toDataURL('image/png');
+  shotScene.remove(obj); disposeTree(obj);
+  return url;
+}
+const GHOST = { top: [0, 0.08], bottom: [0.15, 0.05], hat: [0.6, 0.3] };
+function shotProducts(key) {
+  const look = LOOKS[key];
+  if (look) return look.items.map(([id]) => P(id)).filter(Boolean);
+  if (key === 'ck') return [P('hujan')].filter(Boolean);
+  const i = key.lastIndexOf('-'); return [P(key.slice(0, i))].filter(Boolean);
+}
+function makeShot(key) {
+  const look = LOOKS[key];
+  if (look) {
+    const g = new THREE.Group(), body = buildBody(SKIN[look.skin][1]); g.add(body);
+    let hat = false, shoes = false;
+    for (const [id, v] of look.items) {
+      if (id === 'own-shoes') { g.add(buildGarment('shoes', 'sneaker', v, 'leather')); shoes = true; continue; }
+      const p = P(id); if (!p) continue;
+      const slot = SLOT_OF[p.cat]; if (slot === 'hat') hat = true;
+      g.add(buildGarment(slot, p.style, p.colors[Math.min(v, p.colors.length - 1)][1], p.fabric, p));
+    }
+    body.traverse(o => { if (o.name === 'hairtop') o.visible = !hat; if (o.name === 'foot') o.visible = !shoes; });
+    return photo(g, look.w, look.h, look.az, 0.05, look.head ? { c: new THREE.Vector3(0, 1.5, 0), half: 0.42 } : null);
+  }
+  if (key === 'ck') return P('hujan') ? makeShot('hujan-0') : null;
+  const i = key.lastIndexOf('-'), p = P(key.slice(0, i)), ci = Math.min(+key.slice(i + 1), p ? p.colors.length - 1 : 0);
+  if (!p) return null;
+  const slot = SLOT_OF[p.cat];
+  const [az, el] = GHOST[slot];
+  return photo(buildGarment(slot, p.style, p.colors[ci][1], p.fabric, p), 400, 500, az, el);
+}
+const shots = new Map(), queue = [];
+let pumping = false;
+function requestShot(key, urgent) {
+  if (!shotR || shots.has(key)) return;
+  const at = queue.indexOf(key);
+  if (at >= 0) { if (urgent) { queue.splice(at, 1); queue.unshift(key); } return; }
+  urgent ? queue.unshift(key) : queue.push(key);
+  if (!pumping) { pumping = true; setTimeout(pump, 30); }
+}
+async function pump() {
+  const key = queue.shift();
+  if (!key) { pumping = false; return; }
+  try {
+    await Promise.all(shotProducts(key).map(preload));
+    const url = makeShot(key);
+    if (url) { shots.set(key, url); document.querySelectorAll(`[data-shot="${key}"]`).forEach(fill); }
+    else document.querySelectorAll(`[data-shot="${key}"]`).forEach(el => el.classList.remove('loading'));
+  } catch (e) { console.error(key, e); }
+  setTimeout(pump, 0);
+}
+function fill(el, urgent) {
+  const key = el.dataset.shot, url = shots.get(key);
+  if (!url) { el.classList.add('loading'); requestShot(key, urgent); return; }
+  el.classList.remove('loading');
+  const img = el.querySelector('img');
+  if (!img) el.insertAdjacentHTML('afterbegin', `<img src="${url}" alt="">`); else if (img.getAttribute('src') !== url) img.src = url;
+}
+const fillAll = (root, urgent) => (root || document).querySelectorAll('[data-shot]').forEach(e => fill(e, urgent));
+
+/* ---------- product card ---------- */
+function badges(p) {
+  if (allSold(p)) return '<span class="bd so">Sold out</span>';
+  if (p.was) return p.brand === 'maka' ? '<span class="bd new">Launch price</span>' : `<span class="bd sale">−${Math.round((1 - p.price / p.was) * 100)}%</span>`;
+  return '';
+}
+function media(p, ci) {
+  const ph = p.photos && p.photos.length;
+  return `<div class="shot${ph ? ' photo' : ''}" ${ph ? '' : `data-shot="${p.id}-${ci}"`} role="img" aria-label="${esc(p.name)}, ${esc(p.colors[ci][0])}">${ph ? `<img src="${imgUrl(p.photos[0])}" alt="" loading="lazy">` : ''}</div>`;
+}
+const priceHtml = p => `<span class="price${p.was ? ' sale' : ''}">${money(p.price)}${p.was ? `<s>${money(p.was)}</s>` : ''}</span>`;
+function productCard(p) {
+  const ci = firstCi(p);
+  return `<article class="card" tabindex="0" data-open="${p.id}" aria-label="${esc(p.name)} by ${esc(B(p.brand).name)}">
+    <div class="media"><div class="badges">${badges(p)}</div>
+      <button class="tryb" data-try="${p.id}" data-ci="${ci}" aria-label="Try ${esc(p.name)} on the model">Try on</button>
+      ${media(p, ci)}
+      ${allSold(p) ? '' : `<button class="addb" data-add="${p.id}" data-ci="${ci}">Add to bag</button>`}
+    </div>
+    <div class="info"><span class="brand">${esc(B(p.brand).name)}</span><h4>${esc(p.name)}</h4>
+      <div class="row">${priceHtml(p)}${p.colors.length > 1 ? `<span class="dots">${p.colors.map(c => `<i style="background:${c[1]}" title="${esc(c[0])}"></i>`).join('')}</span>` : ''}</div></div>
+  </article>`;
+}
+
+/* ---------- page sections ---------- */
+const postCard = p => `<article class="post"><div class="frame"><small>${esc(p.type)}</small><b>${esc(p.caption)}</b></div>
+  <div class="ep"><span>${esc(p.brand)}</span>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">Watch ↗</a>` : '<span>Coming soon</span>'}</div></article>`;
+const labelCard = b => {
+  const n = PRODUCTS.filter(p => p.brand === b.id).length;
+  return `<div class="lab"><b>${esc(b.name)}</b><span class="t">${esc(b.type || '')}</span><span class="n">${esc(b.note || '')}</span>
+    <div class="row"><button data-b="${b.id}">See ${n} piece${n === 1 ? '' : 's'}</button>${b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener">Their shop ↗</a>` : ''}</div></div>`;
+};
+const member = m => `<div class="mem"><div class="av">${esc(m.name.split(' ').map(w => w[0]).join(''))}</div><h4>${esc(m.name)}</h4><p>${esc(m.role)}</p></div>`;
+function buildPage() {
+  $('#ann').textContent = SETTINGS.announce;
+  $('#hh').innerHTML = 'Quiet streetwear, <em>rooted in Malaysia.</em>';
+  $('#hp').textContent = PAGE.hero.subtitle + ' Shop our first batch and the best local labels, then try everything on in 3D before you buy.';
+  $('#stats').innerHTML = `<div><b>${BRANDS.length}</b><span>local labels</span></div><div><b>${PRODUCTS.length}</b><span>pieces</span></div><div><b>3D</b><span>fitting room</span></div>`;
+  $('#lookTags').innerHTML = LOOKS.hero.items.filter(([id]) => P(id)).map(([id, ci]) => {
+    const p = P(id), c = p.colors[Math.min(ci, p.colors.length - 1)];
+    return `<button class="tagi" data-open="${p.id}" data-ci="${ci}"><i style="background:${c[1]}"></i><span><b>${esc(p.name)}</b><small>${esc(B(p.brand).name)}</small></span><span class="p">${money(p.price)} · ${esc(c[0])}</span></button>`;
+  }).join('');
+  $('#quick').innerHTML = ['Shirts', 'Jackets', 'Pants', 'Hats'].map(c => {
+    const list = PRODUCTS.filter(p => p.cat === c), rep = list.find(p => !(p.photos && p.photos.length)) || list[0];
+    return `<button class="qc" data-c="${c}" data-go="1"><b>${c}<small>${list.length} piece${list.length === 1 ? '' : 's'}</small></b>${rep ? `<div class="shot" data-shot="${rep.id}-${firstCi(rep)}"></div>` : ''}</button>`;
+  }).join('');
+  $('#dropRail').innerHTML = PRODUCTS.filter(p => p.brand === 'maka').map(productCard).join('') || '<p class="empty">No MAKA pieces yet.</p>';
+  $('#rwPreview').innerHTML = RIWAYAT.social.filter(p => p.featured).slice(0, 3).map(postCard).join('');
+  $('#labelsGrid').innerHTML = BRANDS.map(labelCard).join('');
+  $('#mnote').textContent = `Names and prices for the other labels come from each label's own online shop (checked ${SETTINGS.checked}). Sold-out colours can still go on the model. The 3D pieces show cut and colour; labels' own artwork only appears when they upload it.`;
+  $('#sh').textContent = PAGE.story.title;
+  $('#sp').innerHTML = PAGE.story.paragraphs.map(t => `<p>${esc(t)}</p>`).join('') + '<p><a class="lnk" href="#drop">Shop the first batch →</a></p>';
+  $('#news').innerHTML = PAGE.news.map(n => `<article><div class="shot" data-shot="${n.shot}"></div><time>${n.date}</time><h3>${esc(n.title)}</h3></article>`).join('');
+  $('#mail').textContent = SETTINGS.email;
+  $('#copy').textContent = `© 2026 MAKA. Concept demo. The Cap City, SVG Worldwide, Pestle & Mortar Clothing, Futuremade Studio and Nerdunit are real Malaysian labels; their product names and prices are copied from their own shops (${SETTINGS.checked}) to show how listings would look. MAKA isn't partnered with them yet, and the 3D pieces are simplified stand-ins, not their designs.`;
+  $('#rwName').textContent = RIWAYAT.name; $('#rwTag').textContent = RIWAYAT.tagline;
+  $('#rwFeedT').textContent = RIWAYAT.feedTitle; $('#rwFeedS').textContent = RIWAYAT.feedSub;
+  $('#rwFeed').innerHTML = RIWAYAT.social.map(postCard).join('');
+  $('#rwLabels').innerHTML = BRANDS.map(labelCard).join('');
+  $('#rwTeam').innerHTML = RIWAYAT.team.map(member).join('');
+  $('#ckName').textContent = CHETAK.name; $('#ckTag').textContent = CHETAK.tagline;
+  $('#ckPanels').innerHTML = CHETAK.panels.map(p => `<div><span class="num">${p.num}</span><h3>${esc(p.title)}</h3><p>${esc(p.body)}</p></div>`).join('');
+  $('#ckAboutT').textContent = CHETAK.aboutTitle;
+  $('#ckAbout').innerHTML = CHETAK.aboutBody.map(t => `<p>${esc(t)}</p>`).join('');
+  $('#ckTeam').innerHTML = CHETAK.team.map(member).join('');
+}
+
+/* ---------- marketplace: filters, sort, search ---------- */
+Object.assign(filter, { inStock: false, sale: false, sort: 'featured' });
+function marketList(ignore) {
+  const q = filter.q.trim().toLowerCase();
+  return PRODUCTS.filter(p => (ignore === 'cat' || filter.cat === 'All' || p.cat === filter.cat) && (ignore === 'brand' || filter.brand === 'all' || p.brand === filter.brand)
+    && (!filter.inStock || !allSold(p)) && (!filter.sale || p.was)
+    && (!q || (p.name + ' ' + B(p.brand).name + ' ' + p.cat + ' ' + p.colors.map(c => c[0]).join(' ')).toLowerCase().includes(q)));
+}
+function renderMarket() {
+  const byCat = marketList('cat'), byBrand = marketList('brand');
+  const opt = (attr, v, label, n, on) => `<button class="fopt" ${attr}="${v}" aria-pressed="${on}">${esc(label)}<small>${n}</small></button>`;
+  $('#fCats').innerHTML = CATEGORIES.map(c => opt('data-c', c, c === 'All' ? 'Everything' : c, c === 'All' ? byCat.length : byCat.filter(p => p.cat === c).length, filter.cat === c)).join('');
+  $('#fBrands').innerHTML = opt('data-b', 'all', 'All labels', byBrand.length, filter.brand === 'all') + BRANDS.map(b => opt('data-b', b.id, b.name, byBrand.filter(p => p.brand === b.id).length, filter.brand === b.id)).join('');
+  $('#mChips').innerHTML = CATEGORIES.map(c => `<button class="chip" data-c="${c}" aria-pressed="${filter.cat === c}">${c === 'All' ? 'All' : c}</button>`).join('') +
+    `<select class="chip" id="mBrand" aria-label="Label"><option value="all">All labels</option>${BRANDS.map(b => `<option value="${b.id}" ${filter.brand === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>` +
+    `<button class="chip" data-stock="1" aria-pressed="${filter.inStock}">In stock</button><button class="chip" data-salef="1" aria-pressed="${filter.sale}">On sale</button>`;
+  $('#mBrand').onchange = e => { filter.brand = e.target.value; renderMarket(); };
+  $('#inStock').checked = filter.inStock; $('#onSale').checked = filter.sale;
+  let list = marketList();
+  if (filter.sort === 'low') list = [...list].sort((a, b) => a.price - b.price);
+  else if (filter.sort === 'high') list = [...list].sort((a, b) => b.price - a.price);
+  else if (filter.sort === 'featured') list = [...list].sort((a, b) => (b.best || 0) - (a.best || 0));
+  $('#count').textContent = `${list.length} piece${list.length === 1 ? '' : 's'}${filter.q.trim() ? ` for "${filter.q.trim()}"` : ''}`;
+  $('#grid').innerHTML = list.length ? list.map(productCard).join('') : '<p class="empty">Nothing matches. Try another label, or clear the search.</p>';
+  fillAll($('#grid'));
+}
+
+/* ---------- bag ---------- */
+const scrim = $('#scrim'), drawer = $('#drawer'), modal = $('#modal');
+function closeAll() { [scrim, drawer, modal].forEach(e => e.classList.remove('on')); drawer.setAttribute('aria-hidden', 'true'); }
+function addToBag(pid, ci, size) {
+  const p = P(pid);
+  if (soldOut(p, ci)) { toast('That colour is sold out at ' + B(p.brand).name + '.'); return; }
+  size = size || (p.style === 'fitted' ? SIZES.fitted : SIZES[p.cat])[0];
+  const line = bag.find(l => l.pid === pid && l.ci === ci && l.size === size);
+  line ? line.qty++ : bag.push({ pid, ci, size, qty: 1 });
+  renderBag(); toast(p.name + ' added to bag');
+}
+function renderBag() {
+  const n = bag.reduce((a, l) => a + l.qty, 0);
+  $('#bagN').textContent = $('#bagTabN').textContent = n || '';
+  $('#bag').setAttribute('aria-label', `Open bag, ${n} item${n === 1 ? '' : 's'}`);
+  $('#items').innerHTML = n ? bag.map((l, k) => {
+    const p = P(l.pid);
+    return `<div class="it">${media(p, l.ci)}
+      <div><b>${esc(p.name)}</b><small>${esc(p.colors[l.ci][0])} · ${l.size}</small>
+      <div class="qty"><button data-qk="${k}" data-d="-1" aria-label="One less">−</button>${l.qty}<button data-qk="${k}" data-d="1" aria-label="One more">+</button></div></div>
+      <div style="text-align:right"><span class="price">${money(Math.round(p.price * l.qty * 100) / 100)}</span><br><button class="rm" data-rm="${k}">Remove</button></div></div>`;
+  }).join('') : '<p class="empty">Your bag is empty. Add a piece and try it on the model.</p>';
+  $('#sub').textContent = money(Math.round(bag.reduce((a, l) => a + P(l.pid).price * l.qty, 0) * 100) / 100);
+  fillAll($('#items'));
+}
+function openBag() { closeAll(); drawer.classList.add('on'); scrim.classList.add('on'); drawer.setAttribute('aria-hidden', 'false'); drawer.querySelector('.x').focus(); }
+function openProduct(pid, ci) {
+  const p = P(pid); if (!p) return;
+  const br = B(p.brand), sizes = p.style === 'fitted' ? SIZES.fitted : SIZES[p.cat];
+  ci = ci == null ? firstCi(p) : Math.min(+ci, p.colors.length - 1);
+  let size = sizes[0], view = 0;
+  const draw = () => {
+    const so = soldOut(p, ci), photos = p.photos || [];
+    const main = view < photos.length ? `<div class="shot photo"><img src="${imgUrl(photos[view])}" alt="${esc(p.name)} photo ${view + 1}"></div>` : `<div class="shot" data-shot="${p.id}-${ci}" role="img" aria-label="${esc(p.name)}, ${esc(p.colors[ci][0])}, 3D view"></div>`;
+    const thumbs = photos.length ? `<div class="gal">${photos.map((id, i) => `<button data-gv="${i}" aria-pressed="${view === i}" aria-label="Photo ${i + 1}"><img src="${imgUrl(id)}" alt=""></button>`).join('')}<button data-gv="${photos.length}" aria-pressed="${view >= photos.length}" aria-label="3D view">3D</button></div>` : '';
+    modal.innerHTML = `<div class="mleft">${main}${thumbs}</div>
+    <div id="mi"><button class="x" data-close aria-label="Close">✕</button>
+      <span class="brand">${esc(br.name)}</span><h3>${esc(p.name)}</h3>
+      <div>${priceHtml(p)}</div>
+      ${p.desc ? `<p class="desc">${esc(p.desc)}</p>` : ''}
+      <span class="lbl">Colour · ${esc(p.colors[ci][0])}${so ? ' (sold out)' : ''}</span>
+      <div class="sw">${p.colors.map((c, i) => `<button class="dot" style="background:${c[1]}" aria-label="${esc(c[0])}${c[2] ? ', sold out' : ''}" aria-pressed="${i === ci}" data-mci="${i}"></button>`).join('')}</div>
+      <span class="lbl">Size</span><div class="sizes">${sizes.map(s => `<button class="chip" aria-pressed="${s === size}" data-ms="${s}">${s}</button>`).join('')}</div>
+      <div class="mbtns"><button class="btn" data-try="${p.id}" data-ci="${ci}"><svg class="ic"><use href="#i-cube"/></svg>Try on</button><button class="btn pri" id="mAdd" ${so ? 'disabled' : ''}>${so ? 'Sold out' : 'Add to bag'}</button></div>
+      ${br.url ? `<p class="src">Listed on <a href="${esc(br.url)}" target="_blank" rel="noopener">${esc(br.name)}'s own shop ↗</a> (${SETTINGS.checked})</p>` : ''}
+    </div>`;
+    fillAll(modal, true);
+  };
+  modal.onclick = e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.mci) { ci = +t.dataset.mci; if ((p.photos || []).length) view = p.photos.length; draw(); }
+    else if (t.dataset.gv) { view = +t.dataset.gv; draw(); }
+    else if (t.dataset.ms) { size = t.dataset.ms; modal.querySelectorAll('[data-ms]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ms === size))); }
+    else if (t.id === 'mAdd') { addToBag(p.id, ci, size); closeAll(); }
+  };
+  draw(); closeAll(); modal.classList.add('on'); scrim.classList.add('on');
+  modal.querySelector('.x').focus();
+}
+
+/* ---------- fitting room stage ---------- */
+const stageEl = $('#stage');
+let renderer, scene, camera, controls, bodyObj = null, dirty = true, mode = '3d', tween = null, sized = false;
+const slotObjs = {}, slotSig = {};
+const TARGET = new THREE.Vector3(0, 0.92, 0);
+function fitDist() { const tf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); return Math.max(0.98 / tf, 0.45 / (tf * camera.aspect)) * 1.04; }
+function initStage() {
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setClearColor(0, 0);
+  stageEl.prepend(renderer.domElement);
+  scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.6; rig(scene, true);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(3, 48), new THREE.ShadowMaterial({ opacity: 0.2 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  camera = new THREE.PerspectiveCamera(26, 1, 0.05, 40);
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.copy(TARGET); controls.enableDamping = true; controls.dampingFactor = 0.09;
+  controls.minDistance = 0.55; controls.maxDistance = 7; controls.rotateSpeed = 0.8; controls.zoomSpeed = 0.9;
+  controls.addEventListener('change', () => { dirty = true; syncTurn(); clampPan(); });
+  controls.addEventListener('start', () => { $('#hint').style.opacity = '0'; tween = null; });
+  new ResizeObserver(resize).observe(stageEl);
+  resize(); rebuildBody(); setMode('3d', true);
+  requestAnimationFrame(loop);
+}
+function resize() {
+  const w = stageEl.clientWidth, h = stageEl.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (!sized) { sized = true; placeCamera(0, fitDist()); }
+  dirty = true;
+}
+function placeCamera(az, dist, polar = Math.PI / 2 - 0.02) {
+  const t = controls.target;
+  camera.position.set(t.x + Math.sin(polar) * Math.sin(az) * dist, t.y + Math.cos(polar) * dist, t.z + Math.sin(polar) * Math.cos(az) * dist);
+  camera.lookAt(t); controls.update(); dirty = true;
+}
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (tween) {
+    const k = Math.min(1, (now - tween.t0) / tween.ms), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    controls.target.lerpVectors(tween.ta, tween.tb, e);
+    placeCamera(tween.a + (tween.b - tween.a) * e, tween.da + (tween.db - tween.da) * e);
+    if (k >= 1) tween = null;
+  }
+  if (controls.update()) dirty = true;
+  if (dirty && stageEl.offsetParent) { renderer.render(scene, camera); dirty = false; }
+}
+const curDist = () => camera.position.distanceTo(controls.target);
+function goTo(azDeg, dist = curDist(), target = controls.target.clone()) {
+  let a = controls.getAzimuthalAngle(), b = THREE.MathUtils.degToRad(azDeg);
+  while (b - a > Math.PI) b -= Math.PI * 2; while (a - b > Math.PI) b += Math.PI * 2;
+  if (reduced) { controls.target.copy(target); placeCamera(b, dist); return; }
+  tween = { a, b, da: curDist(), db: dist, ta: controls.target.clone(), tb: target, t0: performance.now(), ms: 550 };
+}
+function clampPan() {
+  const t = controls.target, c = new THREE.Vector3(THREE.MathUtils.clamp(t.x, -0.45, 0.45), THREE.MathUtils.clamp(t.y, 0.05, 1.8), 0);
+  if (!c.equals(t)) { const d = c.clone().sub(t); t.add(d); camera.position.add(d); }
+}
+function setMode(m, instant) {
+  mode = m;
+  $('#m2d').setAttribute('aria-pressed', String(m === '2d')); $('#m3d').setAttribute('aria-pressed', String(m === '3d'));
+  $('#turnRow').hidden = m === '2d';
+  const hint = $('#hint'); hint.style.opacity = '1';
+  if (m === '3d') {
+    Object.assign(controls, { enableRotate: true, enablePan: false, zoomToCursor: false, minPolarAngle: 1.2, maxPolarAngle: 1.72 });
+    controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    hint.textContent = 'Drag left or right to turn the model';
+    const t = new THREE.Vector3(0, THREE.MathUtils.clamp(controls.target.y, 0.3, 1.5), 0);
+    if (instant) { controls.target.copy(t); placeCamera(controls.getAzimuthalAngle(), curDist()); }
+    else goTo(THREE.MathUtils.radToDeg(controls.getAzimuthalAngle()), curDist(), t);
+  } else {
+    Object.assign(controls, { enableRotate: false, enablePan: true, screenSpacePanning: true, zoomToCursor: true, minPolarAngle: 0, maxPolarAngle: Math.PI });
+    controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+    hint.textContent = 'Pinch, scroll or use + to zoom. Drag to look around.';
+    goTo(0, curDist(), controls.target.clone());
+  }
+}
+function zoomBy(f) { goTo(THREE.MathUtils.radToDeg(controls.getAzimuthalAngle()), THREE.MathUtils.clamp(curDist() * f, controls.minDistance, controls.maxDistance), controls.target.clone()); }
+function syncTurn() { const el = $('#turn'); if (document.activeElement !== el) el.value = Math.round(THREE.MathUtils.radToDeg(controls.getAzimuthalAngle())); }
+function rebuildBody() {
+  if (bodyObj) { scene.remove(bodyObj); disposeTree(bodyObj); }
+  bodyObj = buildBody(state.skin); scene.add(bodyObj); applyBodyVis(); dirty = true;
+}
+function applyBodyVis() {
+  if (!bodyObj) return;
+  bodyObj.traverse(o => { if (o.name === 'foot') o.visible = !slotObjs.shoes; if (o.name === 'hairtop') o.visible = !slotObjs.hat; });
+}
+async function syncOutfit() {
+  if (!scene) return;
+  for (const [k] of SLOTS) {
+    const r = resolve(k), sig = r ? r.sig : 'none';
+    if (slotSig[k] === sig) continue;
+    slotSig[k] = sig;
+    if (r && r.p) { await preload(r.p); if (slotSig[k] !== sig) continue; }
+    if (slotObjs[k]) { scene.remove(slotObjs[k]); disposeTree(slotObjs[k]); slotObjs[k] = null; }
+    if (r) { slotObjs[k] = buildGarment(k, r.style, r.color, r.fabric, r.p); scene.add(slotObjs[k]); }
+  }
+  applyBodyVis(); dirty = true;
+}
+
+/* ---------- colour read ---------- */
+function hsl(h) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1)); let hu = 0;
+  if (d) { hu = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hu = (hu * 60 + 360) % 360; }
+  return { h: hu, s, l };
+}
+function quickRead(cols) {
+  if (cols.length < 2) return 'Add at least two pieces to compare.';
+  const acc = cols.map(hsl).filter(c => c.s > 0.25 && c.l > 0.2 && c.l < 0.9);
+  if (!acc.length) return 'Colour read: all neutrals, so these go together easily. One colour piece would lift it.';
+  if (acc.length === 1) return 'Colour read: one colour against neutrals. This usually looks balanced.';
+  const hs = acc.map(a => a.h), sp = Math.max(...hs) - Math.min(...hs);
+  if (acc.length === 2 && (sp < 40 || sp > 320)) return 'Colour read: two close colours, so the outfit looks tonal.';
+  return 'Colour read: more than one strong colour. Try swapping one piece for a neutral.';
+}
+function renderStudio() {
+  const items = SLOTS.map(([k]) => resolve(k)).filter(Boolean);
+  $('#palette').innerHTML = items.map(i => `<i style="background:${i.color}" title="${esc(i.label)}"></i>`).join('');
+  $('#read').textContent = quickRead(items.map(i => i.color));
+  stageEl.setAttribute('aria-label', 'Model wearing: ' + items.map(i => i.label).join('; '));
+  $('#skins').innerHTML = SKIN.map(([n, h]) => `<button class="dot" style="background:${h}" aria-label="${n} skin tone" aria-pressed="${state.skin === h}" data-skin="${h}"></button>`).join('');
+  const keep = {}; document.querySelectorAll('.picker').forEach(el => keep[el.dataset.slot] = el.scrollLeft);
+  $('#slots').innerHTML = SLOTS.map(([k, name, canNone, canShop]) => {
+    const s = state.slots[k], r = resolve(k);
+    const opts = (canNone ? [['none', 'None']] : []).concat([['own', 'Mine']], canShop ? [['shop', 'Shop']] : []);
+    const seg = opts.map(([v, l]) => `<button data-src="${v}" data-slot="${k}" aria-pressed="${s.src === v}">${l}</button>`).join('');
+    let panel = '';
+    if (s.src === 'none') panel = '<p class="now">Nothing here.</p>';
+    if (s.src === 'own') {
+      const o = state.own[k];
+      panel = `<p class="now">${esc(r.label)}</p><div class="dots" role="group" aria-label="Colour of your ${name.toLowerCase()}">` +
+        OWN_COLORS.map(([n, h]) => `<button class="dot" style="background:${h}" aria-label="${n}" aria-pressed="${o.color === h}" data-ownc="${h}" data-slot="${k}"></button>`).join('') +
+        `</div><div class="owns">` + STYLES[k].map(([v, l]) => `<button class="chip" data-owns="${v}" data-slot="${k}" aria-pressed="${o.style === v}">${l}</button>`).join('') + '</div>';
+    }
+    if (s.src === 'shop') {
+      panel = `<p class="now">${esc(r.label)}</p><div class="picker" data-slot="${k}">` +
+        PRODUCTS.filter(p => SLOT_OF[p.cat] === k).map(p => p.colors.map((c, ci) => `<button class="pick" data-pick="${p.id}" data-ci="${ci}" data-slot="${k}" aria-pressed="${s.pid === p.id && s.ci === ci}" aria-label="${esc(p.name)}, ${esc(c[0])}"><div class="shot" data-shot="${p.id}-${ci}"></div><span>${esc(p.name)}</span><small>${esc(B(p.brand).name)} · ${esc(c[0])}</small></button>`).join('')).join('') + '</div>';
+    }
+    return `<div class="slot"><header><h3>${name}</h3><div class="seg" role="group" aria-label="${name} comes from">${seg}</div></header>${panel}</div>`;
+  }).join('');
+  document.querySelectorAll('.picker').forEach(el => { if (keep[el.dataset.slot] != null) el.scrollLeft = keep[el.dataset.slot]; });
+  fillAll($('#slots'));
+  syncOutfit();
+}
+function tryOn(pid, ci) {
+  const p = P(pid); state.slots[SLOT_OF[p.cat]] = { src: 'shop', pid, ci: +ci };
+  renderStudio(); closeAll();
+  if (location.hash.slice(1) in PAGES) location.hash = 'fitting'; else document.getElementById('fitting').scrollIntoView();
+  toast(p.name + ' is on the model.');
+}
+
+/* ---------- events ---------- */
+const go = id => { if (location.hash.slice(1) in PAGES) location.hash = id; else document.getElementById(id).scrollIntoView(); };
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, a, .card'); if (!t) { if (e.target === scrim) closeAll(); return; }
+  const d = t.dataset;
+  if (t.closest('#modal') && !d.try && !t.closest('[data-close]')) return;
+  if (d.try) { e.preventDefault(); e.stopPropagation(); return tryOn(d.try, d.ci); }
+  if (d.add) { e.stopPropagation(); return addToBag(d.add, +d.ci); }
+  if (d.src) { const k = d.slot; state.slots[k] = d.src === 'shop' ? (state.slots[k].src === 'shop' ? state.slots[k] : { src: 'shop', pid: (PRODUCTS.find(p => SLOT_OF[p.cat] === k) || {}).id, ci: 0 }) : { src: d.src }; return renderStudio(); }
+  if (d.ownc) { state.own[d.slot].color = d.ownc; return renderStudio(); }
+  if (d.owns) { state.own[d.slot].style = d.owns; return renderStudio(); }
+  if (d.pick) { state.slots[d.slot] = { src: 'shop', pid: d.pick, ci: +d.ci }; return renderStudio(); }
+  if (d.skin) { state.skin = d.skin; store.set('skin', d.skin); renderStudio(); if (scene) rebuildBody(); return; }
+  if (d.view) return goTo(+d.view);
+  if (d.sc) { const r = document.getElementById(d.sc); return r.scrollBy({ left: d.d * r.clientWidth * 0.8, behavior: reduced ? 'auto' : 'smooth' }); }
+  if (d.qk) { const l = bag[d.qk]; l.qty += +d.d; if (l.qty < 1) bag.splice(d.qk, 1); return renderBag(); }
+  if (d.rm) { bag.splice(d.rm, 1); return renderBag(); }
+  if (d.b) { filter.brand = d.b; filter.cat = 'All'; renderMarket(); if (!t.classList.contains('fopt')) go('marketplace'); return; }
+  if (d.c) { filter.cat = d.c; renderMarket(); if (d.go) go('marketplace'); return; }
+  if (d.stock) { filter.inStock = !filter.inStock; return renderMarket(); }
+  if (d.salef) { filter.sale = !filter.sale; return renderMarket(); }
+  if (t.closest('[data-close]')) return closeAll();
+  if (d.open) return openProduct(d.open, d.ci);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeAll();
+  if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('card')) openProduct(e.target.dataset.open);
+});
+let jumped = false;
+$('#q').addEventListener('input', e => { filter.q = e.target.value; renderMarket(); if (!jumped && filter.q.trim().length > 1) { jumped = true; go('marketplace'); } if (!filter.q) jumped = false; });
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') go('marketplace'); });
+$('#sort').onchange = e => { filter.sort = e.target.value; renderMarket(); };
+$('#inStock').onchange = e => { filter.inStock = e.target.checked; renderMarket(); };
+$('#onSale').onchange = e => { filter.sale = e.target.checked; renderMarket(); };
+$('#bag').onclick = openBag; $('#bagTab').onclick = openBag;
+$('#co').onclick = () => toast(bag.length ? 'Checkout is not connected yet.' : 'Add something first.');
+function bagToModel() {
+  if (!bag.length) { toast('Your bag is empty. Add a piece first.'); return; }
+  for (const l of bag) state.slots[SLOT_OF[P(l.pid).cat]] = { src: 'shop', pid: l.pid, ci: l.ci };
+  renderStudio(); closeAll(); go('fitting'); toast('Your bag is on the model.');
+}
+$('#tryBag').onclick = bagToModel; $('#bagTry').onclick = bagToModel;
+$('#resetStudio').onclick = () => { const i = initial(); state.slots = i.slots; state.own = i.own; renderStudio(); };
+$('#m2d').onclick = () => mode !== '2d' && setMode('2d');
+$('#m3d').onclick = () => mode !== '3d' && setMode('3d');
+$('#zin').onclick = () => zoomBy(0.75); $('#zout').onclick = () => zoomBy(1.33);
+$('#zreset').onclick = () => goTo(0, fitDist(), TARGET.clone());
+$('#turn').addEventListener('input', e => { tween = null; placeCamera(THREE.MathUtils.degToRad(+e.target.value), curDist()); $('#hint').style.opacity = '0'; });
+
+/* ---------- routing: #riwayat and #chetak are their own pages ---------- */
+const PAGES = { riwayat: 'pg-riwayat', chetak: 'pg-chetak' };
+function route() {
+  const hash = location.hash.slice(1), pid = PAGES[hash];
+  for (const s of ['#mainSite', '#mainFooter', '#mainWrap', '.tabbar']) $(s).style.display = pid ? 'none' : '';
+  document.querySelectorAll('.ppage').forEach(p => p.classList.toggle('on', p.id === pid));
+  if (pid) { scrollTo(0, 0); fillAll(document.getElementById(pid)); }
+  else {
+    const el = hash && document.getElementById(hash);
+    if (el && hash !== 'top') requestAnimationFrame(() => el.scrollIntoView());
+    dirty = true;
+  }
+}
+addEventListener('hashchange', route);
+
+/* ---------- start ---------- */
+buildPage(); renderMarket(); renderBag();
+$('#adminLink').hidden = !LIVE;
+let gl = true;
+try { initShots(); initStage(); } catch (err) {
+  console.error(err); gl = false;
+  stageEl.innerHTML = '<div class="nogl">The fitting room needs WebGL, which this browser has turned off. Try another browser or device.</div>';
+  document.querySelectorAll('.shot.loading').forEach(s => s.classList.remove('loading'));
+}
+if (gl) { fill(document.querySelector('[data-shot="hero"]'), true); fillAll(); }
+renderStudio();
+route();
+window.__maka = { ready: () => !queue.length && !pumping };

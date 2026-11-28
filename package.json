@@ -1,0 +1,17 @@
+{
+  "name": "maka",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MAKA shop, 3D fitting room and admin",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning server.js",
+    "create-admin": "node --no-warnings=ExperimentalWarning scripts/create-admin.js"
+  },
+  "dependencies": {
+    "express": "4.21.2"
+  }
+}
