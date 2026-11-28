@@ -392,7 +392,7 @@ const sleevePath = (s, len) => {
   if (len === 'short') return [st, V((0.204 + FIG.armDx) * s, 1.30, -0.006), V((0.222 + FIG.armDx) * s, 1.205, -0.009)];
   return [st, a[1].clone().add(V(0.004 * s, 0, 0)), a[2].clone().add(V(0.004 * s, 0.012, 0))];
 };
-const LEGPATH = s => { const L2 = legOf(), l = s > 0 ? L2 : mirror(L2); return [V((0.093 + FIG.legDx) * s, 0.985, 0), l[1], l[2].clone().add(V(0, -0.03, 0.003))]; };
+const LEGPATH = s => { const L2 = legOf(), l = s > 0 ? L2 : mirror(L2); return [V((0.093 + FIG.legDx) * s, 0.985, 0), l[1], l[2].clone().add(V(0, 0.022, 0.003))]; };   // hem sits on top of the shoe, not inside it
 
 function tops(style, color, kind, product) {
   const g = new THREE.Group(), coach = style === 'coach';
@@ -610,7 +610,7 @@ function footwear(style, color, kind) {
 // a structured 6-panel crown: taller and more upright at the front, lower at the back,
 // squarer than a half sphere. at(theta, h, off) gives a point on it (theta PI/2 = front, h 0..1 = band..button).
 function capCrown(fit) {
-  const y0 = 1.662, z0 = -0.019, rx = 0.094, rz = 0.112, hF = fit ? 0.127 : 0.119, hB = fit ? 0.118 : 0.112, tiltB = 0.014;
+  const y0 = 1.662, z0 = -0.015, rx = 0.095, rz = 0.112, hF = fit ? 0.127 : 0.119, hB = fit ? 0.118 : 0.112, tiltB = 0.014;
   const at = (th, h, off = 0) => {
     const f = (Math.sin(th) + 1) / 2, phi = h * Math.PI / 2;
     const cr = Math.pow(Math.cos(phi), 0.62), top = Math.pow(Math.sin(phi), 0.95);
@@ -651,25 +651,29 @@ function hats(style, color, kind, product) {
     // band at the bottom of the crown
     const band = []; for (let i = 0; i <= 64; i++) band.push(C.at(i / 64 * Math.PI * 2, 0.02, 0.0012));
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(band, true), 96, 0.0016, 6, true), dark);
-    // brim: curved for a dad cap / snapback, flat for a fitted cap
-    const b = new THREE.Shape(); b.moveTo(-0.086, 0); b.bezierCurveTo(-0.085, -0.1, 0.085, -0.1, 0.086, 0); b.bezierCurveTo(0.05, -0.014, -0.05, -0.014, -0.086, 0);
-    const bend = g2 => { const p = g2.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - (fit ? 0.35 : 2.6) * p.getX(i) ** 2 - (fit ? 0 : 0.06) * Math.max(0, p.getZ(i)) ** 1.5); g2.computeVertexNormals(); return g2; };
-    const bg = bend(new THREE.ExtrudeGeometry(b, { depth: 0.0035, bevelEnabled: true, bevelThickness: 0.0018, bevelSize: 0.0018, bevelSegments: 2, curveSegments: 32 }).rotateX(-Math.PI / 2));
-    const front = C.at(Math.PI / 2, 0.02, 0);
-    const brim = add(bg); brim.position.set(0, front.y + 0.002, front.z - 0.012); brim.rotation.x = fit ? 0.04 : 0.14;
+    // brim: its back edge follows the curve of the crown so it sits flush on the forehead.
+    // curved for a dad cap / snapback, flat for a fitted cap
+    const front = C.at(Math.PI / 2, 0.02, 0), BW = 0.09, BL = 0.074;
+    const zIn = x => C.at(Math.acos(Math.max(-1, Math.min(1, x / 0.095))), 0.02, 0).z - 0.003;   // crown front at this x
+    const bendY = (x, z) => -(fit ? 0.35 : 2.4) * x * x - Math.max(0, z - zIn(x)) * (fit ? 0.05 : 0.16) - (fit ? 0 : 0.5) * Math.max(0, z - zIn(x)) ** 2;
+    const b = new THREE.Shape(), N = 24;
+    for (let i = 0; i <= N; i++) { const x = -BW + 2 * BW * i / N, z = zIn(x); i ? b.lineTo(x, -z) : b.moveTo(x, -z); }   // back edge along the crown
+    for (let i = 0; i <= N; i++) { const u = 1 - 2 * i / N, x = u * BW, z = zIn(x) + BL * Math.sqrt(Math.max(0, 1 - u * u)) ** 0.9; b.lineTo(x, -z); }
+    const bg = new THREE.ExtrudeGeometry(b, { depth: 0.0035, bevelEnabled: true, bevelThickness: 0.0016, bevelSize: 0.0016, bevelSegments: 2, curveSegments: 8 }).rotateX(-Math.PI / 2);
+    { const p = bg.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + bendY(p.getX(i), p.getZ(i))); bg.computeVertexNormals(); }
+    const brim = add(bg); brim.position.set(0, front.y - 0.001, 0);
     // rows of stitching on the brim, following its outline
-    const edgeC = b.curves[0];
-    for (const k of [0.86, 0.68, 0.5]) {
-      const pts = []; for (let i = 0; i <= 40; i++) { const q = edgeC.getPoint(0.04 + 0.92 * i / 40), x = q.x * (0.6 + 0.4 * k), z = -q.y * k; pts.push(V(x, 0.0056 - (fit ? 0.35 : 2.6) * x * x - (fit ? 0 : 0.06) * z ** 1.5, z)); }
+    for (const k of [0.84, 0.64, 0.44]) {
+      const pts = []; for (let i = 0; i <= 40; i++) { const u = -0.94 + 1.88 * i / 40, x = u * BW * (0.55 + 0.4 * k), z = zIn(x) + BL * k * Math.sqrt(Math.max(0, 1 - (x / BW) ** 2)) ** 0.9; pts.push(V(x, 0.0055 + bendY(x, z), z)); }
       const st = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.00055, 4), dark);
-      st.position.copy(brim.position); st.rotation.copy(brim.rotation); g.add(st);
+      st.position.copy(brim.position); g.add(st);
     }
     if (product && product.decal === 'tumpal') {
-      const ug = new THREE.ShapeGeometry(b, 24); ug.rotateX(-Math.PI / 2);
+      const ug = new THREE.ShapeGeometry(b, 8); ug.rotateX(-Math.PI / 2);
       const q = ug.attributes.position, uv = ug.attributes.uv;
-      for (let i = 0; i < q.count; i++) { q.setY(i, q.getY(i) - 2.6 * q.getX(i) ** 2 - 0.06 * Math.max(0, q.getZ(i)) ** 1.5 - 0.0035); uv.setXY(i, q.getX(i) / 0.172 * 3 + 0.5, (q.getZ(i) - 0.02) / 0.045); }
-      const tx = motifTex('tumpal', '#c8a24a').clone(); tx.wrapT = THREE.ClampToEdgeWrapping; tx.needsUpdate = true; const um = decalMat(tx);
-      const under = new THREE.Mesh(ug, um); under.position.copy(brim.position); under.rotation.x = brim.rotation.x; g.add(under);
+      for (let i = 0; i < q.count; i++) { const x = q.getX(i), z = q.getZ(i); q.setY(i, bendY(x, z) - 0.0022); uv.setXY(i, x / (2 * BW) * 3 + 0.5, (z - zIn(x)) / 0.045); }
+      const tx = motifTex('tumpal', '#c8a24a').clone(); tx.wrapT = THREE.ClampToEdgeWrapping; tx.needsUpdate = true;
+      const under = new THREE.Mesh(ug, decalMat(tx)); under.position.copy(brim.position); g.add(under);
     }
     if (!fit) { // snapback: an arched opening and a strap at the back, laid on the crown
       const back = -Math.PI / 2, W = 0.34, pos = [], idx = [], nu = 16, nv = 10;
