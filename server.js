@@ -2,7 +2,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { db, seed, checkPassword, createUser, hashPassword } from './db.js';
+import { seed, checkPassword, createUser, hashPassword, rows, row, run } from './db.js';
 
 const PORT = process.env.PORT || 3000;
 const SESSION_DAYS = 14;
@@ -18,11 +18,9 @@ app.use((req, res, next) => {
 /* ---------- helpers ---------- */
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const now = () => Date.now();
-const rows = (sql, ...a) => db.prepare(sql).all(...a);
-const row = (sql, ...a) => db.prepare(sql).get(...a);
-const run = (sql, ...a) => db.prepare(sql).run(...a);
 const parse = r => ({ id: r.id, ...JSON.parse(r.data) });
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
+const A = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(err => { console.error(err); if (!res.headersSent) bad(res, 'Something went wrong on the server. Try again.', 500); });
 function cookies(req) {
   const out = {};
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -33,14 +31,14 @@ function cookies(req) {
 function slug(s) { return String(s).toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').slice(0, 40) || 'piece'; }
 
 /* ---------- sessions ---------- */
-app.use((req, res, next) => {
+app.use(A(async (req, res, next) => {
   const tok = cookies(req).maka_session;
   if (tok) {
-    const s = row('SELECT u.id, u.email, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?', sha(tok), now());
-    if (s) req.user = s;
+    const s = await row('SELECT u.id, u.email, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?', sha(tok), now());
+    if (s) req.user = { id: Number(s.id), email: s.email, name: s.name, role: s.role };
   }
   next();
-});
+}));
 const need = role => (req, res, next) => {
   if (!req.user) return bad(res, 'Please sign in.', 401);
   if (role === 'admin' && req.user.role !== 'admin') return bad(res, 'Only admins can do that.', 403);
@@ -53,48 +51,48 @@ app.use('/api', (req, res, next) => {
 });
 
 const attempts = new Map();
-app.post('/api/login', (req, res) => {
+app.post('/api/login', A(async (req, res) => {
   const key = req.ip, a = attempts.get(key) || { n: 0, t: now() };
   if (now() - a.t > 15 * 60e3) { a.n = 0; a.t = now(); }
   if (a.n >= 10) return bad(res, 'Too many tries. Wait 15 minutes and try again.', 429);
   const { email, password } = req.body || {};
-  const u = row('SELECT * FROM users WHERE email = ?', String(email || '').trim());
+  const u = await row('SELECT * FROM users WHERE email = ?', String(email || '').trim());
   if (!u || !checkPassword(String(password || ''), u.pass)) { a.n++; attempts.set(key, a); return bad(res, 'That email and password don\'t match.', 401); }
   attempts.delete(key);
   const tok = crypto.randomBytes(32).toString('base64url');
-  run('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)', sha(tok), u.id, now() + SESSION_DAYS * 864e5);
-  run('DELETE FROM sessions WHERE expires < ?', now());
+  await run('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)', sha(tok), u.id, now() + SESSION_DAYS * 864e5);
+  await run('DELETE FROM sessions WHERE expires < ?', now());
   res.cookie('maka_session', tok, { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: SESSION_DAYS * 864e5, path: '/' });
   res.json({ user: { email: u.email, name: u.name, role: u.role } });
-});
-app.post('/api/logout', (req, res) => {
-  const tok = cookies(req).maka_session; if (tok) run('DELETE FROM sessions WHERE token = ?', sha(tok));
+}));
+app.post('/api/logout', A(async (req, res) => {
+  const tok = cookies(req).maka_session; if (tok) await run('DELETE FROM sessions WHERE token = ?', sha(tok));
   res.clearCookie('maka_session', { path: '/' }); res.json({ ok: true });
-});
+}));
 app.get('/api/me', (req, res) => res.json({ user: req.user || null }));
-app.post('/api/me/password', need(), (req, res) => {
+app.post('/api/me/password', need(), A(async (req, res) => {
   const { current, next: pw } = req.body || {};
-  const u = row('SELECT * FROM users WHERE id = ?', req.user.id);
+  const u = await row('SELECT * FROM users WHERE id = ?', req.user.id);
   if (!checkPassword(String(current || ''), u.pass)) return bad(res, 'Your current password is wrong.');
   if (!pw || pw.length < 10) return bad(res, 'New passwords need at least 10 characters.');
-  run('UPDATE users SET pass = ? WHERE id = ?', hashPassword(pw), u.id);
+  await run('UPDATE users SET pass = ? WHERE id = ?', hashPassword(pw), u.id);
   res.json({ ok: true });
-});
+}));
 
 /* ---------- public catalogue ---------- */
-app.get('/api/catalog', (req, res) => {
+app.get('/api/catalog', A(async (req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.json({
-    brands: rows('SELECT * FROM brands ORDER BY sort, id').map(parse),
-    products: rows('SELECT * FROM products ORDER BY sort, updated_at DESC').map(parse)
+    brands: (await rows('SELECT * FROM brands ORDER BY sort, id')).map(parse),
+    products: (await rows('SELECT * FROM products ORDER BY sort, updated_at DESC')).map(parse)
   });
-});
-app.get('/img/:id', (req, res) => {
-  const im = row('SELECT mime, bytes FROM images WHERE id = ?', req.params.id);
+}));
+app.get('/img/:id', A(async (req, res) => {
+  const im = await row('SELECT mime, bytes FROM images WHERE id = ?', req.params.id);
   if (!im) return res.status(404).end();
   res.set({ 'Content-Type': im.mime, 'Cache-Control': 'public, max-age=31536000, immutable' });
   res.end(Buffer.from(im.bytes));
-});
+}));
 
 /* ---------- validation ---------- */
 const CATS = ['Shirts', 'Jackets', 'Pants', 'Hats'];
@@ -106,10 +104,10 @@ const POS = ['chest', 'center', 'low'];
 const HEX = /^#[0-9a-f]{6}$/i, IMG = /^[a-f0-9]{24}$/;
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n * 100) / 100 : null; };
-function cleanProduct(b) {
+async function cleanProduct(b) {
   const p = {};
   p.name = str(b.name, 120); if (!p.name) throw new Error('Give the piece a name.');
-  p.brand = str(b.brand, 40); if (!row('SELECT id FROM brands WHERE id = ?', p.brand)) throw new Error('Pick a label.');
+  p.brand = str(b.brand, 40); if (!(await row('SELECT id FROM brands WHERE id = ?', p.brand))) throw new Error('Pick a label.');
   p.cat = CATS.includes(b.cat) ? b.cat : null; if (!p.cat) throw new Error('Pick a category.');
   p.style = STYLES[p.cat].includes(b.style) ? b.style : STYLES[p.cat][0];
   p.fabric = FABRICS.includes(b.fabric) ? b.fabric : 'jersey';
@@ -136,85 +134,86 @@ function cleanBrand(b) {
   return out;
 }
 const imagesIn = p => [...(p.photos || []), ...(p.graphics || []).map(g => g.img)];
-function dropUnusedImages(ids) {
-  const all = rows('SELECT data FROM products').map(r => imagesIn(JSON.parse(r.data))).flat();
-  for (const id of ids) if (!all.includes(id)) run('DELETE FROM images WHERE id = ?', id);
+async function dropUnusedImages(ids) {
+  const all = (await rows('SELECT data FROM products')).map(r => imagesIn(JSON.parse(r.data))).flat();
+  for (const id of ids) if (!all.includes(id)) await run('DELETE FROM images WHERE id = ?', id);
 }
 
 /* ---------- admin: images ---------- */
-app.post('/api/admin/images', need(), (req, res) => {
+app.post('/api/admin/images', need(), A(async (req, res) => {
   const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.data || ''));
   if (!m) return bad(res, 'Upload a PNG, JPG or WebP image.');
   const bytes = Buffer.from(m[2], 'base64');
   if (bytes.length > 8 * 1024 * 1024) return bad(res, 'Images must be under 8 MB.');
   const id = crypto.randomBytes(12).toString('hex');
-  run('INSERT INTO images (id, mime, bytes, width, height, created_by) VALUES (?, ?, ?, ?, ?, ?)', id, m[1], bytes, num(req.body.width, 1, 10000), num(req.body.height, 1, 10000), req.user.id);
+  await run('INSERT INTO images (id, mime, bytes, width, height, created_by) VALUES (?, ?, ?, ?, ?, ?)', id, m[1], bytes, num(req.body.width, 1, 10000), num(req.body.height, 1, 10000), req.user.id);
   res.json({ id, url: '/img/' + id });
-});
+}));
 
 /* ---------- admin: pieces ---------- */
-app.get('/api/admin/products', need(), (req, res) => res.json(rows('SELECT p.*, u.email AS by FROM products p LEFT JOIN users u ON u.id = p.updated_by ORDER BY p.sort, p.updated_at DESC').map(r => ({ ...parse(r), updated_at: r.updated_at, updated_by: r.by }))));
-app.post('/api/admin/products', need(), (req, res) => {
+app.get('/api/admin/products', need(), A(async (req, res) => res.json((await rows('SELECT p.*, u.email AS by FROM products p LEFT JOIN users u ON u.id = p.updated_by ORDER BY p.sort, p.updated_at DESC')).map(r => ({ ...parse(r), updated_at: r.updated_at, updated_by: r.by })))));
+app.post('/api/admin/products', need(), A(async (req, res) => {
   try {
-    const p = cleanProduct(req.body || {});
-    let id = slug(p.name); if (row('SELECT id FROM products WHERE id = ?', id)) id += '-' + crypto.randomBytes(2).toString('hex');
-    const sort = (row('SELECT MIN(sort) AS s FROM products').s ?? 0) - 1;
-    run('INSERT INTO products (id, data, sort, updated_at, updated_by) VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?)', id, JSON.stringify(p), sort, req.user.id);
+    const p = await cleanProduct(req.body || {});
+    let id = slug(p.name); if (await row('SELECT id FROM products WHERE id = ?', id)) id += '-' + crypto.randomBytes(2).toString('hex');
+    const sort = Number((await row('SELECT MIN(sort) AS s FROM products')).s ?? 0) - 1;
+    await run('INSERT INTO products (id, data, sort, updated_at, updated_by) VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?)', id, JSON.stringify(p), sort, req.user.id);
     res.json({ id, ...p });
   } catch (e) { bad(res, e.message); }
-});
-app.put('/api/admin/products/:id', need(), (req, res) => {
-  const old = row('SELECT data FROM products WHERE id = ?', req.params.id);
+}));
+app.put('/api/admin/products/:id', need(), A(async (req, res) => {
+  const old = await row('SELECT data FROM products WHERE id = ?', req.params.id);
   if (!old) return bad(res, 'That piece no longer exists.', 404);
   try {
-    const p = cleanProduct(req.body || {});
-    run('UPDATE products SET data = ?, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ?', JSON.stringify(p), req.user.id, req.params.id);
+    const p = await cleanProduct(req.body || {});
+    await run('UPDATE products SET data = ?, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ?', JSON.stringify(p), req.user.id, req.params.id);
     const gone = imagesIn(JSON.parse(old.data)).filter(i => !imagesIn(p).includes(i));
-    dropUnusedImages(gone);
+    await dropUnusedImages(gone);
     res.json({ id: req.params.id, ...p });
   } catch (e) { bad(res, e.message); }
-});
-app.delete('/api/admin/products/:id', need(), (req, res) => {
-  const old = row('SELECT data FROM products WHERE id = ?', req.params.id);
+}));
+app.delete('/api/admin/products/:id', need(), A(async (req, res) => {
+  const old = await row('SELECT data FROM products WHERE id = ?', req.params.id);
   if (!old) return res.json({ ok: true });
-  run('DELETE FROM products WHERE id = ?', req.params.id);
-  dropUnusedImages(imagesIn(JSON.parse(old.data)));
+  await run('DELETE FROM products WHERE id = ?', req.params.id);
+  await dropUnusedImages(imagesIn(JSON.parse(old.data)));
   res.json({ ok: true });
-});
+}));
 
 /* ---------- admin: labels ---------- */
-app.post('/api/admin/brands', need(), (req, res) => {
+app.post('/api/admin/brands', need(), A(async (req, res) => {
   try {
     const b = cleanBrand(req.body || {});
-    let id = slug(b.name); if (row('SELECT id FROM brands WHERE id = ?', id)) id += '-' + crypto.randomBytes(2).toString('hex');
-    run('INSERT INTO brands (id, data, sort, updated_at) VALUES (?, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM brands), CURRENT_TIMESTAMP)', id, JSON.stringify(b));
+    let id = slug(b.name); if (await row('SELECT id FROM brands WHERE id = ?', id)) id += '-' + crypto.randomBytes(2).toString('hex');
+    await run('INSERT INTO brands (id, data, sort, updated_at) VALUES (?, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM brands), CURRENT_TIMESTAMP)', id, JSON.stringify(b));
     res.json({ id, ...b });
   } catch (e) { bad(res, e.message); }
-});
-app.put('/api/admin/brands/:id', need(), (req, res) => {
+}));
+app.put('/api/admin/brands/:id', need(), A(async (req, res) => {
   try {
     const b = cleanBrand(req.body || {});
-    const r = run('UPDATE brands SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(b), req.params.id);
-    if (!r.changes) return bad(res, 'That label no longer exists.', 404);
+    const r = await run('UPDATE brands SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(b), req.params.id);
+    if (!r.rowsAffected) return bad(res, 'That label no longer exists.', 404);
     res.json({ id: req.params.id, ...b });
   } catch (e) { bad(res, e.message); }
-});
-app.delete('/api/admin/brands/:id', need('admin'), (req, res) => {
-  const used = rows('SELECT data FROM products').filter(r => JSON.parse(r.data).brand === req.params.id).length;
+}));
+app.delete('/api/admin/brands/:id', need('admin'), A(async (req, res) => {
+  const used = (await rows('SELECT data FROM products')).filter(r => JSON.parse(r.data).brand === req.params.id).length;
   if (used) return bad(res, `This label still has ${used} piece${used > 1 ? 's' : ''}. Move or delete them first.`);
-  run('DELETE FROM brands WHERE id = ?', req.params.id); res.json({ ok: true });
-});
+  await run('DELETE FROM brands WHERE id = ?', req.params.id); res.json({ ok: true });
+}));
 
 /* ---------- admin: people ---------- */
-app.get('/api/admin/users', need('admin'), (req, res) => res.json(rows('SELECT id, email, name, role, created_at FROM users ORDER BY id')));
-app.post('/api/admin/users', need('admin'), (req, res) => {
-  try { const id = createUser(req.body || {}); res.json({ id }); }
+app.get('/api/admin/users', need('admin'), A(async (req, res) => res.json((await rows('SELECT id, email, name, role, created_at FROM users ORDER BY id')).map(u => ({ ...u, id: Number(u.id) })))));
+app.post('/api/admin/users', need('admin'), A(async (req, res) => {
+  try { const id = await createUser(req.body || {}); res.json({ id }); }
   catch (e) { bad(res, /UNIQUE/.test(e.message) ? 'Someone already uses that email.' : e.message); }
-});
-app.delete('/api/admin/users/:id', need('admin'), (req, res) => {
+}));
+app.delete('/api/admin/users/:id', need('admin'), A(async (req, res) => {
   if (+req.params.id === req.user.id) return bad(res, 'You can\'t remove your own account.');
-  run('DELETE FROM users WHERE id = ?', +req.params.id); res.json({ ok: true });
-});
+  await run('DELETE FROM sessions WHERE user_id = ?', +req.params.id);
+  await run('DELETE FROM users WHERE id = ?', +req.params.id); res.json({ ok: true });
+}));
 
 /* ---------- pages ---------- */
 const pub = path.join(process.cwd(), 'public');

@@ -4,11 +4,11 @@ The MAKA shop, 3D fitting room, and admin, in one small Node.js app.
 
 - **Shop:** `/`. It reads every piece and label from the database.
 - **Admin:** `/admin`. Sign in to add and edit pieces, labels and people.
-- **Database:** one SQLite file. It holds accounts, pieces, labels, and every uploaded photo and graphic.
+- **Database:** SQLite. Online it uses Turso (free); on your computer it's a local file. It holds accounts, pieces, labels, and every uploaded photo and graphic.
 
 ## Run it on your computer
 
-You need Node.js 22.13 or newer (check with `node -v`).
+You need Node.js 20 or newer (check with `node -v`).
 
 ```bash
 npm install
@@ -50,31 +50,34 @@ Saving makes it live in the shop immediately.
 
 To add someone, go to admin → People. Give them a starting password privately. They can change it with the Password button.
 
-## Deploying
+## Deploying for free: Render + Turso
 
-The app is a normal Node server with one database file. The host has to keep that file between restarts, so pick one with a persistent disk or volume:
+The website runs on **Render** (free web service). The database, including all photos and graphics, lives on **Turso** (free). Render's free servers lose any files on restart, so nothing is stored there.
 
-- **Railway:** new project from your GitHub repo. Add a Volume mounted at `/data`.
-- **Render:** Web Service from your repo. Add a Disk mounted at `/data`. The free tier has no disk.
-- **Fly.io:** `fly launch`, then `fly volumes create data`, and mount it at `/data`.
+**1. Make the database on Turso**
+1. Sign up at turso.tech. Logging in with GitHub works.
+2. Create a database named `maka`. Pick the region closest to Malaysia (Singapore, or the nearest one listed).
+3. On the database page, copy its **URL** (starts with `libsql://`), then create a **token** and copy that too.
 
-Set these environment variables on the host:
+**2. Put the site on Render**
+1. Sign up at render.com with GitHub.
+2. Click **New → Blueprint**, pick the `Maka` repo, and Render reads `render.yaml` for you. Or use **New → Web Service** and set:
+   - Build `npm install`
+   - Start `npm start`
+   - Instance type **Free**
+3. Add these environment variables:
+   - `TURSO_DATABASE_URL` = the `libsql://` URL
+   - `TURSO_AUTH_TOKEN` = the token
+   - `ADMIN_EMAIL` = your email
+   - `ADMIN_PASSWORD` = a long password. Remove it after the first start.
+   - `NODE_VERSION` = `22`
+4. Deploy. Your link is `https://<name>.onrender.com`, and the admin is at `/admin`.
 
-```
-DATABASE_PATH=/data/maka.db
-ADMIN_EMAIL=you@example.com
-ADMIN_PASSWORD=a-long-password      # remove after the first start
-NODE_VERSION=22                      # some hosts need this
-```
+**Free-tier trade-off:** Render puts a free site to sleep after 15 minutes with no visitors. The next visitor waits about a minute while it wakes up. Upgrading the Render service later removes that, and nothing else changes.
 
-Use these commands:
+**Other hosts:** the same code runs on Railway, Fly.io or a VPS. Either set the two Turso variables, or leave them out and set `DATABASE_PATH` to a file on a persistent disk.
 
-- **Build:** `npm install`
-- **Start:** `npm start`
-
-The host sets `PORT` automatically.
-
-**Backups:** download the `/data/maka.db` file now and then. It's the whole shop, images included.
+**Backups:** in Turso's dashboard, or with `turso db shell maka .dump > backup.sql`.
 
 ## Files
 
