@@ -138,6 +138,7 @@ function requestShot(key, urgent) {
   if (!pumping) { pumping = true; setTimeout(pump, 30); }
 }
 async function pump() {
+  if (window.makaIntroQuiet) await window.makaIntroQuiet;
   const key = queue.shift();
   if (!key) { pumping = false; return; }
   try {

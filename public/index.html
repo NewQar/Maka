@@ -24,7 +24,8 @@
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c0f0d;--surface:#151a17;--ink:#eef1ee;--mute:#9aa39d;--line:#252c28;--forest:#18402f;--sale:#e2735f;--stage-a:#28322d;--stage-b:#131815;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0c0f0d;--surface:#151a17;--ink:#eef1ee;--mute:#9aa39d;--line:#252c28;--forest:#18402f;--sale:#e2735f;--stage-a:#28322d;--stage-b:#131815;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
-html{scroll-behavior:smooth;scroll-padding-top:84px}
+html{scroll-behavior:smooth;scroll-padding-top:84px;overflow-x:clip}
+body{overflow-x:clip}
 body{background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--b);-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
 button,input,select{font:inherit;color:inherit}
@@ -314,8 +315,8 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
 /* bag, modal, toast */
 #scrim{position:fixed;inset:0;z-index:40;background:rgba(10,12,11,.5);opacity:0;pointer-events:none;transition:.25s}
 #scrim.on{opacity:1;pointer-events:auto}
-#drawer{position:fixed;z-index:41;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--bg);padding:20px 20px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;transform:translateX(102%);transition:transform .3s cubic-bezier(.2,.7,.2,1)}
-#drawer.on{transform:none}
+#drawer{position:fixed;z-index:41;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--bg);padding:20px 20px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;transform:translateX(102%);visibility:hidden;transition:transform .3s cubic-bezier(.2,.7,.2,1),visibility 0s .3s}
+#drawer.on{transform:none;visibility:visible;transition:transform .3s cubic-bezier(.2,.7,.2,1)}
 .dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .dh h3{font-size:28px}
 .x{width:40px;height:40px;border-radius:999px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0}
