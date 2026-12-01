@@ -490,21 +490,21 @@ function setView(on) {
   fitEl.classList.toggle('photo-mode', on);
   $('#pstage').hidden = $('#pctl').hidden = !on;
   $('#vPhoto').setAttribute('aria-pressed', String(on)); $('#v3d').setAttribute('aria-pressed', String(!on));
-  if (on) renderPhoto(); else dirty = true;
+  if (on) { renderPhoto(); loadQuota(); } else dirty = true;
 }
 function renderPhoto() {
   if (!pt.who) pt.who = MODELS[0] ? MODELS[0].id : 'own';
   $('#pmodels').innerHTML = MODELS.map(m => `<button class="pm" data-who="${m.id}" aria-pressed="${pt.who === m.id}" aria-label="Dress ${esc(m.name)}"><img src="${imgUrl(m.img)}" alt=""></button>`).join('') +
     `<button class="pm own" data-who="own" aria-pressed="${pt.who === 'own'}">${pt.own ? `<img src="${pt.own}" alt="Your photo">` : 'Use my photo'}</button>`;
-  const pieces = photoPieces(), noPhoto = pieces.filter(p => !(p.photos && p.photos.length)), ok = pieces.filter(p => p.photos && p.photos.length);
+  const ok = photoPieces();
   const keep = ['top', 'bottom'].filter(k => state.slots[k].src !== 'shop').map(k => k === 'top' ? 'top' : 'bottoms');
   const who = pt.who === 'own' ? 'you' : 'the model';
   $('#pwhat').innerHTML = ok.length
     ? `Dressing ${who} in <b>${ok.map(p => esc(p.name)).join('</b> and <b>')}</b>.${keep.length ? ` Keeping ${who === 'you' ? 'your' : 'their'} own ${keep.join(' and ')} from the pt.` : ''}`
     : 'Pick a top or bottoms from the shop on the right, then make the pt.';
-  $('#pnote').textContent = (noPhoto.length ? `${noPhoto.map(p => p.name).join(', ')} ${noPhoto.length > 1 ? "don't" : "doesn't"} have a product photo yet, so ${noPhoto.length > 1 ? 'they' : 'it'} can only be tried in 3D. ` : '') +
-    (pt.who === 'own' ? 'Your photo is sent to our try-on partner (FASHN) to make the picture. MAKA doesn\'t keep it.' : 'Hats and shoes stay in the 3D view.');
-  $('#pgo').disabled = pt.busy || !ok.length || (pt.who === 'own' && !pt.own);
+  $('#pnote').textContent = pt.who === 'own' ? 'Your photo is sent to an AI image service (Google Gemini or OpenRouter) to make the picture. MAKA doesn\'t keep it.' : 'Hats and shoes stay in the 3D view. AI pictures can get small details wrong.';
+  $('#pgo').disabled = pt.busy || !ok.length || (pt.who === 'own' && !pt.own) || (pq && pq.left <= 0 && !pt.last[resultKey(ok)]);
+  renderQuota();
   const key = resultKey(ok);
   const img = $('#pimg'), empty = $('#pempty');
   const show = pt.last[key] || (pt.who === 'own' ? pt.own : (MODELS.find(m => m.id === pt.who) || {}).img && imgUrl(MODELS.find(m => m.id === pt.who).img));
@@ -519,16 +519,96 @@ async function shrinkPhoto(file) {
   cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height); URL.revokeObjectURL(src.src);
   return cv.toDataURL('image/jpeg', 0.9);
 }
+// a clean front picture of a 3D piece, used by the AI when a product has no uploaded photo
+function garmentShot(p) {
+  if (!shotR) initShots();
+  const slot = SLOT_OF[p.cat], s = state.slots[slot], ci = s && s.pid === p.id ? Math.min(s.ci || 0, p.colors.length - 1) : 0;
+  const png = photo(buildGarment(slot, p.style, colorOf(p, ci), p.fabric, p), 768, 960, 0, 0.04);
+  return new Promise(res => { const im = new Image(); im.onload = () => {
+    const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const x = cv.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0); res(cv.toDataURL('image/jpeg', 0.9)); }; im.src = png; });
+}
+/* ---------- previews: free / account / day pass ---------- */
+var pq = null;
+async function loadQuota() {
+  try { pq = await (await fetch('/api/tryon/quota', { cache: 'no-store' })).json(); } catch { pq = null; }
+  if (pt.on) renderPhoto();
+}
+const inHours = t => { const m = Math.max(1, Math.round((t - Date.now()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`; };
+function renderQuota() {
+  const el = $('#pquota'); if (!el) return;
+  if (!pq || pq.error) { el.innerHTML = ''; return; }
+  const who = pq.user ? `<span>Hi ${esc((pq.user.name || pq.user.email).split(' ')[0])} · <button data-acct="out">Sign out</button></span>` : '';
+  if (pq.kind === 'pass') el.innerHTML = `<span class="pill">Day pass</span><span>Unlimited previews until <b>${new Date(pq.passUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</b></span>${who}`;
+  else if (pq.kind === 'account') el.innerHTML = `<span><b>${pq.left} of ${pq.total}</b> previews left${pq.left < pq.total && pq.resetsAt ? ` · next one back in ${inHours(pq.resetsAt)}` : ` every ${pq.windowH} hours`}</span><button data-acct="pass">Unlimited today, ${pq.passPrice}</button>${who}`;
+  else el.innerHTML = pq.left > 0 ? `<span><b>1 free preview</b> without an account.</span><button data-acct="up">Sign up for 3 every 5 hours</button>` : `<span>Free preview used.</span><button data-acct="up">Make a free account for more</button><button data-acct="in">Sign in</button>`;
+}
+function acctSheet(mode) {
+  document.getElementById('acct')?.remove();
+  const el = document.createElement('div'); el.id = 'acct'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+  const close = () => el.remove();
+  const tiers = `<div class="tiers"><div class="tier"><span><b>No account</b><small>Try it once</small></span><span class="pr">1 preview</span></div>
+    <div class="tier"><span><b>Free account</b><small>Resets every 5 hours</small></span><span class="pr">3 previews</span></div>
+    <div class="tier hot"><span><b>Day pass</b><small>Unlimited for 24 hours</small></span><span class="pr">${(pq && pq.passPrice) || 'RM2.00'}</span></div></div>`;
+  const form = up => `<div class="tabs"><button data-m="up" aria-pressed="${up}">Sign up</button><button data-m="in" aria-pressed="${!up}">Sign in</button></div>
+    <form>${up ? '<label>Name</label><input name="name" autocomplete="name" maxlength="60">' : ''}<label>Email</label><input name="email" type="email" autocomplete="email" required>
+    <label>Password</label><input name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" minlength="${up ? 8 : 1}" required>
+    <button class="go">${up ? 'Create free account' : 'Sign in'}</button><div class="err" role="alert"></div></form>`;
+  const pay = () => `<span class="tag">Preview · payments not live yet</span><h3>Day pass</h3><p>Unlimited AI try-on previews for 24 hours.</p>
+    <div class="pay"><button type="button" aria-pressed="true">FPX<small>Online banking</small></button><button type="button" aria-pressed="false">DuitNow<small>QR</small></button><button type="button" aria-pressed="false">Card<small>Visa / Mastercard</small></button></div>
+    <div class="sum"><span>Day pass · 24 hours</span><span>${(pq && pq.passPrice) || 'RM2.00'}</span></div>
+    <button class="go gold" data-pay="1">Pay ${(pq && pq.passPrice) || 'RM2.00'}</button><div class="err" role="alert"></div>`;
+  const draw = m => {
+    const signed = pq && pq.signedIn;
+    const body = m.startsWith('pass') ? (signed ? pay() : `<h3>Get a day pass</h3><p>Sign in or make a free account first, so the pass is saved to you.</p>${form(m !== 'passin')}`)
+      : `<h3>${m === 'in' ? 'Welcome back' : 'More free previews'}</h3><p>Make an account to see the clothes on you more often.</p>${tiers}${form(m !== 'in')}`;
+    el.innerHTML = `<div class="box"><button class="x" aria-label="Close">✕</button>${body}</div>`;
+    el.querySelector('.x').onclick = close;
+    el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => draw(m.startsWith('pass') ? 'pass' + b.dataset.m : b.dataset.m));
+    el.querySelectorAll('.pay button').forEach(b => b.onclick = () => el.querySelectorAll('.pay button').forEach(x => x.setAttribute('aria-pressed', String(x === b))));
+    const f = el.querySelector('form');
+    if (f) f.onsubmit = async e => {
+      e.preventDefault(); const err = f.querySelector('.err'), btn = f.querySelector('.go'); err.textContent = ''; btn.disabled = true;
+      const up = f.querySelector('input[name=name]') !== null || f.querySelector('[autocomplete=new-password]');
+      const d = Object.fromEntries(new FormData(f));
+      try {
+        const r = await fetch(up ? '/api/signup' : '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Maka': '1' }, body: JSON.stringify(d) });
+        const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'That didn\'t work. Try again.');
+        await loadQuota(); if (m.startsWith('pass')) draw('pass'); else { close(); toast(up ? 'Account made. Enjoy your previews.' : 'Signed in.'); }
+      } catch (x) { err.textContent = x.message; btn.disabled = false; }
+    };
+    const pb = el.querySelector('[data-pay]');
+    if (pb) pb.onclick = async () => {
+      const err = el.querySelector('.err'); pb.disabled = true;
+      const r = await fetch('/api/pass/checkout', { method: 'POST', headers: { 'X-Maka': '1' } }); const j = await r.json().catch(() => ({}));
+      if (r.ok) { await loadQuota(); close(); toast('Day pass on. Unlimited previews for 24 hours.'); }
+      else { err.textContent = j.error || 'Payment didn\'t go through.'; pb.disabled = false; }
+    };
+  };
+  draw(mode);
+  el.addEventListener('click', e => { if (e.target === el) close(); });
+  document.body.appendChild(el);
+  el.querySelector('input, .go')?.focus();
+}
+$('#pquota').addEventListener('click', async e => {
+  const b = e.target.closest('[data-acct]'); if (!b) return;
+  if (b.dataset.acct === 'out') { await fetch('/api/logout', { method: 'POST', headers: { 'X-Maka': '1' } }); await loadQuota(); toast('Signed out.'); return; }
+  acctSheet(b.dataset.acct);
+});
 async function makePhoto() {
-  const ok = photoPieces().filter(p => p.photos && p.photos.length); if (!ok.length || pt.busy) return;
+  const ok = photoPieces(); if (!ok.length || pt.busy) return;
   pt.busy = true; $('#pbusy').hidden = false; $('#pgo').disabled = true;
   $('#pbusyT').textContent = ok.length > 1 ? `Dressing ${pt.who === 'own' ? 'you' : 'the model'} in ${ok.length} pieces…` : `Dressing ${pt.who === 'own' ? 'you' : 'the model'}…`;
   try {
-    const body = { items: ok.map(p => p.id), ...(pt.who === 'own' ? { photo: pt.own } : { modelId: pt.who }) };
+    const garments = {};
+    for (const p of ok) if (!(p.photos && p.photos.length)) garments[p.id] = await garmentShot(p);
+    const body = { items: ok.map(p => p.id), garments, ...(pt.who === 'own' ? { photo: pt.own } : { modelId: pt.who }) };
     const r = await fetch('/api/tryon', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Maka': '1' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
+    if (r.status === 402) { await loadQuota(); acctSheet(j.quota === 'guest' ? 'up' : 'pass'); throw new Error(j.error); }
     if (!r.ok) throw new Error(j.error || 'The photo try-on didn\'t work. Try again.');
     pt.last[resultKey(ok)] = j.image;
+    if (!j.cached) loadQuota();
   } catch (err) { toast(err.message); }
   pt.busy = false; $('#pbusy').hidden = true; renderPhoto();
 }

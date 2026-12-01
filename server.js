@@ -3,7 +3,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { seed, checkPassword, createUser, hashPassword, rows, row, run } from './db.js';
-import { tryonEnabled, makeTryOn, TryOnError } from './tryon.js';
+import { tryonEnabled, tryonChain, makeTryOn, TryOnError } from './tryon.js';
 
 const PORT = process.env.PORT || 3000;
 const SESSION_DAYS = 14;
@@ -40,8 +40,10 @@ app.use(A(async (req, res, next) => {
   }
   next();
 }));
+// need() = MAKA staff (admin or editor). Shopper accounts (role 'customer') never get into the admin.
 const need = role => (req, res, next) => {
   if (!req.user) return bad(res, 'Please sign in.', 401);
+  if (!['admin', 'editor'].includes(req.user.role)) return bad(res, 'Only MAKA staff can do that.', 403);
   if (role === 'admin' && req.user.role !== 'admin') return bad(res, 'Only admins can do that.', 403);
   next();
 };
@@ -60,11 +62,30 @@ app.post('/api/login', A(async (req, res) => {
   const u = await row('SELECT * FROM users WHERE email = ?', String(email || '').trim());
   if (!u || !checkPassword(String(password || ''), u.pass)) { a.n++; attempts.set(key, a); return bad(res, 'That email and password don\'t match.', 401); }
   attempts.delete(key);
+  await startSession(req, res, u.id);
+  res.json({ user: { email: u.email, name: u.name, role: u.role } });
+}));
+async function startSession(req, res, uid) {
   const tok = crypto.randomBytes(32).toString('base64url');
-  await run('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)', sha(tok), u.id, now() + SESSION_DAYS * 864e5);
+  await run('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)', sha(tok), uid, now() + SESSION_DAYS * 864e5);
   await run('DELETE FROM sessions WHERE expires < ?', now());
   res.cookie('maka_session', tok, { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: SESSION_DAYS * 864e5, path: '/' });
-  res.json({ user: { email: u.email, name: u.name, role: u.role } });
+}
+// shopper accounts: only used for photo try-on previews (and later, orders)
+const signups = new Map();
+app.post('/api/signup', A(async (req, res) => {
+  const a = signups.get(req.ip) || { n: 0, t: now() };
+  if (now() - a.t > 3600e3) { a.n = 0; a.t = now(); }
+  if (a.n >= 5) return bad(res, 'Too many new accounts from here. Try again in an hour.', 429);
+  const { name, email, password } = req.body || {};
+  const em = String(email || '').trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) || em.length > 120) return bad(res, 'Enter a valid email address.');
+  if (String(password || '').length < 8) return bad(res, 'Passwords need at least 8 characters.');
+  if (await row('SELECT id FROM users WHERE email = ?', em)) return bad(res, 'There\'s already an account with that email. Sign in instead.', 409);
+  const r = await run("INSERT INTO users (email, name, pass, role) VALUES (?, ?, ?, 'customer')", em, String(name || '').trim().slice(0, 60), hashPassword(String(password)));
+  a.n++; signups.set(req.ip, a);
+  await startSession(req, res, Number(r.lastInsertRowid));
+  res.json({ user: { email: em, name: String(name || '').trim(), role: 'customer' } });
 }));
 app.post('/api/logout', A(async (req, res) => {
   const tok = cookies(req).maka_session; if (tok) await run('DELETE FROM sessions WHERE token = ?', sha(tok));
@@ -92,27 +113,79 @@ app.get('/api/catalog', A(async (req, res) => {
 }));
 
 /* ---------- AI photo try-on ---------- */
+// Previews: no account = 1 ever (per browser), account = 3 every 5 hours, day pass = unlimited for 24 hours
+// (quietly capped so one person can't run up the AI bill). Pictures MAKA already saved don't count.
+const Q = { guest: +process.env.TRYON_GUEST || 1, user: +process.env.TRYON_USER || 3, windowH: +process.env.TRYON_WINDOW_H || 5, passCap: +process.env.TRYON_PASS_CAP || 40, passSen: 200, passH: 24 };
+const PASS_DEMO = () => process.env.PASS_DEMO === '1';
+function guestId(req, res) {
+  let g = cookies(req).maka_gid;
+  if (!/^[\w-]{16,40}$/.test(g || '')) { g = crypto.randomBytes(16).toString('base64url'); res.cookie('maka_gid', g, { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: 400 * 864e5, path: '/' }); }
+  return g;
+}
+async function quota(req, res) {
+  const t = now();
+  if (req.user) {
+    const pass = await row('SELECT until FROM passes WHERE user_id = ? AND until > ? ORDER BY until DESC LIMIT 1', req.user.id, t);
+    if (pass) {
+      const used = Number((await row('SELECT COUNT(*) AS n FROM tryon_log WHERE user_id = ? AND cached = 0 AND ts > ?', req.user.id, Number(pass.until) - Q.passH * 3600e3)).n);
+      return { kind: 'pass', signedIn: true, left: Math.max(0, Q.passCap - used), total: null, passUntil: Number(pass.until) };
+    }
+    const since = t - Q.windowH * 3600e3;
+    const used = await rows('SELECT ts FROM tryon_log WHERE user_id = ? AND cached = 0 AND ts > ? ORDER BY ts', req.user.id, since);
+    return { kind: 'account', signedIn: true, left: Math.max(0, Q.user - used.length), total: Q.user, windowH: Q.windowH, resetsAt: used.length ? Number(used[0].ts) + Q.windowH * 3600e3 : null };
+  }
+  const gid = guestId(req, res);
+  const byGid = Number((await row('SELECT COUNT(*) AS n FROM tryon_log WHERE gid = ? AND cached = 0', gid)).n);
+  const byIp = Number((await row('SELECT COUNT(*) AS n FROM tryon_log WHERE ip = ? AND user_id IS NULL AND cached = 0 AND ts > ?', req.ip, t - 864e5)).n);
+  return { kind: 'guest', signedIn: false, left: byGid >= Q.guest || byIp >= Q.guest * 5 ? 0 : Q.guest - byGid, total: Q.guest, gid };
+}
+app.get('/api/tryon/quota', A(async (req, res) => {
+  const q = await quota(req, res); delete q.gid;
+  res.json({ ...q, passPrice: 'RM' + (Q.passSen / 100).toFixed(2), passHours: Q.passH, payments: PASS_DEMO() ? 'demo' : 'preview', user: req.user ? { name: req.user.name, email: req.user.email } : null });
+}));
+// Day pass checkout. Real payments aren't connected yet: this only shows the checkout. With PASS_DEMO=1 (testing),
+// "paying" gives the pass without charging anything.
+app.post('/api/pass/checkout', A(async (req, res) => {
+  if (!req.user) return bad(res, 'Sign in first, so the pass is saved to your account.', 401);
+  if (!PASS_DEMO()) return bad(res, 'Payments are coming soon. The day pass isn\'t on sale yet.', 501);
+  const t = now();
+  await run('INSERT INTO passes (user_id, until, amount_sen, ref, created_at) VALUES (?, ?, 0, ?, ?)', req.user.id, t + Q.passH * 3600e3, 'demo-' + crypto.randomBytes(5).toString('hex'), t);
+  res.json({ ok: true, demo: true });
+}));
 app.post('/api/tryon', A(async (req, res) => {
   if (!tryonEnabled()) return bad(res, 'Photo try-on is not switched on yet.', 503);
-  const b = req.body || {};
-  const ids = (Array.isArray(b.items) ? b.items : []).map(String).slice(0, 4);
+  const b = req.body || {}, sent = b.garments && typeof b.garments === 'object' ? b.garments : {};
+  const ids = (Array.isArray(b.items) ? b.items : []).map(String).slice(0, 2);
   const items = [];
   for (const pid of ids) {
     const r = await row('SELECT * FROM products WHERE id = ?', pid); if (!r) continue;
     const p = parse(r);
     const category = { Shirts: 'tops', Jackets: 'tops', Pants: 'bottoms' }[p.cat];
-    if (!category) continue;                                   // hats aren't supported by photo try-on
-    const photo = (p.photos || [])[p.tryonPhoto || 0];
-    if (!photo) return bad(res, `${p.name} has no product photo yet, so it can only be tried on in 3D.`);
-    items.push({ product: p, garmentImageId: photo, category });
+    if (!category || items.some(i => i.category === category)) continue;   // hats stay in 3D; one top + one bottoms
+    // the garment picture: the product photo uploaded in the admin, or else a picture of the 3D piece made in the browser
+    let garment = null;
+    const photoId = (p.photos || [])[p.tryonPhoto || 0];
+    if (photoId) { const im = await row('SELECT mime, bytes FROM images WHERE id = ?', photoId); if (im) garment = `data:${im.mime};base64,${Buffer.from(im.bytes).toString('base64')}`; }
+    if (!garment) { const g = String(sent[pid] || ''); if (/^data:image\/(png|jpeg|webp);base64,/.test(g) && g.length < 4e6) garment = g; }
+    if (!garment) return bad(res, `${p.name} has no picture to try on yet.`);
+    items.push({ product: p, category, garment });
   }
   if (!items.length) return bad(res, 'Pick a top or bottoms from the shop to try on.');
   items.sort((a, b) => (a.category === 'tops' ? 0 : 1) - (b.category === 'tops' ? 0 : 1));
   const model = b.modelId ? { modelId: String(b.modelId) } : b.photo ? { photo: String(b.photo) } : null;
   if (!model) return bad(res, 'Pick a model or upload your photo.');
-  try { res.json(await makeTryOn({ model, items, ip: req.ip })); }
-  catch (e) { if (e instanceof TryOnError) return bad(res, e.message, e.code); throw e; }
+  const q = await quota(req, res);
+  if (q.left <= 0) return res.status(402).json({ error: q.kind === 'guest' ? 'You\'ve used your free preview. Make a free account for 3 more every 5 hours.' : q.kind === 'pass' ? 'You\'ve hit today\'s fair-use limit on your day pass. Try again tomorrow.' : `You've used your ${Q.user} previews. More in a few hours, or get a day pass.`, quota: q.kind });
+  try {
+    const out = await makeTryOn({ model, items });
+    if (!out.cached) await run('INSERT INTO tryon_log (ts, ip, cached, user_id, gid, via) VALUES (?, ?, 0, ?, ?, ?)', now(), req.ip, req.user ? req.user.id : null, req.user ? null : q.gid, out.by);
+    res.json({ image: out.image, cached: out.cached });
+  } catch (e) { if (e instanceof TryOnError) return bad(res, e.message, e.code); throw e; }
 }));
+app.get('/api/admin/tryon', need('admin'), A(async (req, res) => res.json({
+  chain: tryonChain(),
+  today: await rows('SELECT via, COUNT(*) AS n FROM tryon_log WHERE cached = 0 AND ts > ? GROUP BY via', now() - 864e5)
+})));
 app.get('/img/:id', A(async (req, res) => {
   const im = await row('SELECT mime, bytes FROM images WHERE id = ?', req.params.id);
   if (!im) return res.status(404).end();

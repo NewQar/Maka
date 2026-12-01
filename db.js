@@ -39,10 +39,13 @@ CREATE TABLE IF NOT EXISTS models (
 CREATE TABLE IF NOT EXISTS tryon_log (
   ts INTEGER NOT NULL, ip TEXT, cached INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS passes (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, until INTEGER NOT NULL, amount_sen INTEGER, ref TEXT, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS images (
   id TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes BLOB NOT NULL, width INTEGER, height INTEGER,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, created_by INTEGER);
 `);
+  for (const col of ['user_id INTEGER', 'gid TEXT', 'via TEXT']) { try { await client.execute('ALTER TABLE tryon_log ADD COLUMN ' + col); } catch { } }
   if (!remote) await client.execute('PRAGMA journal_mode = WAL');
 }
 
