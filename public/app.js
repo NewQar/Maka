@@ -214,6 +214,7 @@ function buildPage() {
   $('#rwPreview').innerHTML = RIWAYAT.social.filter(p => p.featured).slice(0, 3).map(postCard).join('');
   document.querySelectorAll('[data-rwtt]').forEach(a => { a.href = RIWAYAT.tiktok; a.hidden = !RIWAYAT.tiktok; });
   $('#labelsGrid').innerHTML = BRANDS.map(labelCard).join('');
+  startKota();
   $('#mnote').textContent = `Names and prices for the other labels come from each label's own online shop (checked ${SETTINGS.checked}). Sold-out colours can still go on the model. The 3D pieces show cut and colour; labels' own artwork only appears when they upload it.`;
   $('#sh').textContent = PAGE.story.title;
   $('#sp').innerHTML = PAGE.story.paragraphs.map(t => `<p>${esc(t)}</p>`).join('') + '<p><a class="lnk" href="#drop">Shop the first batch →</a></p>';
@@ -476,6 +477,20 @@ function tryOn(pid, ci) {
   renderStudio(); closeAll();
   if (location.hash.slice(1) in PAGES) location.hash = 'fitting'; else document.getElementById('fitting').scrollIntoView();
   toast(p.name + ' is on the model.');
+}
+
+/* ---------- Kota Map (loads when you scroll near it) ---------- */
+var kotaWatch = null;
+function startKota() {
+  const root = $('#kotaRoot'); if (!root) return;
+  if (kotaWatch) kotaWatch.disconnect();
+  kotaWatch = new IntersectionObserver(async es => {
+    if (!es.some(e => e.isIntersecting)) return;
+    kotaWatch.disconnect();
+    try { const { initKota } = await import('./kota.js'); await initKota({ root, brands: BRANDS, products: PRODUCTS, productCard, esc }); }
+    catch (err) { console.error(err); root.innerHTML = '<p class="kload">The map couldn\'t load. Refresh to try again.</p>'; }
+  }, { rootMargin: '600px' });
+  kotaWatch.observe(root);
 }
 
 /* ---------- AI photo try-on ---------- */

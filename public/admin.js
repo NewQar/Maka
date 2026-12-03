@@ -421,19 +421,27 @@ function renderLabels() {
   $('#llist').innerHTML = brands.map(b => {
     const n = products.filter(p => p.brand === b.id).length;
     return `<div class="cardx"><h3>${esc(b.name)}</h3><p>${esc(b.type)}</p><p>${esc(b.note)}</p>${b.url ? `<p><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url)}</a></p>` : ''}
-      <p class="hintx">${n} piece${n === 1 ? '' : 's'}</p>
+      <p class="hintx">${n} piece${n === 1 ? '' : 's'}${b.city ? ' · on the Kota Map: ' + esc($('#lbCity option[value="' + b.city + '"]')?.textContent || b.city) : ' · not on the Kota Map'}</p>
       <div class="acts"><button class="btn sm" data-el="${b.id}">Edit</button>${me.role === 'admin' ? `<button class="btn sm warn" data-dl="${b.id}">Delete</button>` : ''}</div></div>`;
   }).join('');
+  loadNoms();
 }
+async function loadNoms() {
+  try {
+    const { items } = await api('GET', '/api/admin/nominations');
+    $('#nlist').innerHTML = items.map(n => `<div class="cardx"><h3>${esc(n.label)}</h3><p>${esc($('#lbCity option[value="' + n.city + '"]')?.textContent || n.city)} · ${new Date(n.created_at).toLocaleDateString()}</p>${n.link ? `<p><a href="${esc(/^https?:/.test(n.link) ? n.link : 'https://' + n.link)}" target="_blank" rel="noopener">${esc(n.link)}</a></p>` : ''}${n.note ? `<p>${esc(n.note)}</p>` : ''}<div class="acts"><button class="btn sm" data-dn="${n.id}">Done</button></div></div>`).join('') || '<p class="empty">No suggestions yet.</p>';
+  } catch { $('#nlist').innerHTML = ''; }
+}
+$('#nlist').onclick = async e => { const b = e.target.closest('[data-dn]'); if (!b) return; await api('DELETE', '/api/admin/nominations/' + b.dataset.dn); loadNoms(); };
 function openLabel(b) {
   editingLabel = b ? b.id : null; $('#lfTitle').textContent = b ? 'Edit ' + b.name : 'New label'; $('#lbErr').textContent = '';
-  $('#lbName').value = b?.name || ''; $('#lbType').value = b?.type || ''; $('#lbNote').value = b?.note || ''; $('#lbUrl').value = b?.url || '';
+  $('#lbName').value = b?.name || ''; $('#lbType').value = b?.type || ''; $('#lbNote').value = b?.note || ''; $('#lbUrl').value = b?.url || ''; $('#lbCity').value = b?.city || '';
   $('#labelForm').hidden = false; $('#lbName').focus();
 }
 $('#addLabel').onclick = () => openLabel(null);
 $('#lbCancel').onclick = () => $('#labelForm').hidden = true;
 $('#lbSave').onclick = async () => {
-  const body = { name: $('#lbName').value, type: $('#lbType').value, note: $('#lbNote').value, url: $('#lbUrl').value };
+  const body = { name: $('#lbName').value, type: $('#lbType').value, note: $('#lbNote').value, url: $('#lbUrl').value, city: $('#lbCity').value };
   try { await (editingLabel ? api('PUT', '/api/admin/brands/' + editingLabel, body) : api('POST', '/api/admin/brands', body)); $('#labelForm').hidden = true; await loadAll(); toast('Label saved.'); }
   catch (err) { $('#lbErr').textContent = err.message; }
 };
@@ -445,7 +453,7 @@ $('#llist').onclick = async e => {
 
 /* ---------- model photos ---------- */
 function renderModels() {
-  $('#tryonState').innerHTML = tryonOn ? '<b>Photo try-on is on.</b> Shoppers will see these models in the fitting room.' : '<b>Photo try-on is off.</b> It switches on when FASHN_API_KEY is set on the server. You can add model photos now.';
+  $('#tryonState').innerHTML = tryonOn ? '<b>Photo try-on is on.</b> Shoppers will see these models in the fitting room.' : '<b>Photo try-on is off.</b> It switches on when GEMINI_API_KEY or OPENROUTER_API_KEY is set on Vercel. You can add model photos now.';
   $('#mlist').innerHTML = models.map(m => `<div class="mcard"><img src="/img/${m.img}" alt="${esc(m.name)}"><div><b>${esc(m.name)}</b><button class="btn sm warn" data-dm="${m.id}">Remove</button></div></div>`).join('') || '<p class="empty">No model photos yet.</p>';
 }
 $('#addModel').onclick = () => $('#modelIn').click();

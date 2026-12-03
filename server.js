@@ -242,10 +242,25 @@ async function cleanProduct(b) {
   if (b.lining && HEX.test(b.lining)) p.lining = b.lining;
   return p;
 }
+const CITIES = ['kl', 'penang', 'ipoh', 'melaka', 'jb', 'kb', 'kt', 'kuantan', 'alorsetar', 'seremban', 'kuching', 'kk', 'miri'];
+// Kota Map: "know a label from this city?" suggestions, read in the admin
+const noms = new Map();
+app.post('/api/nominate', A(async (req, res) => {
+  const a = noms.get(req.ip) || { n: 0, t: now() }; if (now() - a.t > 3600e3) { a.n = 0; a.t = now(); }
+  if (a.n >= 5) return bad(res, 'Thanks! That\'s enough suggestions from you for now.', 429);
+  const b = req.body || {}, label = str(b.label, 80), link = str(b.link, 200), city = str(b.city, 20), note = str(b.note, 300);
+  if (!label) return bad(res, 'Tell us the label\'s name.');
+  if (!CITIES.includes(city)) return bad(res, 'Pick a city.');
+  await run('INSERT INTO nominations (city, label, link, note, ip, created_at) VALUES (?, ?, ?, ?, ?, ?)', city, label, link, note, req.ip, now());
+  a.n++; noms.set(req.ip, a); res.json({ ok: true });
+}));
+app.get('/api/admin/nominations', need(), A(async (req, res) => res.json({ items: await rows('SELECT id, city, label, link, note, created_at FROM nominations ORDER BY id DESC LIMIT 200') })));
+app.delete('/api/admin/nominations/:id', need(), A(async (req, res) => { await run('DELETE FROM nominations WHERE id = ?', req.params.id); res.json({ ok: true }); }));
 function cleanBrand(b) {
   const out = { name: str(b.name, 80), type: str(b.type, 80), note: str(b.note, 300) };
   if (!out.name) throw new Error('Give the label a name.');
   const url = str(b.url, 300); if (url) { if (!/^https?:\/\/\S+$/.test(url)) throw new Error('Shop links must start with http:// or https://'); out.url = url; }
+  const city = str(b.city, 20); if (CITIES.includes(city)) out.city = city;
   return out;
 }
 const imagesIn = p => [...(p.photos || []), ...(p.graphics || []).map(g => g.img), ...(p.colors || []).map(c => c.pattern).filter(Boolean)];

@@ -201,10 +201,14 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
         <label for="lbType"><span>What they sell</span><input type="text" id="lbType" placeholder="Tees, caps, denim"></label>
         <label for="lbNote"><span>Short note</span><textarea id="lbNote" placeholder="Where they're from, what they're known for"></textarea></label>
         <label for="lbUrl"><span>Their shop link (optional)</span><input type="url" id="lbUrl" placeholder="https://"></label>
+        <label for="lbCity"><span>City (puts them on the Kota Map)</span><select id="lbCity"><option value="">Not on the map</option><option value="kl">Kuala Lumpur / Klang Valley</option><option value="penang">Penang</option><option value="ipoh">Ipoh</option><option value="melaka">Melaka</option><option value="seremban">Seremban</option><option value="jb">Johor Bahru</option><option value="kb">Kota Bharu</option><option value="kt">Kuala Terengganu</option><option value="kuantan">Kuantan</option><option value="alorsetar">Alor Setar</option><option value="kuching">Kuching</option><option value="kk">Kota Kinabalu</option><option value="miri">Miri</option></select></label>
         <p class="err" id="lbErr" role="alert"></p>
         <div class="acts"><button class="btn dk" id="lbSave">Save label</button><button class="btn" id="lbCancel">Cancel</button></div>
       </div>
       <div class="cards" id="llist"></div>
+      <h2 style="margin-top:28px">Suggested by shoppers</h2>
+      <p class="hintx">Labels people told us about from the Kota Map. Reach out, then add them above.</p>
+      <div class="cards" id="nlist"></div>
     </div>
     <div id="tab-models" hidden>
       <div class="bar"><h2>Model photos</h2><button class="btn dk" id="addModel">+ Add model photo</button></div>

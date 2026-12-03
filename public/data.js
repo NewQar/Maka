@@ -65,12 +65,12 @@ export const CHETAK = {
 
 /* ---------- 3. BRANDS ---------- */
 export const BRANDS = [
-  { id: 'maka', name: 'MAKA', type: 'Shirts, jackets, caps', note: 'Quiet Malaysian streetwear. Printed by Chetak Studio.' },
-  { id: 'tcc', name: 'The Cap City', type: 'Caps', note: 'Started in 2013 in SS15, Subang Jaya, by Nigel Sparks.', url: 'https://thecapcity.com/' },
+  { id: 'maka', name: 'MAKA', type: 'Shirts, jackets, caps', note: 'Quiet Malaysian streetwear. Printed by Chetak Studio.', city: 'kl' },
+  { id: 'tcc', name: 'The Cap City', type: 'Caps', note: 'Started in 2013 in SS15, Subang Jaya, by Nigel Sparks.', url: 'https://thecapcity.com/', city: 'kl' },
   { id: 'svg', name: 'SVG Worldwide', type: 'Tees, denim, cargo', note: 'Premium streetwear from designer Ashraf Anuar.', url: 'https://savageworldwide.com.my/' },
   { id: 'pmc', name: 'Pestle & Mortar Clothing', type: 'Tees, shirts, caps', note: 'Heritage graphics and collabs since 2010.', url: 'https://pestlemortarclothing.com/' },
-  { id: 'ftmd', name: 'Futuremade Studio', type: 'Pants, shirts, shorts', note: 'Utility cuts and muted colours, Petaling Jaya.', url: 'https://futuremadestudio.com/' },
-  { id: 'nerd', name: 'Nerdunit', type: 'Tees, caps, shorts', note: 'Kuala Lumpur graphic streetwear since 2013.', url: 'https://www.nerdunit.my/' }
+  { id: 'ftmd', name: 'Futuremade Studio', type: 'Pants, shirts, shorts', note: 'Utility cuts and muted colours, Petaling Jaya.', url: 'https://futuremadestudio.com/', city: 'kl' },
+  { id: 'nerd', name: 'Nerdunit', type: 'Tees, caps, shorts', note: 'Kuala Lumpur graphic streetwear since 2013.', url: 'https://www.nerdunit.my/', city: 'kl' }
 ];
 
 /* ---------- 4. PRODUCTS ----------

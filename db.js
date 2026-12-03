@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS models (
 CREATE TABLE IF NOT EXISTS tryon_log (
   ts INTEGER NOT NULL, ip TEXT, cached INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS nominations (
+  id INTEGER PRIMARY KEY, city TEXT, label TEXT, link TEXT, note TEXT, ip TEXT, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS passes (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, until INTEGER NOT NULL, amount_sen INTEGER, ref TEXT, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS images (
@@ -83,6 +85,15 @@ export async function seed() {
     }));
     await client.batch(stmts, 'write');
     console.log(`Loaded ${data.PRODUCTS.length} pieces and ${data.BRANDS.length} labels into the database.`);
+  }
+  // one-time: put the starting labels on the Kota Map (labels added later get their city in the admin)
+  if (!(await row("SELECT v FROM meta WHERE k = 'kota_v1'"))) {
+    const { BRANDS } = await import('./public/data.js');
+    for (const b of BRANDS.filter(b => b.city)) {
+      const r = await row('SELECT data FROM brands WHERE id = ?', b.id); if (!r) continue;
+      const d = JSON.parse(r.data); if (!d.city) { d.city = b.city; await run('UPDATE brands SET data = ? WHERE id = ?', JSON.stringify(d), b.id); }
+    }
+    await run("INSERT INTO meta (k, v) VALUES ('kota_v1', '1')");
   }
   // The admin account follows ADMIN_EMAIL / ADMIN_PASSWORD. Whenever ADMIN_PASSWORD changes on the host,
   // the account is created or its password reset to match. A password changed inside the admin stays

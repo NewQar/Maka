@@ -454,6 +454,68 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
 #acct .sum{display:flex;justify-content:space-between;border-top:1px dashed var(--line,#ddd);padding-top:12px;margin-top:6px;font-weight:700}
 #acct .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:#efe7d4;color:#6b4e10;border-radius:999px;padding:3px 9px;margin-bottom:10px}
 #acct .lnk{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+
+/* Kota Map */
+.kota{background:#0f2a20;color:#eef3ee}
+.kota .sh p{color:rgba(238,243,238,.72);max-width:52ch}.kota .eyebrow{color:var(--gold)}.kota h2{color:#fff}
+.kwrap{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:start;--kz:1}
+.kload{opacity:.6;padding:60px 0}
+.kmap{position:relative;border-radius:22px;background:radial-gradient(120% 90% at 30% 40%,#17402f,#0b2017 70%);border:1px solid rgba(214,165,58,.18);overflow:hidden}
+.kmap svg{display:block;width:100%;height:auto;aspect-ratio:1000/470;touch-action:manipulation}
+.kmap .near,.kmap .land,.kmap .route,.kmap .halo{pointer-events:none}
+.kmap .near{fill:rgba(239,231,212,.05);stroke:rgba(239,231,212,.08);vector-effect:non-scaling-stroke}
+.kmap .land{fill:rgba(239,231,212,.09);stroke:rgba(214,165,58,.55);stroke-width:1.2;vector-effect:non-scaling-stroke}
+.kmap .land.dots{fill:url(#kdots);stroke:none}
+.kmap .route{fill:none;stroke:var(--gold);stroke-width:1.6;stroke-dasharray:4 5;vector-effect:non-scaling-stroke;opacity:0}
+.kmap .route.go{opacity:.85;animation:kdash 1.4s linear infinite}
+@keyframes kdash{to{stroke-dashoffset:-18}}
+.kmap .halo{fill:url(#kglow);opacity:0;transform-box:fill-box;transform-origin:center}
+.kmap .halo.go{animation:khalo 1.6s ease-out .4s forwards}
+@keyframes khalo{0%{r:0;opacity:.9}100%{r:calc(90px * var(--kz));opacity:.35}}
+.kmap .pin{cursor:pointer;outline:none}
+.kmap .pi{transform:scale(var(--kz));transition:transform .2s}
+.kmap .hit{fill:transparent}
+.kmap .dot{fill:#efe7d4;transition:fill .2s}
+.kmap .pin.has .dot{fill:var(--gold)}
+.kmap .ring{fill:none;stroke:rgba(239,231,212,.5);stroke-width:1.2;transform-box:fill-box;transform-origin:center;animation:kring 2.4s ease-out infinite}
+.kmap .pin.has .ring{stroke:var(--gold)}
+@keyframes kring{0%{transform:scale(.5);opacity:1}100%{transform:scale(2.1);opacity:0}}
+.kmap .n{font:800 11px var(--b);fill:#16120a;paint-order:stroke;stroke:var(--gold);stroke-width:7px;stroke-linejoin:round;text-anchor:middle}
+.kmap .nm{font:700 13px var(--b);fill:#fff;paint-order:stroke;stroke:#0b2017;stroke-width:4px;stroke-linejoin:round;opacity:0;transition:opacity .2s;pointer-events:none}
+.kmap .pin:hover .nm,.kmap .pin:focus-visible .nm,.kmap .pin.on .nm,.kwrap.zoomed .nm{opacity:1}
+.kmap .pin:hover .dot,.kmap .pin.on .dot{fill:#fff}
+.kmap .pin:focus-visible .dot{stroke:#fff;stroke-width:2}
+.kctl{position:absolute;left:14px;bottom:14px;display:flex;gap:8px;flex-wrap:wrap}
+.kctl .btn{background:rgba(15,42,32,.8);color:#fff;border-color:rgba(239,231,212,.3);backdrop-filter:blur(6px);height:38px;font-size:13.5px}
+.khint{position:absolute;right:16px;top:12px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:rgba(239,231,212,.55);margin:0;pointer-events:none}
+.kwrap.zoomed .khint{opacity:0}
+.kpanel{position:relative;border-radius:22px;background:#132f24;border:1px solid rgba(239,231,212,.1);padding:24px;min-height:100%;overflow:hidden;animation:kin .5s ease}
+@keyframes kin{from{opacity:.4;transform:translateY(8px)}}
+.kmotif{position:absolute;inset:0 0 auto 0;height:120px;background:var(--motif) repeat;opacity:.16;-webkit-mask:linear-gradient(#000,transparent);mask:linear-gradient(#000,transparent);pointer-events:none}
+.kpanel>:not(.kmotif){position:relative}
+.kname{font:800 clamp(30px,3.4vw,46px)/1 var(--d);letter-spacing:-.03em;color:#fff;margin:6px 0 4px}
+.kline{color:var(--gold);font-weight:600;margin:0 0 12px}
+.kabout{color:rgba(238,243,238,.78);line-height:1.5;margin:0 0 12px;font-size:15px}
+.kcraft{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
+.kcraft span{border:1px solid rgba(214,165,58,.45);color:#efe7d4;border-radius:999px;padding:4px 11px;font-size:12.5px}
+.ksub{font:700 15px var(--d);color:#fff;margin:20px 0 10px}.ksub small{color:var(--gold);margin-left:4px}
+.kstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}
+.kstats div{background:rgba(239,231,212,.06);border-radius:14px;padding:12px}.kstats b{display:block;font:800 26px var(--d);color:var(--gold)}.kstats span{font-size:12px;color:rgba(238,243,238,.7)}
+.klabels{display:grid;gap:8px}
+.klab{display:flex;align-items:center;gap:10px;background:rgba(239,231,212,.06);border-radius:14px;padding:10px 12px}
+.klab i{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--gold);color:#16120a;font:800 16px var(--d);font-style:normal}
+.klab span{flex:1;min-width:0}.klab b{display:block;color:#fff;font-size:14.5px}.klab small{color:rgba(238,243,238,.65);font-size:12.5px}
+.klab a{color:var(--gold);font-size:18px;padding:4px 6px}
+.kpieces{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -24px;padding:0 24px 4px;scrollbar-width:none}
+.kpieces::-webkit-scrollbar{display:none}
+.kpieces .card{flex:0 0 170px;scroll-snap-align:start;background:var(--bg);color:var(--ink);border-radius:16px}
+.knom{display:grid;gap:8px;margin-top:20px;padding:14px;border-radius:16px;border:1px dashed rgba(214,165,58,.5)}
+.knom b{color:#fff;font-size:14.5px}
+.knom input{height:42px;border-radius:12px;border:1px solid rgba(239,231,212,.2);background:rgba(0,0,0,.2);color:#fff;padding:0 12px;font-size:15px}
+.knom input::placeholder{color:rgba(238,243,238,.45)}
+.knom .btn{justify-self:start}.kmsg{color:var(--gold)}
+@media(max-width:899px){.kwrap{grid-template-columns:minmax(0,1fr)}.kmap{margin-inline:-6px}.kname{font-size:34px}.kctl{left:10px;bottom:10px}.kctl .btn{height:34px;font-size:12.5px;padding:0 12px}}
+@media(prefers-reduced-motion:reduce){.kmap .ring,.kmap .route.go{animation:none}}
 </style>
 <link rel="stylesheet" href="intro.css">
 <script>try{var q=/[?&]intro\b/.test(location.search);if(q||!localStorage.getItem('maka-intro-seen'))document.documentElement.classList.add('intro-on')}catch(e){}</script>
@@ -514,7 +576,7 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   <div class="wrap bar">
     <a class="logo" href="#top" aria-label="MAKA home">MAKA</a>
     <nav class="nav" aria-label="Main">
-      <a href="#drop">New drop</a><a href="#marketplace">Shop</a><a href="#fitting">Fitting room</a><a href="#labels">Labels</a><a href="#story">Story</a>
+      <a href="#drop">New drop</a><a href="#marketplace">Shop</a><a href="#fitting">Fitting room</a><a href="#kota">Map</a><a href="#labels">Labels</a><a href="#story">Story</a>
     </nav>
     <label class="search" for="q"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="q" placeholder="Search caps, tees, labels…" aria-label="Search the shop" autocomplete="off"></label>
     <a class="introbtn" href="/?intro" aria-label="Replay the MAKA intro" title="Replay the intro"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg><span>Intro</span></a>
@@ -606,6 +668,11 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
         <p class="note" id="mnote"></p>
       </div>
     </div>
+  </div></section>
+
+  <section id="kota" class="kota"><div class="wrap">
+    <div class="sh"><div><p class="eyebrow">Kota Map</p><h2>Shop Malaysia by city</h2><p>From George Town to Kota Kinabalu: the labels, the pieces and the craft behind every city.</p></div></div>
+    <div class="kwrap" id="kotaRoot"><p class="kload">Loading the map…</p></div>
   </div></section>
 
   <section id="labels"><div class="wrap">
