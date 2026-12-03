@@ -1,0 +1,72 @@
+/* Motion layer (fx.js). Nothing is hidden unless fx.js has run (html.fx). */
+.fxbar{position:fixed;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--gold),#f0c96a);transform-origin:0 50%;transform:scaleX(0);z-index:200;pointer-events:none}
+html.os-on .fxbar,html.intro-on .fxbar{display:none}
+
+/* city marquee */
+.fxmarq{overflow:hidden;border-block:1px solid var(--line);margin:28px 0 8px;padding:14px 0;background:var(--bg)}
+.fxmarq-in{display:flex;width:max-content;will-change:transform;color:var(--ink)}
+.fxmarq-in>div{display:flex;align-items:center;flex:none}
+.fxmarq span{font:800 clamp(28px,4.4vw,58px)/1 var(--d);letter-spacing:-.03em;padding:0 22px;white-space:nowrap}
+.fxmarq span.o{color:transparent;-webkit-text-stroke:1.4px var(--ink)}
+.fxmarq svg{width:22px;height:22px;flex:none;fill:var(--gold)}
+.fxmarq-in:hover span:not(.o){color:var(--forest)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .fxmarq-in:hover span:not(.o){color:var(--gold)}}
+
+/* hero */
+.fxw{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.06em;margin-bottom:-.06em}
+.fxw>span{display:inline-block;transform:translateY(105%);transition:transform 1s cubic-bezier(.2,.8,.2,1) var(--d)}
+.fxin .fxw>span{transform:none}
+.hero .look{transition:transform .5s cubic-bezier(.2,.8,.2,1);transform-style:preserve-3d;will-change:transform}
+.hero .look::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--gx,50%) var(--gy,30%),rgba(255,255,255,.16),transparent 45%);opacity:0;transition:opacity .4s}
+.hero .look:hover::after{opacity:1}
+html.fx .hero .look{animation:fxlook 1.2s cubic-bezier(.2,.8,.2,1) .15s both}
+@keyframes fxlook{from{clip-path:inset(18% 10% 18% 10% round 28px);opacity:.2}to{clip-path:inset(0 0 0 0 round 28px);opacity:1}}
+
+/* reveals */
+html.fx .rv{opacity:0;transform:translateY(26px);transition:opacity .8s ease var(--rd,0ms),transform .9s cubic-bezier(.2,.8,.2,1) var(--rd,0ms)}
+html.fx .rv.fxon{opacity:1;transform:none}
+html.fx .rv.rvclip{opacity:1;transform:none}
+html.fx .rv.rvclip::before{content:'';position:absolute;inset:0;z-index:3;background:var(--forest);transform-origin:50% 0;transition:transform 1.1s cubic-bezier(.7,0,.2,1) var(--rd,0ms);pointer-events:none}
+html.fx .rv.rvclip.fxon::before{transform:scaleY(0)}
+html.fx .rv.rvclip img{transform:scale(1.18);transition:transform 1.6s cubic-bezier(.2,.8,.2,1) var(--rd,0ms)}
+html.fx .rv.rvclip.fxon img{transform:none}
+html.fx .rv.rvclip.fxon:hover img{transform:scale(1.03)}
+html.fx .sh.rv h2{clip-path:inset(0 0 100% 0);transform:translateY(30%);transition:clip-path .9s cubic-bezier(.2,.8,.2,1) .05s,transform .9s cubic-bezier(.2,.8,.2,1) .05s}
+html.fx .sh.rv.fxon h2{clip-path:inset(0 0 -10% 0);transform:none}
+
+/* cards */
+.card .media{transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s}
+.card:hover .media{transform:translateY(-4px);box-shadow:0 18px 40px -18px rgba(15,42,32,.45)}
+.card .media::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.35) 45%,transparent 60%);transform:translateX(-120%);transition:transform .9s ease}
+.card:hover .media::after{transform:translateX(120%)}
+
+/* labels: fill with forest on hover */
+.lab{position:relative;overflow:hidden;transition:color .4s,border-color .4s}
+.lab>*{position:relative}
+.lab::before{content:'';position:absolute;inset:0;background:var(--forest);transform:translateY(101%);transition:transform .5s cubic-bezier(.7,0,.2,1)}
+.lab:hover{color:var(--on-forest,#eef3ee);border-color:var(--forest)}
+.lab:hover::before{transform:none}
+.lab:hover a{color:var(--gold)}
+.lab:hover *{color:inherit}
+
+/* buttons */
+.btn.pri,.btn.gold{transition:transform .3s cubic-bezier(.2,.8,.2,1),background .2s,color .2s}
+
+/* rebung band + footer wordmark */
+.fxband{height:40px;margin-top:48px;margin-bottom:-48px;color:var(--forest);position:relative;z-index:1}
+.fxband svg{width:100%;height:100%;display:block}
+.fxband path{fill:var(--forest);stroke:none}
+.fxword{display:flex;justify-content:space-between;margin-top:40px;font:900 clamp(90px,24vw,360px)/.78 var(--d);letter-spacing:-.04em;color:transparent;-webkit-text-stroke:1.5px rgba(214,165,58,.55);overflow:hidden;user-select:none;padding-bottom:.04em}
+.fxword span{display:inline-block;transform:translateY(100%);transition:transform 1.1s cubic-bezier(.2,.8,.2,1) calc(var(--i) * 90ms),color .6s}
+.fxword.fxon span{transform:none}
+.fxword span:hover{color:var(--gold)}
+html:not(.fx) .fxword span{transform:none}
+
+/* cursor */
+.fxcur{position:fixed;left:0;top:0;z-index:950;pointer-events:none;width:0;height:0;opacity:0;transition:opacity .2s}
+.fxcur.on{opacity:1}.fxcur.hide{opacity:0}
+.fxcur span{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;background:var(--gold);display:grid;place-items:center;font:700 12px var(--b);color:#16120a;letter-spacing:.04em;overflow:hidden;transition:width .3s cubic-bezier(.2,.8,.2,1),height .3s cubic-bezier(.2,.8,.2,1),left .3s cubic-bezier(.2,.8,.2,1),top .3s cubic-bezier(.2,.8,.2,1)}
+.fxcur.view span{width:64px;height:64px;left:-32px;top:-32px}
+@media(pointer:coarse){.fxcur{display:none}}
+@media(max-width:899px){.fxmarq{margin:18px 0 4px;padding:10px 0}.fxmarq svg{width:16px;height:16px}.fxword{-webkit-text-stroke-width:1px}}
+@media(prefers-reduced-motion:reduce){.card .media::after{display:none}.hero .look{animation:none!important}}
