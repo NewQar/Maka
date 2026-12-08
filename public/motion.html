@@ -35,13 +35,15 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 </head>
 <body>
 <canvas id="c"></canvas>
-<div class="top"><a class="back" href="/lab"><b>MAKA</b> ← Lab</a><div class="ttl"><small>Lab · step 1</small><span>Mannequin with a skeleton</span></div></div>
-<p class="note">Step 1 of the new fitting room: the mannequin can move. Clothes made for him come next and will move with him.</p>
+<div class="top"><a class="back" href="/lab"><b>MAKA</b> ← Lab</a><div class="ttl"><small>Lab · step 2</small><span>Clothes made for the mannequin</span></div></div>
+<p class="note">Clothes made from the mannequin's own body, so they fit and move with him. Step 2: the oversized tee.</p>
 <div class="load" id="load">Loading…</div>
 <div class="panel">
   <div class="grp" id="moves"><span>Motion</span>
-    <button class="tg" data-m="still" aria-pressed="false">Still</button><button class="tg" data-m="idle" aria-pressed="true">Idle</button><button class="tg" data-m="walk" aria-pressed="false">Walk</button><button class="tg" data-m="wave" aria-pressed="false">Wave</button><button class="tg" data-m="pose" aria-pressed="false">Pose</button>
+    <button class="tg" data-m="still" aria-pressed="false">Still</button><button class="tg" data-m="idle" aria-pressed="true">Idle</button>
   </div>
+  <div class="grp" id="wear"><span>Wear</span><button class="tg" data-w="none" aria-pressed="false">Nothing</button><button class="tg" data-w="tee-oversized" aria-pressed="true">Oversized tee</button></div>
+  <div class="grp" id="cols"><span>Colour</span></div>
   <div class="grp"><span>View</span><button class="tg" id="spin" aria-pressed="false">Turntable</button><button class="tg" id="bones" aria-pressed="false">Show skeleton</button></div>
 </div>
 <script type="module">
@@ -63,11 +65,32 @@ Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 2.2, bottom: -0.
 const rim = new THREE.DirectionalLight(0xfff1d6, 1.2); rim.position.set(-3, 3, -3); scene.add(rim); scene.add(new THREE.HemisphereLight(0xffffff, 0xcac6bb, 0.5));
 const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.MeshStandardMaterial({ color: 0xe4e1d9, roughness: 1 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const stage = new THREE.Group(); scene.add(stage);
-let bone = {}, helper = null, man = null;
+let bone = {}, helper = null, man = null, body = null, worn = null, color = '#ece8de';
+const tl = new THREE.TextureLoader();
+const knit = tl.load('/models/jersey-normal.jpg'); knit.wrapS = knit.wrapT = THREE.RepeatWrapping; knit.repeat.set(30, 30); knit.anisotropy = 8;
+const fabric = new THREE.MeshPhysicalMaterial({ color: 0xece8de, roughness: 0.9, sheen: 0.5, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff), normalMap: knit, normalScale: new THREE.Vector2(0.35, 0.35), side: THREE.DoubleSide });
+const loader = new GLTFLoader(); const made = {};
+// a garment is its own skinned mesh, bound to the mannequin's skeleton so it moves with him
+async function wear(name) {
+  if (worn) { worn.parent && worn.parent.remove(worn); worn = null; }
+  if (name === 'none') return;
+  if (!made[name]) {
+    const g = await loader.loadAsync(`/models/${name}-made.glb`);
+    let mesh; g.scene.traverse(o => { if (o.isSkinnedMesh) mesh = o; });
+    mesh.material = fabric; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    mesh.geometry.computeVertexNormals();
+    mesh.bind(body.skeleton, body.bindMatrix);
+    made[name] = mesh;
+  }
+  worn = made[name]; body.parent.add(worn);
+}
 new GLTFLoader().loadAsync('/models/mannequin-rigged.glb').then(g => {
   man = g.scene;
   man.traverse(o => { if (o.isBone) bone[o.name] = o; if (o.isSkinnedMesh) { o.material = new THREE.MeshPhysicalMaterial({ color: 0xf1efea, roughness: 0.38, clearcoat: 0.3, clearcoatRoughness: 0.4 }); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
   stage.add(man); helper = new THREE.SkeletonHelper(man); helper.visible = false; scene.add(helper);
+  man.traverse(o => { if (o.isSkinnedMesh) body = o; });
+  return wear('tee-oversized');
+}).then(() => {
   document.getElementById('load').classList.add('gone');
 }).catch(e => { document.getElementById('load').textContent = 'Couldn’t load the mannequin.'; console.error(e); });
 
@@ -89,6 +112,11 @@ const MOVES = {
 };
 let move = 'idle', blend = {}, spin = false;
 document.getElementById('moves').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; move = b.dataset.m; document.querySelectorAll('#moves [data-m]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); };
+document.getElementById('wear').onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; document.querySelectorAll('#wear [data-w]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); wear(b.dataset.w); };
+const COLORS = [['Bone', '#ece8de'], ['Black', '#1f2021'], ['Forest', '#2f4a3c'], ['Clay', '#b9714f'], ['Navy', '#26314a'], ['Sand', '#c8b48f']];
+const cols = document.getElementById('cols');
+cols.insertAdjacentHTML('beforeend', COLORS.map(([n, c], i) => `<button class="sw" style="background:${c}" title="${n}" aria-label="${n}" aria-pressed="${i === 0}" data-c="${c}"></button>`).join(''));
+cols.onclick = e => { const b = e.target.closest('.sw'); if (!b) return; cols.querySelectorAll('.sw').forEach(x => x.setAttribute('aria-pressed', String(x === b))); fabric.color.set(b.dataset.c); fabric.sheenColor.set(b.dataset.c).lerp(new THREE.Color(0xffffff), 0.18); };
 document.getElementById('spin').onclick = e => { spin = !spin; e.target.setAttribute('aria-pressed', String(spin)); };
 document.getElementById('bones').onclick = e => { const on = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', String(on)); if (helper) helper.visible = on; };
 window.__lab = { camera, controls, setMove: m => { move = m; } };

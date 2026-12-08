@@ -41,6 +41,7 @@ A=m.edges_sparse.astype(float); deg=np.asarray(A.sum(1)).ravel(); deg[deg==0]=1;
 for _ in range(4): Wfull=0.5*Wfull+0.5*(Ad@Wfull)
 top=np.argsort(-Wfull,1)[:,:4]; Wt=np.take_along_axis(Wfull,top,1); Wt/=Wt.sum(1,keepdims=True)
 J=top.astype(np.uint16); Wt=Wt.astype(np.float32)
+np.savez('/tmp/rig/rig.npz', V=V, F=F, J=J, W=Wt, H=H, T=T, names=np.array(names), parents=np.array([b[1] or '' for b in B]))
 print('verts',len(V),'bones',len(B))
 # ---- write glb ----
 bin=bytearray(); views=[]; acc=[]
