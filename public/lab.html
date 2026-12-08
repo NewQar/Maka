@@ -94,7 +94,7 @@ function clothify(mat) {
   };
 }
 const loader = new GLTFLoader();
-const PIECES = { tee: 'tee-oversized', hoodDown: 'hoodie-down', hoodUp: 'hoodie-up' };   // each piece has a mannequin posed to match it
+const PIECES = { tee: '/models/tee-oversized.glb', hoodDown: '/models/hoodie-down.glb', hoodUp: '/models/hoodie-up.glb' };
 let man, shirt = null, shirtMats = [], curColor = '#ece8de';
 const cache = {};
 function dress(root, keepMap) {
@@ -110,18 +110,16 @@ function dress(root, keepMap) {
 }
 async function wear(key) {
   document.getElementById('load').classList.remove('gone'); document.getElementById('load').textContent = 'Loading…';
-  if (!cache[key]) {
-    const [g, m] = await Promise.all([loader.loadAsync(`/models/${PIECES[key]}.glb`), loader.loadAsync(`/models/${PIECES[key]}-mannequin.glb`)]);
-    m.scene.traverse(o => { if (o.isMesh) { o.material = manMat; o.castShadow = o.receiveShadow = true; o.geometry.computeVertexNormals(); } });
-    cache[key] = { root: g.scene, man: m.scene, mats: dress(g.scene, key === 'tee') };
-  }
-  if (shirt) stage.remove(shirt); if (man) stage.remove(man);
-  shirt = cache[key].root; man = cache[key].man; man.visible = document.getElementById('mq').getAttribute('aria-pressed') !== 'true';
-  shirtMats = cache[key].mats; stage.add(man, shirt); setColor(curColor);
+  if (!cache[key]) { const g = await loader.loadAsync(PIECES[key]); cache[key] = { root: g.scene, mats: dress(g.scene, key === 'tee') }; }
+  if (shirt) stage.remove(shirt);
+  shirt = cache[key].root; shirtMats = cache[key].mats; stage.add(shirt); setColor(curColor);
   document.getElementById('load').classList.add('gone');
 }
-const manMat = new THREE.MeshPhysicalMaterial({ color: 0xf1efea, roughness: 0.38, clearcoat: 0.3, clearcoatRoughness: 0.4 });
-wear('tee').catch(e => { document.getElementById('load').textContent = 'Couldn’t load the 3D files.'; console.error(e); });
+loader.loadAsync('/models/mannequin-male.glb').then(m => {
+  man = m.scene;
+  man.traverse(o => { if (o.isMesh) { o.material = new THREE.MeshPhysicalMaterial({ color: 0xf1efea, roughness: 0.38, clearcoat: 0.3, clearcoatRoughness: 0.4 }); o.castShadow = o.receiveShadow = true; o.geometry.computeVertexNormals(); } });
+  stage.add(man); return wear('tee');
+}).catch(e => { document.getElementById('load').textContent = 'Couldn’t load the 3D files.'; console.error(e); });
 fetch('/models/hoodie-up.glb', { method: 'HEAD' }).then(r => { if (r.ok) document.getElementById('hoodUpBtn').hidden = false; }).catch(() => {});
 document.getElementById('pieces').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; document.querySelectorAll('#pieces [data-p]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); wear(b.dataset.p); };
 
