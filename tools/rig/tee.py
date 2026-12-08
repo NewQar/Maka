@@ -106,10 +106,16 @@ nk=LP[-1]; c0=G[nk].mean(0)
 band=G[nk].copy(); dirn=band-c0; dirn[:,1]=0; dirn/=np.linalg.norm(dirn,axis=1,keepdims=True)+1e-9
 def onneck(q, off):
     d_,i_=tree.query(q); return pts[i_]+nrm[i_]*off
-b2=onneck(band+np.array([0,0.02,0])-dirn*0.05, 0.004)
-b1=onneck(0.5*(band+b2), 0.006)
-b1=0.5*b1+0.5*(0.5*(band+b2))
-r1=extrude(nk,b1,(GJ[nk],GW[nk])); r2=extrude(r1,b2,(GJ[nk],GW[nk]))
+up=np.array([0,1.0,0])
+b1=onneck(band+up*0.006-dirn*0.012, 0.007)+dirn*0.0015
+b2=onneck(band+up*0.012-dirn*0.022, 0.007)
+b3=b2-dirn*0.0035+up*0.0008          # rounded top edge (thickness), no fold-under
+def smoothloop(q, it=80):
+    for _ in range(it): q=0.5*q+0.25*(np.roll(q,1,0)+np.roll(q,-1,0))
+    return q
+b1,b2,b3=smoothloop(b1),smoothloop(b2),smoothloop(b3)
+ww=(GJ[nk],GW[nk])
+r1=extrude(nk,b1,ww); r2=extrude(r1,b2,ww); r3=extrude(r2,b3,ww)
 # fold the edges back a little so they show thickness (hem and sleeve ends)
 for l in [cur]+[LP[1],LP[2]]:
     pts_=np.array([Vn[i] for i in l]); cc=pts_.mean(0); dd=pts_-cc; dd[:,1]*=0 if l is cur else 1
@@ -119,7 +125,8 @@ for l in [cur]+[LP[1],LP[2]]:
     extrude(l, lip, ww)
 nb=len(Vn)
 Vn=np.array(Vn); Fn=np.array(Fn); Jn=np.array(Jn); Wn=np.array(Wn)
-isBand=np.zeros(len(Vn),bool); isBand[r1]=True; isBand[r2]=True
+isBand=np.zeros(len(Vn),bool); isBand[r1]=True; isBand[r2]=True; isBand[r3]=True
+NECK=np.array(nk); CUFFS=[np.array(LP[1]),np.array(LP[2])]
 mm=trimesh.Trimesh(Vn,Fn,process=False); trimesh.repair.fix_winding(mm); Fn=mm.faces
 # fix overall orientation: normals should point away from the body
 d,i=tree.query(Vn); out_=np.mean(np.einsum('ij,ij->i',mm.vertex_normals,nrm[i]))
@@ -161,7 +168,33 @@ Vn=Vn+Nn*f[:,None]
 # never into the body
 d_,i_=tree.query(Vn); s_=np.einsum('ij,ij->i',Vn-pts[i_],nrm[i_]); hit=s_<0.006; Vn[hit]+=(0.006-s_[hit])[:,None]*nrm[i_][hit]
 # UVs: cylinder around the body for the torso, around each arm for sleeves
-th=np.arctan2(Vn[:,0],Vn[:,2]+0.01); UV=np.c_[th/(2*np.pi)+0.5, (Vn[:,1]-0.9)/0.8]
-UV[isBand,1]+=5.0   # band lives in its own UV strip (lets the site give it a rib look)
-n=write_skinned(f'/home/claude/maka-repo/public/models/tee-{STYLE}-made.glb', Vn, Fn, Jn, Wn, H, names, parents, UV=UV, name=f'tee_{STYLE}')
+# which points are sleeve: ask the body underneath
+bi=cKDTree(V).query(Vn)[1]; sl=arm[bi]&~isBand
+# UVs in metres so the knit is the same size everywhere: around the body / around each arm
+th=np.arctan2(Vn[:,0],Vn[:,2]+0.01); UV=np.c_[th*0.17, Vn[:,1]]
+ext=np.zeros(len(Vn))
+for sgn in (1,-1):
+    a=np.array([sgn*0.19,1.46,-0.035]); b=np.array([sgn*0.26,1.17,-0.07]); d=(b-a)/np.linalg.norm(b-a)
+    sel=sl&(np.sign(Vn[:,0])==sgn); rel=Vn[sel]-a; t=rel@d
+    e1=np.cross(d,[0,0,1.0]); e1/=np.linalg.norm(e1); e2=np.cross(d,e1)
+    ang=np.arctan2(rel@e2, rel@e1); UV[sel]=np.c_[ang*0.07+sgn*3, t]
+UV[isBand]=np.c_[th[isBand]*0.17, 10+Vn[isBand,1]]
+# seam distances (metres) for stitching: hem, cuff, neck seam, shoulder seam
+BIG=1.0
+dHem=np.where(sl|isBand, BIG, Vn[:,1]-P['hem'])
+dCuff=np.full(len(Vn),BIG)
+for cf in CUFFS:
+    cp=Vn[cf]; c0=cp.mean(0); u_,s_,vt=np.linalg.svd(cp-c0); n0=vt[2]
+    if (np.array([0,1.45,0])-c0)@n0<0: n0=-n0
+    sel=sl&(np.sign(Vn[:,0])==np.sign(c0[0])); dCuff[sel]=(Vn[sel]-c0)@n0
+def densify(loop):
+    q=Vn[loop]; r=np.roll(q,-1,0); return np.vstack([q+(r-q)*k/6 for k in range(6)])
+dNeck=cKDTree(densify(NECK)).query(Vn)[0]; dNeck[isBand]*=-1
+e_=mm.edges_unique if False else trimesh.Trimesh(Vn,Fn,process=False).edges_unique
+diff=e_[sl[e_[:,0]]!=sl[e_[:,1]]]
+sp_=0.5*(Vn[diff[:,0]]+Vn[diff[:,1]]); sp_=sp_[sp_[:,1]>1.25] if len(sp_) else sp_
+dSh=cKDTree(sp_).query(Vn)[0] if len(sp_) else np.full(len(Vn),BIG)
+dSh[isBand]=BIG
+SEAM=np.c_[dHem,dCuff,dNeck,dSh].astype(np.float32)
+n=write_skinned(f'/home/claude/maka-repo/public/models/tee-{STYLE}-made.glb', Vn, Fn, Jn, Wn, H, names, parents, UV=UV, name=f'tee_{STYLE}', extra={'_SEAM':SEAM})
 print('saved', n//1024,'KB', len(Vn),'verts')

@@ -1,5 +1,5 @@
 import numpy as np, json, struct
-def write_skinned(path, V, F, J, W, H, names, parents, UV=None, color=(1,1,1,1), name='garment'):
+def write_skinned(path, V, F, J, W, H, names, parents, UV=None, color=(1,1,1,1), name='garment', extra=None):
     V=np.asarray(V,np.float32); F=np.asarray(F,np.uint32); J=np.asarray(J,np.uint16); W=np.asarray(W,np.float32)
     bin=bytearray(); views=[]; acc=[]
     def add(arr, target=None, comp=None, typ=None, minmax=False):
@@ -12,6 +12,8 @@ def write_skinned(path, V, F, J, W, H, names, parents, UV=None, color=(1,1,1,1),
         acc.append(a); return len(acc)-1
     attrs={'POSITION':add(V,34962,5126,'VEC3',True),'JOINTS_0':add(J,34962,5123,'VEC4'),'WEIGHTS_0':add(W,34962,5126,'VEC4')}
     if UV is not None: attrs['TEXCOORD_0']=add(np.asarray(UV,np.float32),34962,5126,'VEC2')
+    for k,arr in (extra or {}).items():
+        arr=np.asarray(arr,np.float32); attrs[k]=add(arr,34962,5126,{1:'SCALAR',2:'VEC2',3:'VEC3',4:'VEC4'}[arr.shape[1]])
     ind=add(F.reshape(-1),34963,5125,'SCALAR')
     IBM=np.zeros((len(names),16),np.float32)
     for i in range(len(names)):
