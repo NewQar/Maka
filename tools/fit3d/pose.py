@@ -1,6 +1,6 @@
 # Raise the mannequin's arms out to the side (A-pose) so it matches the pose the garment was made on.
 import numpy as np
-def pose_arms(v, angle_deg, joint_x=0.18, joint_y=1.45):
+def pose_arms(v, angle_deg, joint_x=0.18, joint_y=1.45, fwd_deg=0.0, joint_z=-0.03):
     out=v.copy()
     for side in (1,-1):
         J=np.array([side*joint_x, joint_y]); wrist=np.array([side*0.293, 0.977])
@@ -18,4 +18,8 @@ def pose_arms(v, angle_deg, joint_x=0.18, joint_y=1.45):
         sel=w>0
         out[sel,0]=J[0]+c[sel]*rel[sel,0]-s[sel]*rel[sel,1]
         out[sel,1]=J[1]+s[sel]*rel[sel,0]+c[sel]*rel[sel,1]
+        if fwd_deg:   # swing the arm forward a little (around the shoulder, side to side axis)
+            b=np.radians(fwd_deg)*w[sel]; cb,sb=np.cos(b),np.sin(b)
+            ry=out[sel,1]-J[1]; rz=out[sel,2]-joint_z
+            out[sel,1]=J[1]+cb*ry-sb*rz; out[sel,2]=joint_z+sb*ry+cb*rz
     return out
