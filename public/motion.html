@@ -124,7 +124,7 @@ function makeFabric(kind, color) {
      float dash(float s, float len){ float f = fract(s / len); float a = fwidth(s / len) + 1e-4; return smoothstep(0.0, a, f - 0.15) * (1.0 - smoothstep(0.0, a, f - 0.75)); }
     ` + sh.fragmentShader
       .replace('#include <map_fragment>', `
-        vec4 heatherC = texture2D(map, vM * ${twill ? '14.0' : '10.0'}); diffuseColor.rgb *= heatherC.rgb / 0.92;
+        vec4 heatherC = texture2D(map, vM * ${twill ? '5.0' : '4.0'}); diffuseColor.rgb *= heatherC.rgb / 0.92;
         float sh2 = 0.0;
         ${STITCH[kind]}
         diffuseColor.rgb *= 1.0 - clamp(sh2, 0.0, 0.6);
@@ -132,14 +132,13 @@ function makeFabric(kind, color) {
       .replace('#include <normal_fragment_maps>', `
         #ifdef USE_NORMALMAP_TANGENTSPACE
           vec3 mapN;
-          if (vM.y > 5.0) { mapN = texture2D(ribMap, vec2(vM.x * 55.0, vM.y * 25.0)).xyz * 2.0 - 1.0; mapN.xy *= 0.45; }
+          if (vM.y > 5.0) { mapN = texture2D(ribMap, vec2(vM.x * 22.0, vM.y * 10.0)).xyz * 2.0 - 1.0; mapN.xy *= 0.5; }
           else {
             ${twill ? `
-            // cotton twill: fine diagonal ribs (2 mm), fading out when too small to see
-            float k = (vM.x + vM.y) / 0.002; float fw = fwidth(k); float fade = 1.0 - smoothstep(0.3, 0.9, fw);
-            vec3 base = texture2D(normalMap, vM * 28.0).xyz * 2.0 - 1.0; base.xy *= 0.35;
-            mapN = normalize(vec3(base.xy + vec2(cos(k * 6.2832), cos(k * 6.2832)) * 0.18 * fade, 1.0));` : `
-            mapN = texture2D(normalMap, vM * 28.0).xyz * 2.0 - 1.0; mapN.xy *= normalScale.x;`}
+            // cotton twill: the woven texture laid on the diagonal, tile about 12 cm
+            vec2 tw = mat2(0.7071, -0.7071, 0.7071, 0.7071) * vM * 8.0;
+            mapN = texture2D(normalMap, tw).xyz * 2.0 - 1.0; mapN.xy *= 0.6;` : `
+            mapN = texture2D(normalMap, vM * 9.0).xyz * 2.0 - 1.0; mapN.xy *= normalScale.x;`}
           }
           normal = normalize(tbn * mapN);
         #endif`);

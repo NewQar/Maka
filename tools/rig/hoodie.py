@@ -124,11 +124,13 @@ c.Vn=push(c.Vn,0.006)
 X,Y,Z=c.Vn.T; N_=c.Nn
 # creases: fleece is thick, so fewer and softer folds: drape toward the band, elbows, bunching above the cuffs
 th=np.arctan2(X,Z+0.01); isSl=ARM[cKDTree(V).query(c.Vn)[1]]&(tags!=5)&(tags!=6)
-f=0.008*sst(1.2,1.0,Y)*(0.6*np.sin(5*th+0.7)+0.4*np.sin(9*th+2.1))*(~isSl)*(tags==0)
+from gutil import folds, random_folds
+spec =random_folds(6, ((-0.22,0.22),(1.05,1.25),(0.14,0.2)), 0.0, 0.2, (0.12,0.25), (0.016,0.028), 0.007, 61)
+spec+=random_folds(6, ((-0.22,0.22),(1.05,1.3),(-0.24,-0.16)), 0.0, 0.2, (0.12,0.25), (0.016,0.028), 0.007, 62)
 for sgn in (1,-1):
-    a=np.array([sgn*0.19,1.46,-0.035]); b=np.array([sgn*0.29,0.985,-0.012]); d=(b-a)/np.linalg.norm(b-a); t=(c.Vn-a)@d
-    s_=isSl&(np.sign(X)==sgn)&(tags==0)
-    f+=s_*(0.004*np.exp(-((t-0.30)/0.05)**2)+0.005*sst(0.42,0.5,t))*np.sin(t/0.045*2*np.pi+2.2*np.sin(th*2+t*7))
+    lo,hi=(0.22,0.34) if sgn>0 else (-0.34,-0.22)
+    spec+=random_folds(5, ((lo,hi),(1.02,1.2),(-0.1,0.05)), sgn*1.3, 0.5, (0.05,0.11), (0.01,0.016), 0.006, 70+sgn)
+f=folds(c.Vn, spec)*((tags==0))
 f*=(1-c.edge_mask(4))
 c.Vn=c.Vn+N_*f[:,None]; c.Vn=push(c.Vn,0.005)
 X,Y,Z=c.Vn.T

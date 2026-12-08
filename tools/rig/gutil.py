@@ -120,3 +120,21 @@ def over_layer(Vn, Fn=None, path='/home/claude/maka-repo/public/models/pants-mad
         Vn+=TN*need[:,None]
     d,i=t.query(Vn); sd=np.einsum('ij,ij->i',Vn-LV[i],LN[i]); print('still under lower layer:', int(((d<reach)&(sd<0.002)).sum()))
     return Vn
+def folds(P, specs, seed=3):
+    """Irregular fabric folds: each fold is a soft ridge (or valley) along a 3D line segment.
+    specs: list of (start, end, width, amplitude). Returns a displacement amount per point."""
+    out=np.zeros(len(P))
+    for a,b,w,amp in specs:
+        a=np.asarray(a,float); b=np.asarray(b,float); ab=b-a; L=np.linalg.norm(ab); d=ab/L
+        t=np.clip((P-a)@d,0,L); q=a+np.outer(t,d); r=np.linalg.norm(P-q,axis=1)
+        along=np.clip(np.sin(np.pi*t/L),0,1)**0.7                      # fold fades at both ends
+        out+=amp*np.exp(-(r/w)**2)*along
+    return out
+def random_folds(n, region, dir_mean, dir_jitter, length, width, amp, seed):
+    rng=np.random.default_rng(seed); specs=[]
+    for _ in range(n):
+        c=np.array([rng.uniform(*region[0]),rng.uniform(*region[1]),rng.uniform(*region[2])])
+        ang=dir_mean+rng.normal(0,dir_jitter); L=rng.uniform(*length)
+        d=np.array([np.sin(ang),-np.cos(ang),0.0])
+        specs.append((c-d*L/2,c+d*L/2,rng.uniform(*width),amp*rng.choice([-1,1])*rng.uniform(0.6,1.0)))
+    return specs

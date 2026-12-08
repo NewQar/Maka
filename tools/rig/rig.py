@@ -3,7 +3,18 @@ import numpy as np, trimesh, json, struct
 import scipy.sparse as sp
 src=trimesh.load('/tmp/m3d/mannequin.glb', force='mesh', process=False)
 V=src.vertices.astype(np.float32); F=src.faces.astype(np.uint32)
-m=trimesh.Trimesh(V,F,process=False); N=m.vertex_normals.astype(np.float32)
+# display-mannequin groin: smooth it over (like a shop mannequin) so trousers lie flat at the fly
+gx,gy,gz=V[:,0],V[:,1],V[:,2]
+ring=(np.abs(gx)<0.13)&(gy>0.74)&(gy<1.0)&(gz>0.0)&~((np.abs(gx)<0.085)&(gy>0.78)&(gy<0.96))
+A_=np.c_[np.ones(ring.sum()),gx[ring]**2,gy[ring],gy[ring]**2,gx[ring]**2*gy[ring]]
+coef=np.linalg.lstsq(A_,gz[ring],rcond=None)[0]
+zin=lambda X_,Y_: coef[0]+coef[1]*X_**2+coef[2]*Y_+coef[3]*Y_**2+coef[4]*X_**2*Y_
+reg=(np.abs(gx)<0.1)&(gy>0.76)&(gy<0.98)&(gz>0.0)
+wgt=np.clip(1-np.maximum(np.abs(gx)/0.1,np.abs(gy-0.87)/0.11),0,1)**0.6
+tgt=zin(gx,gy)
+V=V.copy(); sel=reg&(gz>tgt); V[sel,2]=(gz+(tgt-gz)*wgt)[sel]
+print('groin smoothed', int(sel.sum()))
+m=trimesh.Trimesh(V.astype(np.float32),F,process=False); N=m.vertex_normals.astype(np.float32)
 # bones: name, parent, head position (world). right side is +x, left is -x (mirrored)
 B=[('hips',None,(0,0.98,-0.01)),('spine','hips',(0,1.12,-0.01)),('chest','spine',(0,1.32,-0.01)),('neck','chest',(0,1.56,-0.03)),('head','neck',(0,1.67,0.0))]
 for s,n in ((1,'R'),(-1,'L')):

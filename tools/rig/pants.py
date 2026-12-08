@@ -2,6 +2,7 @@
 import sys; sys.path.insert(0,'/tmp/rig')
 from gutil import *
 from glbw import write_skinned
+from gutil import folds, random_folds
 WAIST=1.03; HEM=0.04
 keep=(~ARM)&(y<WAIST)&(y>0.07)
 c=Cloth(keep); print('cut',len(c.G))
@@ -12,6 +13,17 @@ for sgn in (1,-1):
     sel=(np.sign(c.G[:,0])==sgn)&(c.G[:,1]<0.86)
     c.hang(sel, sgn*0.105, -0.025, 0.80, 0.75)
 c.relax(10)
+# front of the fly: fill the valley between the legs so the front lies flat (only ever moves fabric outward)
+G=c.G; gx,gy,gz=G.T
+ring=(np.abs(gx)<0.14)&(gy>0.72)&(gy<1.0)&(gz>0.02)&~((np.abs(gx)<0.08)&(gy>0.76)&(gy<0.97))
+A_=np.c_[np.ones(ring.sum()),gx[ring]**2,gy[ring],gy[ring]**2,gx[ring]**2*gy[ring]]
+cf=np.linalg.lstsq(A_,gz[ring],rcond=None)[0]
+tz=cf[0]+cf[1]*gx**2+cf[2]*gy+cf[3]*gy**2+cf[4]*gx**2*gy
+w_=np.clip(1-np.maximum(np.abs(gx)/0.1,np.abs(gy-0.87)/0.12),0,1)**0.5
+reg=(np.abs(gx)<0.1)&(gy>0.75)&(gy<0.99)&(gz>-0.03)&(gz<tz)
+G[reg,2]=(gz+(tz-gz)*w_)[reg]
+for _ in range(4):
+    S=c.L@c.G; m_=(np.abs(c.G[:,0])<0.11)&(c.G[:,1]>0.74)&(c.G[:,1]<1.0)&(c.G[:,2]>0); c.G[m_]=0.6*c.G[m_]+0.4*S[m_]
 L=c.loops(); L.sort(key=lambda l:c.G[l,1].mean())
 ank=L[:2]; waist=L[-1]; print('loops',[(len(l),round(c.G[l,1].mean(),2)) for l in L])
 for l in ank: c.clean_loop(l,'mean')
@@ -34,10 +46,15 @@ c.push_out(0.006)
 V_,N_=c.Vn,c.Nn; X,Y,Z=V_.T
 sgn=np.where(X>=0,1,-1); legc=np.c_[sgn*0.105, -0.025*np.ones(len(X))]
 phi=np.arctan2(X-legc[:,0], Z-legc[:,1])            # around each leg, 0 = front
-# creases: stacking at the ankles, soft folds behind the knee, whiskers at the hips
-f =0.005*sst(0.24,0.06,Y)*np.sin(Y/0.035*2*np.pi+1.3*np.sin(phi*2))
-f+=0.004*np.exp(-((Y-0.5)/0.05)**2)*sst(0.3,1.0,np.abs(phi)/np.pi)*np.sin(Y/0.02*2*np.pi+phi)
-f+=0.003*np.exp(-((Y-0.88)/0.05)**2)*sst(0.6,0.2,np.abs(phi)/np.pi)*np.sin((Y+np.abs(X)*0.8)/0.025*2*np.pi)
+# irregular folds: a few loose breaks over the shoe, soft diagonal folds behind the knee, a couple at the hips
+spec=[]
+for sgn in (1,-1):
+    cx=sgn*0.11
+    spec+=random_folds(4, ((cx-0.06,cx+0.06),(0.06,0.18),(-0.08,0.06)), sgn*1.2, 0.5, (0.05,0.1), (0.01,0.016), 0.006, 30+sgn)
+    spec+=random_folds(3, ((cx-0.05,cx+0.05),(0.44,0.56),(-0.09,-0.06)), sgn*1.3, 0.35, (0.06,0.11), (0.009,0.014), 0.004, 40+sgn)
+    spec+=random_folds(2, ((cx-0.06,cx+0.06),(0.25,0.75),(0.03,0.07)), 0.0, 0.12, (0.2,0.35), (0.012,0.02), 0.004, 50+sgn)
+    spec+=[((sgn*0.03,0.86,0.11),(sgn*0.14,0.95,0.09),0.01,0.003)]
+f=folds(c.Vn, spec)
 f*=(1-c.edge_mask(5))*(c.tag==0)
 c.Vn=V_+N_*f[:,None]; c.push_out(0.005)
 V_=c.Vn; X,Y,Z=V_.T
