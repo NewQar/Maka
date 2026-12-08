@@ -64,7 +64,7 @@ controls.target.set(0, 1.12, 0); controls.enableDamping = true; controls.minDist
 
 // studio: soft key light with shadows, a fill and a rim, on a seamless floor
 const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(2.2, 4, 3); key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048); key.shadow.camera.left = -1.5; key.shadow.camera.right = 1.5; key.shadow.camera.top = 2.2; key.shadow.camera.bottom = -0.2; key.shadow.bias = -0.0004; key.shadow.radius = 6; key.shadow.normalBias = 0.02;
+key.shadow.mapSize.set(2048, 2048); key.shadow.camera.left = -1.5; key.shadow.camera.right = 1.5; key.shadow.camera.top = 2.2; key.shadow.camera.bottom = -0.2; key.shadow.bias = -0.0008; key.shadow.radius = 6; key.shadow.normalBias = 0.045;
 scene.add(key);
 const rim = new THREE.DirectionalLight(0xfff1d6, 1.2); rim.position.set(-3, 3, -3); scene.add(rim);
 scene.add(new THREE.HemisphereLight(0xffffff, 0xcac6bb, 0.5));
@@ -100,9 +100,9 @@ Promise.all([loader.loadAsync('/models/mannequin-male.glb'), loader.loadAsync('/
   shirt.traverse(o => {
     if (!o.isMesh) return;
     const rib = /Ribana/i.test(o.material.name);
-    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.92, sheen: 0.5, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff), normalMap: rib ? ribN : jerseyN, normalScale: new THREE.Vector2(0.35, 0.35), side: THREE.DoubleSide, map: o.material.map || null });
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.92, sheen: 0.5, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff), normalMap: rib ? ribN : jerseyN, normalScale: rib ? new THREE.Vector2(0.18, 0.18) : new THREE.Vector2(0.3, 0.3), shadowSide: THREE.BackSide, side: THREE.DoubleSide, map: o.material.map || null });
     if (mat.map) { mat.map.colorSpace = THREE.SRGBColorSpace; mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping; }
-    clothify(mat); o.material = mat; shirtMats.push(mat); o.castShadow = o.receiveShadow = true;
+    clothify(mat); o.material = mat; shirtMats.push(mat); o.castShadow = o.receiveShadow = true; o.geometry.computeVertexNormals();
   });
   stage.add(man, shirt);
   setColor(COLORS[0][1]);
@@ -118,6 +118,7 @@ let spin = true;
 document.getElementById('spin').onclick = e => { spin = !spin; e.target.setAttribute('aria-pressed', String(spin)); };
 document.getElementById('mq').onclick = e => { const on = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', String(on)); if (man) man.visible = !on; };
 controls.addEventListener('start', () => { if (spin) document.getElementById('spin').click(); });
+window.__lab = { camera, controls };
 
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight, false); });
 let lastAz = controls.getAzimuthalAngle(), vel = 0, sw = 0, swv = 0;
