@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MAKA Lab · Motion test</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"./three/three.module.min.js","three/addons/":"./three/addons/"}}</script>
+<style>
+:root{--ink:#111412;--mute:#5b625d;--gold:#d6a53a;--d:'Bricolage Grotesque',system-ui,sans-serif;--b:'Instrument Sans',system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font-family:var(--b);color:var(--ink);background:#e9e7e1}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.top{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:16px 18px;pointer-events:none}
+.top>*{pointer-events:auto}
+.back{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:999px;background:#fff;text-decoration:none;color:inherit;font-weight:600;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.06)}
+.back b{font:800 15px var(--d);letter-spacing:.18em}
+.ttl small{display:block;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#9a7420;font-weight:700}
+.ttl span{font:800 18px var(--d)}
+.panel{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(255,255,255,.88);backdrop-filter:blur(12px);border-radius:22px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;justify-content:center;box-shadow:0 10px 40px rgba(0,0,0,.08);max-width:calc(100vw - 24px)}
+.grp{display:flex;align-items:center;gap:8px}
+.grp>span{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin-right:2px}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);cursor:pointer;padding:0}
+.sw[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+.tg{height:34px;padding:0 14px;border-radius:999px;border:1px solid rgba(0,0,0,.15);background:#fff;font:600 13px var(--b);cursor:pointer}
+.tg[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.load{position:fixed;inset:0;display:grid;place-items:center;font:600 15px var(--b);color:var(--mute);transition:opacity .5s}
+.load.gone{opacity:0;pointer-events:none}
+.note{position:fixed;right:18px;top:70px;max-width:260px;font-size:12.5px;line-height:1.45;color:var(--mute);text-align:right}
+@media(max-width:700px){.note{display:none}.ttl span{font-size:15px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top"><a class="back" href="/lab"><b>MAKA</b> ← Lab</a><div class="ttl"><small>Lab · step 1</small><span>Mannequin with a skeleton</span></div></div>
+<p class="note">Step 1 of the new fitting room: the mannequin can move. Clothes made for him come next and will move with him.</p>
+<div class="load" id="load">Loading…</div>
+<div class="panel">
+  <div class="grp" id="moves"><span>Motion</span>
+    <button class="tg" data-m="still" aria-pressed="false">Still</button><button class="tg" data-m="idle" aria-pressed="true">Idle</button><button class="tg" data-m="walk" aria-pressed="false">Walk</button><button class="tg" data-m="wave" aria-pressed="false">Wave</button><button class="tg" data-m="pose" aria-pressed="false">Pose</button>
+  </div>
+  <div class="grp"><span>View</span><button class="tg" id="spin" aria-pressed="false">Turntable</button><button class="tg" id="bones" aria-pressed="false">Show skeleton</button></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xe9e7e1); scene.fog = new THREE.Fog(0xe9e7e1, 6, 14);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(innerWidth < 700 ? 40 : 30, innerWidth / innerHeight, 0.05, 50);
+camera.position.set(1.2, 1.4, 3.8);
+const controls = new OrbitControls(camera, canvas); controls.target.set(0, 0.95, 0); controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 1; controls.maxDistance = 7; controls.maxPolarAngle = Math.PI * 0.55;
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(2.2, 4, 3); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 2.2, bottom: -0.2 }); key.shadow.bias = -0.0005; key.shadow.radius = 6; scene.add(key);
+const rim = new THREE.DirectionalLight(0xfff1d6, 1.2); rim.position.set(-3, 3, -3); scene.add(rim); scene.add(new THREE.HemisphereLight(0xffffff, 0xcac6bb, 0.5));
+const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.MeshStandardMaterial({ color: 0xe4e1d9, roughness: 1 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const stage = new THREE.Group(); scene.add(stage);
+let bone = {}, helper = null, man = null;
+new GLTFLoader().loadAsync('/models/mannequin-rigged.glb').then(g => {
+  man = g.scene;
+  man.traverse(o => { if (o.isBone) bone[o.name] = o; if (o.isSkinnedMesh) { o.material = new THREE.MeshPhysicalMaterial({ color: 0xf1efea, roughness: 0.38, clearcoat: 0.3, clearcoatRoughness: 0.4 }); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+  stage.add(man); helper = new THREE.SkeletonHelper(man); helper.visible = false; scene.add(helper);
+  document.getElementById('load').classList.add('gone');
+}).catch(e => { document.getElementById('load').textContent = 'Couldn’t load the mannequin.'; console.error(e); });
+
+// motions are made in code: each one sets joint angles over time (radians)
+const S = Math.sin;
+const MOVES = {
+  still: t => ({}),
+  idle: t => ({ chest: [S(t * 1.6) * 0.025, 0, 0], hips: [0, S(t * 0.4) * 0.05, S(t * 0.5) * 0.02], head: [S(t * 0.7) * 0.04, S(t * 0.35) * 0.18, 0],
+    upperR: [S(t * 1.6) * 0.03, 0, 0.06], upperL: [S(t * 1.6 + 1) * 0.03, 0, -0.06], foreR: [-0.12, 0, 0], foreL: [-0.12, 0, 0] }),
+  walk: t => { const w = t * 5.2, s = S(w), c = Math.cos(w);
+    return { _y: Math.abs(c) * 0.025 - 0.02, hips: [0, s * 0.12, s * 0.03], spine: [0.04, -s * 0.08, 0], chest: [0, -s * 0.06, 0], head: [-0.04, s * 0.06, 0],
+      thighR: [-s * 0.5, 0, 0], thighL: [s * 0.5, 0, 0], shinR: [Math.max(0, c) * 0.9 + 0.05, 0, 0], shinL: [Math.max(0, -c) * 0.9 + 0.05, 0, 0],
+      footR: [-s * 0.2, 0, 0], footL: [s * 0.2, 0, 0],
+      upperR: [s * 0.45, 0, 0.08], upperL: [-s * 0.45, 0, -0.08], foreR: [-0.3 + Math.min(0, s) * 0.3, 0, 0], foreL: [-0.3 - Math.max(0, s) * 0.3, 0, 0] }; },
+  wave: t => ({ upperR: [0, 0, 2.2], foreR: [0, 0, 0.7 + S(t * 6) * 0.4], handR: [0, 0, S(t * 6) * 0.2], head: [0, 0.2, 0], chest: [0, 0.08, -0.04],
+    upperL: [0, 0, -0.08], foreL: [-0.15, 0, 0], hips: [0, 0, 0.03] }),
+  pose: t => ({ upperR: [-0.2, 0, 0.35], foreR: [-1.6, 0, 0], handR: [0, 0, 0], upperL: [0, 0, -0.55], foreL: [-0.9, 0.5, 0], hips: [0, 0.25, 0.04], chest: [0, -0.15, 0],
+    head: [0.05, 0.35, 0], thighR: [-0.05, 0, 0.05], thighL: [0.12, 0, -0.1], shinL: [0.25, 0, 0] })
+};
+let move = 'idle', blend = {}, spin = false;
+document.getElementById('moves').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; move = b.dataset.m; document.querySelectorAll('#moves [data-m]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); };
+document.getElementById('spin').onclick = e => { spin = !spin; e.target.setAttribute('aria-pressed', String(spin)); };
+document.getElementById('bones').onclick = e => { const on = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', String(on)); if (helper) helper.visible = on; };
+window.__lab = { camera, controls, setMove: m => { move = m; } };
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight, false); });
+const clock = new THREE.Clock(); let T = 0;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05); T += dt;
+  if (spin) stage.rotation.y += dt * 0.4;
+  if (man) {
+    const want = MOVES[move](T), k = 1 - Math.exp(-dt * 8);       // ease between motions
+    for (const n in bone) { const tgt = want[n] || [0, 0, 0], r = bone[n].rotation; r.x += (tgt[0] - r.x) * k; r.y += (tgt[1] - r.y) * k; r.z += (tgt[2] - r.z) * k; }
+    man.position.y += ((want._y || 0) - man.position.y) * k;
+  }
+  controls.update(); renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
