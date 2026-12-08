@@ -35,11 +35,12 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 </head>
 <body>
 <canvas id="c"></canvas>
-<div class="top"><a class="back" href="/"><b>MAKA</b> ← Shop</a><div class="ttl"><small>Lab · test</small><span>Real 3D fit: oversized tee</span></div></div>
+<div class="top"><a class="back" href="/"><b>MAKA</b> ← Shop</a><div class="ttl"><small>Lab · test</small><span>Real 3D fit test</span></div></div>
 <p class="note">Drag to turn, scroll or pinch to zoom. Spin it fast and watch the hem swing.</p>
 <div class="load" id="load">Loading the mannequin…</div>
 <div class="panel">
   <div class="grp" id="cols"><span>Colour</span></div>
+  <div class="grp" id="pieces"><span>Piece</span><button class="tg" data-p="tee" aria-pressed="true">Oversized tee</button><button class="tg" data-p="hoodDown" aria-pressed="false">Hoodie</button><button class="tg" data-p="hoodUp" aria-pressed="false" id="hoodUpBtn" hidden>Hood up</button></div>
   <div class="grp"><span>View</span><button class="tg" id="spin" aria-pressed="true">Turntable</button><button class="tg" id="mq" aria-pressed="false">Hide mannequin</button></div>
 </div>
 <script type="module">
@@ -93,26 +94,39 @@ function clothify(mat) {
   };
 }
 const loader = new GLTFLoader();
-let shirt, man, shirtMats = [];
-Promise.all([loader.loadAsync('/models/mannequin-male.glb'), loader.loadAsync('/models/tee-oversized.glb')]).then(([m, s]) => {
-  man = m.scene; shirt = s.scene;
-  man.traverse(o => { if (o.isMesh) { o.material = new THREE.MeshPhysicalMaterial({ color: 0xf1efea, roughness: 0.38, clearcoat: 0.3, clearcoatRoughness: 0.4 }); o.castShadow = o.receiveShadow = true; o.geometry.computeVertexNormals(); } });
-  shirt.traverse(o => {
+const PIECES = { tee: '/models/tee-oversized.glb', hoodDown: '/models/hoodie-down.glb', hoodUp: '/models/hoodie-up.glb' };
+let man, shirt = null, shirtMats = [], curColor = '#ece8de';
+const cache = {};
+function dress(root, keepMap) {
+  const mats = [];
+  root.traverse(o => {
     if (!o.isMesh) return;
     const rib = /Ribana/i.test(o.material.name);
-    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.92, sheen: 0.5, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff), normalMap: rib ? ribN : jerseyN, normalScale: rib ? new THREE.Vector2(0.18, 0.18) : new THREE.Vector2(0.3, 0.3), shadowSide: THREE.BackSide, side: THREE.DoubleSide, map: o.material.map || null });
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.92, sheen: 0.5, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff), normalMap: rib ? ribN : jerseyN, normalScale: rib ? new THREE.Vector2(0.18, 0.18) : new THREE.Vector2(0.3, 0.3), side: THREE.DoubleSide, map: keepMap ? (o.material.map || null) : null });
     if (mat.map) { mat.map.colorSpace = THREE.SRGBColorSpace; mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping; }
-    clothify(mat); o.material = mat; shirtMats.push(mat); o.castShadow = o.receiveShadow = true; o.geometry.computeVertexNormals();
+    clothify(mat); o.material = mat; mats.push(mat); o.castShadow = true; o.receiveShadow = false; o.geometry.computeVertexNormals();
   });
-  stage.add(man, shirt);
-  setColor(COLORS[0][1]);
+  return mats;
+}
+async function wear(key) {
+  document.getElementById('load').classList.remove('gone'); document.getElementById('load').textContent = 'Loading…';
+  if (!cache[key]) { const g = await loader.loadAsync(PIECES[key]); cache[key] = { root: g.scene, mats: dress(g.scene, key === 'tee') }; }
+  if (shirt) stage.remove(shirt);
+  shirt = cache[key].root; shirtMats = cache[key].mats; stage.add(shirt); setColor(curColor);
   document.getElementById('load').classList.add('gone');
+}
+loader.loadAsync('/models/mannequin-male.glb').then(m => {
+  man = m.scene;
+  man.traverse(o => { if (o.isMesh) { o.material = new THREE.MeshPhysicalMaterial({ color: 0xf1efea, roughness: 0.38, clearcoat: 0.3, clearcoatRoughness: 0.4 }); o.castShadow = o.receiveShadow = true; o.geometry.computeVertexNormals(); } });
+  stage.add(man); return wear('tee');
 }).catch(e => { document.getElementById('load').textContent = 'Couldn’t load the 3D files.'; console.error(e); });
+fetch('/models/hoodie-up.glb', { method: 'HEAD' }).then(r => { if (r.ok) document.getElementById('hoodUpBtn').hidden = false; }).catch(() => {});
+document.getElementById('pieces').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; document.querySelectorAll('#pieces [data-p]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); wear(b.dataset.p); };
 
 const COLORS = [['Bone', '#ece8de'], ['Black', '#1f2021'], ['Forest', '#2f4a3c'], ['Clay', '#b9714f'], ['Navy', '#26314a'], ['Sand', '#c8b48f']];
 const cols = document.getElementById('cols');
 cols.insertAdjacentHTML('beforeend', COLORS.map(([n, c], i) => `<button class="sw" style="background:${c}" title="${n}" aria-label="${n}" aria-pressed="${i === 0}" data-c="${c}"></button>`).join(''));
-function setColor(c) { shirtMats.forEach(m => { m.color.set(c); m.sheenColor.set(c).lerp(new THREE.Color(0xffffff), 0.18); }); }
+function setColor(c) { curColor = c; shirtMats.forEach(m => { m.color.set(c); m.sheenColor.set(c).lerp(new THREE.Color(0xffffff), 0.18); }); }
 cols.onclick = e => { const b = e.target.closest('.sw'); if (!b) return; cols.querySelectorAll('.sw').forEach(x => x.setAttribute('aria-pressed', String(x === b))); setColor(b.dataset.c); };
 let spin = true;
 document.getElementById('spin').onclick = e => { spin = !spin; e.target.setAttribute('aria-pressed', String(spin)); };
