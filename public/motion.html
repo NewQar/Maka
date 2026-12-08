@@ -48,7 +48,7 @@ body.clean .panel,body.clean .note,body.clean .top{display:none}
   <div class="grp" id="moves"><span>Motion</span>
     <button class="tg" data-m="still" aria-pressed="false">Still</button><button class="tg" data-m="idle" aria-pressed="true">Idle</button>
   </div>
-  <div class="grp" id="wearTop"><span>Top</span><button class="tg" data-w="none" aria-pressed="false">None</button><button class="tg" data-w="tee-oversized" aria-pressed="true">Oversized tee</button><button class="tg" data-w="hoodie" aria-pressed="false">Hoodie</button><button class="tg" id="hoodBtn" aria-pressed="false" hidden>Hood down</button></div>
+  <div class="grp" id="wearTop"><span>Top</span><button class="tg" data-w="none" aria-pressed="false">None</button><button class="tg" data-w="tee-oversized" aria-pressed="true">Oversized tee (made)</button><button class="tg" data-w="tee-clo" aria-pressed="false">Oversized tee (CLO)</button><button class="tg" data-w="hoodie" aria-pressed="false">Hoodie</button><button class="tg" id="hoodBtn" aria-pressed="false" hidden>Hood down</button></div>
   <div class="grp" id="cols"><span>Top colour</span></div>
   <div class="grp" id="wearBottom"><span>Bottom</span><button class="tg" data-w="none" aria-pressed="false">None</button><button class="tg" data-w="pants" aria-pressed="true">Pants</button></div>
   <div class="grp" id="pcols"><span>Pants colour</span></div>
@@ -112,7 +112,15 @@ const STITCH = {
     sh2 += 0.45 * line(vSeam.z, 0.0, 0.0009) * dash(vM.y + vM.x, 0.0035);
     sh2 += 0.25 * line(vSeam.w, 0.0, 0.0016) + 0.35 * line(vSeam.w, 0.006, 0.0008) * dash(vM.y, 0.0035);`
 };
+// the CLO tee keeps its own folds and normals; just knit texture on its own UVs
+function makeClo(color) {
+  const kn = knit.clone(); kn.needsUpdate = true; kn.repeat.set(26, 26);
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.92, specularIntensity: 0.12, sheen: 0.6, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9a9a9a),
+    normalMap: kn, normalScale: new THREE.Vector2(0.3, 0.3), side: THREE.DoubleSide });
+  return m;
+}
 function makeFabric(kind, color) {
+  if (kind === 'clo') return makeClo(color);
   const twill = kind === 'pants';
   const m = new THREE.MeshPhysicalMaterial({ color, map: HEATHER, roughness: 1, specularIntensity: twill ? 0.2 : 0.12, sheen: 1, sheenRoughness: twill ? 0.6 : 0.5,
     sheenColor: new THREE.Color(0x9a9a9a), normalMap: knit, normalScale: new THREE.Vector2(0.8, 0.8), side: THREE.DoubleSide });
@@ -147,7 +155,7 @@ function makeFabric(kind, color) {
 }
 const loader = new GLTFLoader(); const made = {};
 const SLOT = { top: null, bottom: null }, MATS = { top: makeFabric('tee', 0xece8de), bottom: makeFabric('pants', 0x2a2b2d) };
-const KIND = { 'tee-oversized': 'tee', 'hoodie-down': 'hoodie', 'hoodie-up': 'hoodie', 'pants': 'pants' };
+const KIND = { 'tee-clo': 'clo', 'tee-oversized': 'tee', 'hoodie-down': 'hoodie', 'hoodie-up': 'hoodie', 'pants': 'pants' };
 const topColor = { c: '#ece8de' };
 // a garment is its own skinned mesh, bound to the mannequin's skeleton so it moves with him
 async function wear(slot, name) {
@@ -157,7 +165,7 @@ async function wear(slot, name) {
     const g = await loader.loadAsync(`/models/${name}-made.glb`);
     let mesh; g.scene.traverse(o => { if (o.isSkinnedMesh) mesh = o; });
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
-    mesh.geometry.computeVertexNormals();
+    if (!mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
     mesh.bind(body.skeleton, body.bindMatrix);
     if (slot === 'top') { mesh.material = makeFabric(KIND[name], topColor.c); mesh.material.polygonOffset = true; mesh.material.polygonOffsetFactor = -2; mesh.material.polygonOffsetUnits = -4; mesh.renderOrder = 2; } else { mesh.material = MATS.bottom; mesh.renderOrder = 1; }
     made[name] = mesh;
