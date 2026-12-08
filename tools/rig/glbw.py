@@ -1,5 +1,5 @@
 import numpy as np, json, struct
-def write_skinned(path, V, F, J, W, H, names, parents, UV=None, color=(1,1,1,1), name='garment', extra=None):
+def write_skinned(path, V, F, J, W, H, names, parents, UV=None, color=(1,1,1,1), name='garment', extra=None, ibm=None):
     V=np.asarray(V,np.float32); F=np.asarray(F,np.uint32); J=np.asarray(J,np.uint16); W=np.asarray(W,np.float32)
     bin=bytearray(); views=[]; acc=[]
     def add(arr, target=None, comp=None, typ=None, minmax=False):
@@ -17,7 +17,9 @@ def write_skinned(path, V, F, J, W, H, names, parents, UV=None, color=(1,1,1,1),
     ind=add(F.reshape(-1),34963,5125,'SCALAR')
     IBM=np.zeros((len(names),16),np.float32)
     for i in range(len(names)):
-        M=np.eye(4); M[:3,3]=-H[i]; IBM[i]=M.T.reshape(-1)
+        M=np.eye(4); M[:3,3]=-H[i]
+        if ibm is not None: M=ibm[i]
+        IBM[i]=M.T.reshape(-1)
     ibm=add(IBM,None,5126,'MAT4')
     idx={n:i for i,n in enumerate(names)}
     nodes=[{'name':name,'mesh':0,'skin':0}]

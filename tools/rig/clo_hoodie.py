@@ -1,0 +1,114 @@
+# Put the downloaded hoodie (made with arms out, slightly forward) on the rigged mannequin.
+# It is skinned while the skeleton is posed like the hoodie, so when the arms go back down the sleeves follow.
+import sys, json, struct; sys.path.insert(0,'/tmp/rig')
+from gutil import *
+from glbw import write_skinned
+from scipy.spatial.transform import Rotation as Rot
+HOOD=sys.argv[1]   # up / down
+ABD, FWD = 34.0, -12.0
+# --- the hoodie, placed as before (it was made for a slightly bigger, arms-out body)
+m=trimesh.load('/mnt/user-data/uploads/MAKA 3D Assets/Hoodie2/Hi_Hoodie.obj', force='mesh', process=False)
+parts=m.split(only_watertight=False)
+def is_hood_up(p): b=p.bounds/1000; return b[1,1]>1.8
+def is_hood_down(p): b=p.bounds/1000; return b[0,1]>1.45 and b[1,1]<1.7
+keep=[p for p in parts if not (is_hood_down(p) if HOOD=='up' else is_hood_up(p))]
+sleeve_pts=np.vstack([p.vertices for p in keep if (p.bounds[0,0]/1000>0.18 or p.bounds[1,0]/1000<-0.18)])
+m=trimesh.util.concatenate(keep)
+v=m.vertices/1000.; c=np.array([0,1.40,-0.018]); v=(v-c)*1.06+c; v[:,2]+=0.03; v[:,1]+=0.01
+uv=m.visual.uv if getattr(m.visual,'uv',None) is not None else np.zeros((len(v),2))
+# slim it for phones, keeping seams
+tmp=trimesh.Trimesh(v,m.faces,visual=trimesh.visual.TextureVisuals(uv=uv),process=False)
+tmp.export('/tmp/rig/hd_in.obj')
+import subprocess
+subprocess.run(['npx','obj2gltf','-i','/tmp/rig/hd_in.obj','-o','/tmp/rig/hd_raw.glb'],check=True,capture_output=True,cwd='/tmp/m3d')
+subprocess.run(['npx','gltfpack','-i','/tmp/rig/hd_raw.glb','-o','/tmp/rig/hd_s.glb','-si',__import__('os').environ.get('SI','0.4'),'-slb','-noq','-kv'],check=True,capture_output=True,cwd='/tmp/m3d')
+s=trimesh.load('/tmp/rig/hd_s.glb',force='mesh',process=False); P=s.vertices.copy(); Fh=s.faces; UV=s.visual.uv
+NRM0=s.vertex_normals.copy()
+print('hoodie verts', len(P))
+# --- pose the skeleton like the hoodie: upper arms out and a little forward
+idx={n:i for i,n in enumerate(names)}
+loc={}
+for n in names:
+    r=np.eye(3)
+    if n=='upperR': r=Rot.from_euler('XYZ',[np.radians(FWD),0,np.radians(ABD)]).as_matrix()
+    if n=='upperL': r=Rot.from_euler('XYZ',[np.radians(FWD),0,np.radians(-ABD)]).as_matrix()
+    loc[n]=r
+Wm={}
+for n,pa in zip(names,parents):
+    M=np.eye(4); M[:3,:3]=loc[n]; M[:3,3]=H[idx[n]]-(H[idx[pa]] if pa else 0)
+    Wm[n]=(Wm[pa]@M) if pa else M
+S=np.stack([Wm[n]@np.vstack([np.c_[np.eye(3),-H[idx[n]]],[0,0,0,1]]) for n in names])   # skin matrices
+Vh=np.c_[V,np.ones(len(V))]
+posed=np.zeros((len(V),3))
+for k in range(4):
+    Mk=S[J[:,k]]; posed+=W[:,k:k+1]*np.einsum('nij,nj->ni',Mk,Vh)[:,:3]
+pb=trimesh.Trimesh(posed,F,process=False); pn=pb.vertex_normals
+ptsS,fi=trimesh.sample.sample_surface(pb,600000); nrmS=pb.face_normals[fi]; treeS=cKDTree(ptsS)
+# pants (rest pose, unaffected by arms) also count as body for the hem
+lay=trimesh.load('/home/claude/maka-repo/public/models/pants-made.glb', force='mesh', process=False)
+ps,fi=trimesh.sample.sample_surface(lay,200000); pnn=lay.face_normals[fi]; d_,i_=treeS.query(ps); pnn[np.einsum('ij,ij->i',pnn,nrmS[i_])<0]*=-1
+k_=ps[:,1]>0.88; TP=np.vstack([ptsS,ps[k_]]); TN=np.vstack([nrmS,pnn[k_]]); tp=cKDTree(TP)
+
+def broad_push(Xw, Aw, dgw, need_fn, its=4, smooth=80):
+    """Inflate the cloth gently: the push is spread over a wide area so it never takes the body's shape."""
+    cm=trimesh.Trimesh(Xw, wfaces[0], process=False); NN=cm.vertex_normals.copy()
+    for _ in range(20): NN=0.5*NN+0.5*(Aw@NN)/dgw[:,None]
+    NN/=np.linalg.norm(NN,axis=1,keepdims=True)+1e-9
+    for it in range(its):
+        need,dirs=need_fn(Xw)
+        if it==0: print('  points to clear:', int((need>0).sum()))
+        sgn=np.sign(np.einsum('ij,ij->i',NN,dirs)); sgn[sgn==0]=1
+        m=need.copy()
+        for _ in range(3):
+            for _ in range(smooth): m=0.5*m+0.5*(Aw@m)/dgw
+            m=np.maximum(m,need)
+        Xw+=NN*(sgn*np.minimum(m,0.04))[:,None]
+    return Xw
+# --- smooth push off the posed body + pants
+w=trimesh.Trimesh(P,Fh,process=False); w.merge_vertices(digits_vertex=4); _,mp=cKDTree(w.vertices).query(P)
+X=w.vertices.copy(); A=w.edges_sparse.astype(float); deg=np.maximum(np.asarray(A.sum(1)).ravel(),1)
+wfaces=[w.faces]
+def need1(Xw):
+    d,i=tp.query(Xw); sd=np.einsum('ij,ij->i',Xw-TP[i],TN[i]); return np.where((d<0.08)&(sd<0.006),0.006-sd,0.0), TN[i]
+X=broad_push(X, A, deg, need1)
+d,i=tp.query(X); sd=np.einsum('ij,ij->i',X-TP[i],TN[i]); print('inside after:', int(((d<0.08)&(sd<0)).sum()))
+P=X[mp]
+# --- skin weights from the posed body
+d,i=cKDTree(posed).query(P,k=8); wd=1/np.maximum(d,1e-4)**2
+Wb=np.zeros((len(P),len(names)))
+for k in range(8):
+    for j in range(4): np.add.at(Wb,(np.arange(len(P)),J[i[:,k],j]), wd[:,k]*W[i[:,k],j])
+# body panels only follow the arm bones right at the armhole; sleeves follow them fully
+sp_=(sleeve_pts/1000.-c)*1.06+c+[0,0.01,0.03]
+dsl=cKDTree(sp_).query(P)[0]
+armk=np.maximum(np.clip(1-dsl/0.04,0,1), np.clip((np.abs(P[:,0])-0.22)/0.04,0,1))
+armb=[k for k,n in enumerate(names) if n[:-1] in ('upper','fore','hand')]
+Wb[:,armb]*=armk[:,None]
+top=np.argsort(-Wb,1)[:,:4]; Wt=np.take_along_axis(Wb,top,1); Wt/=Wt.sum(1,keepdims=True)
+# --- check the hoodie in the arms-down pose too, and push it off the body there (back of the shoulders)
+IBM_=np.stack([np.linalg.inv(Wm[n]) for n in names])
+Srest=np.stack([np.vstack([np.c_[np.eye(3),H[k]],[0,0,0,1]])@IBM_[k] for k in range(len(names))])
+Mv=np.einsum('nk,nkij->nij', Wt, Srest[top])                       # blended skin matrix per vertex
+Q=np.einsum('nij,nj->ni', Mv, np.c_[P,np.ones(len(P))])[:,:3]
+tr,ptsR,nrmR=field()
+TP2=np.vstack([ptsR,ps[k_]]); TN2=np.vstack([nrmR,TN[len(ptsS):]]); tp2=cKDTree(TP2)
+w2=trimesh.Trimesh(Q,Fh,process=False); w2.merge_vertices(digits_vertex=4); _,mp2=cKDTree(w2.vertices).query(Q)
+Y_=w2.vertices.copy(); Y0=Y_.copy(); A2=w2.edges_sparse.astype(float); dg2=np.maximum(np.asarray(A2.sum(1)).ravel(),1)
+wfaces=[w2.faces]
+def need2(Xw):
+    d,i=tp2.query(Xw); sd=np.einsum('ij,ij->i',Xw-TP2[i],TN2[i]); return np.where((d<0.08)&(sd<0.005),0.005-sd,0.0), TN2[i]
+print('arms-down:'); Y_=broad_push(Y_, A2, dg2, need2)
+D=(Y_-Y0)[mp2]
+P=P+np.einsum('nij,nj->ni', np.linalg.inv(Mv[:,:3,:3]), D)
+# smooth normals across panel seams (welded), so shading has no dark smudges
+# panels came with mixed winding: face each panel outward (away from the body) before averaging normals
+Fo=Fh.copy(); fc=P[Fo].mean(1); fnm=np.cross(P[Fo[:,1]]-P[Fo[:,0]],P[Fo[:,2]]-P[Fo[:,0]])
+d,i=cKDTree(posed).query(fc); flip=np.einsum('ij,ij->i',fnm,pn[i])<0; Fo[flip]=Fo[flip][:,::-1]; Fh=Fo
+print('faces flipped outward:', int(flip.sum()))
+wn=trimesh.Trimesh(P,Fh,process=False); wn.merge_vertices(digits_vertex=4); _,mpn=cKDTree(wn.vertices).query(P)
+NRM=wn.vertex_normals[mpn]
+# bind = the posed skeleton: inverse of each bone's posed world matrix
+IBM=np.stack([np.linalg.inv(Wm[n]) for n in names])
+out=f'/home/claude/maka-repo/public/models/hoodie-clo-{HOOD}-made.glb'
+n=write_skinned(out, P, Fh, top.astype(np.uint16), Wt.astype(np.float32), H, names, parents, UV=UV, name='hoodie_clo', extra={'NORMAL':NRM.astype(np.float32)}, ibm=IBM)
+print('saved', n//1024,'KB')

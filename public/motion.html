@@ -40,7 +40,7 @@ body.clean .panel,body.clean .note,body.clean .top{display:none}
 </head>
 <body>
 <canvas id="c"></canvas>
-<div class="top"><a class="back" href="/lab"><b>MAKA</b> ← Lab</a><div class="ttl"><small>Lab · step 3</small><span>Clothes made for the mannequin</span></div></div>
+<div class="top"><a class="back" href="/lab"><b>MAKA</b> ← Lab</a><div class="ttl"><small>Lab · step 4</small><span>Clothes made for the mannequin</span></div></div>
 <p class="note">Clothes made from the mannequin's own body, so they fit and move with him. Tee, hoodie and pants.</p>
 <div class="load" id="load">Loading…</div>
 <button class="hidebtn" id="hideBtn" onclick="document.body.classList.toggle('ph');this.textContent=document.body.classList.contains('ph')?'Show controls':'Hide controls'">Hide controls</button>
@@ -48,12 +48,12 @@ body.clean .panel,body.clean .note,body.clean .top{display:none}
   <div class="grp" id="moves"><span>Motion</span>
     <button class="tg" data-m="still" aria-pressed="false">Still</button><button class="tg" data-m="idle" aria-pressed="true">Idle</button>
   </div>
-  <div class="grp" id="wearTop"><span>Top</span><button class="tg" data-w="none" aria-pressed="false">None</button><button class="tg" data-w="tee-oversized" aria-pressed="true">Oversized tee (made)</button><button class="tg" data-w="tee-clo" aria-pressed="false">Oversized tee (CLO)</button><button class="tg" data-w="hoodie" aria-pressed="false">Hoodie</button><button class="tg" id="hoodBtn" aria-pressed="false" hidden>Hood down</button></div>
+  <div class="grp" id="wearTop"><span>Top</span><button class="tg" data-w="none" aria-pressed="false">None</button><button class="tg" data-w="tee-clo" aria-pressed="true">Oversized tee</button><button class="tg" data-w="hoodie" aria-pressed="false">Hoodie</button><button class="tg" id="hoodBtn" aria-pressed="false" hidden>Hood down</button></div>
   <div class="grp" id="cols"><span>Top colour</span></div>
   <div class="grp" id="wearBottom"><span>Bottom</span><button class="tg" data-w="none" aria-pressed="false">None</button><button class="tg" data-w="pants" aria-pressed="true">Pants</button></div>
   <div class="grp" id="pcols"><span>Pants colour</span></div>
   <div class="grp" id="tone"><span>Mannequin</span><button class="tg" data-t="#d29a75" aria-pressed="true">Skin</button><button class="tg" data-t="#f1efea" aria-pressed="false">White</button></div>
-  <div class="grp"><span>View</span><button class="tg" id="spin" aria-pressed="false">Turntable</button><button class="tg" id="bones" aria-pressed="false">Show skeleton</button></div>
+  <div class="grp"><span>View</span><button class="tg" id="twirl">Spin him</button><button class="tg" id="spin" aria-pressed="false">Turntable</button><button class="tg" id="bones" aria-pressed="false">Show skeleton</button></div>
 </div>
 <script>if (/[?&]clean/.test(location.search)) document.body.classList.add('clean');</script>
 <script type="module">
@@ -112,6 +112,31 @@ const STITCH = {
     sh2 += 0.45 * line(vSeam.z, 0.0, 0.0009) * dash(vM.y + vM.x, 0.0035);
     sh2 += 0.25 * line(vSeam.w, 0.0, 0.0016) + 0.35 * line(vSeam.w, 0.006, 0.0008) * dash(vM.y, 0.0035);`
 };
+// ---- cloth motion: loose parts of each garment (hems, sleeve ends, hood) lag behind and swing,
+// driven by a spring that follows how fast the mannequin turns and sways.
+const CLOTH = { uOmega: { value: 0 }, uSway: { value: new THREE.Vector2() }, uT: { value: 0 } };
+function addCloth(m, kind) {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = sh => {
+    if (prev) prev(sh);
+    Object.assign(sh.uniforms, CLOTH);
+    const loose = kind === 'pants' ? 'smoothstep(0.45, 0.05, position.y) * 0.45'
+      : 'max(smoothstep(1.28, 0.97, position.y), smoothstep(0.30, 0.45, abs(position.x)) * 0.6)';
+    sh.vertexShader = 'uniform float uOmega; uniform vec2 uSway; uniform float uT;\n' + sh.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
+      {
+        float l = ${loose};
+        vec2 r = transformed.xz - vec2(0.0, -0.01);
+        float rl = max(length(r), 0.05);
+        vec2 tang = vec2(-r.y, r.x);                                    // turning: the hem trails behind
+        transformed.xz += (-uOmega * 0.09 * tang + r / rl * abs(uOmega) * 0.035) * l;
+        transformed.y  += abs(uOmega) * 0.025 * l * l;                  // and flares up a little
+        transformed.xz += uSway * l;                                     // body sway: fabric lags
+        transformed.xz += (r / rl) * sin(uT * 1.6 + position.y * 11.0 + position.x * 7.0) * 0.0015 * l;   // breathing ripple
+      }`);
+  };
+  m.customProgramCacheKey = () => 'cloth-' + kind;
+  return m;
+}
 // the CLO tee keeps its own folds and normals; just knit texture on its own UVs
 function makeClo(color) {
   const kn = knit.clone(); kn.needsUpdate = true; kn.repeat.set(26, 26);
@@ -154,8 +179,8 @@ function makeFabric(kind, color) {
   return m;
 }
 const loader = new GLTFLoader(); const made = {};
-const SLOT = { top: null, bottom: null }, MATS = { top: makeFabric('tee', 0xece8de), bottom: makeFabric('pants', 0x2a2b2d) };
-const KIND = { 'tee-clo': 'clo', 'tee-oversized': 'tee', 'hoodie-down': 'hoodie', 'hoodie-up': 'hoodie', 'pants': 'pants' };
+const SLOT = { top: null, bottom: null }, MATS = { top: makeFabric('tee', 0xece8de), bottom: addCloth(makeFabric('pants', 0x2a2b2d), 'pants') };
+const KIND = { 'tee-clo': 'clo', 'hoodie-clo-down': 'clo', 'hoodie-clo-up': 'clo', 'tee-oversized': 'tee', 'hoodie-down': 'hoodie', 'hoodie-up': 'hoodie', 'pants': 'pants' };
 const topColor = { c: '#ece8de' };
 // a garment is its own skinned mesh, bound to the mannequin's skeleton so it moves with him
 async function wear(slot, name) {
@@ -164,10 +189,10 @@ async function wear(slot, name) {
   if (!made[name]) {
     const g = await loader.loadAsync(`/models/${name}-made.glb`);
     let mesh; g.scene.traverse(o => { if (o.isSkinnedMesh) mesh = o; });
-    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    mesh.castShadow = true; mesh.receiveShadow = slot !== 'top'; mesh.frustumCulled = false;   // tops don't shadow themselves (looked like dirt)
     if (!mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
-    mesh.bind(body.skeleton, body.bindMatrix);
-    if (slot === 'top') { mesh.material = makeFabric(KIND[name], topColor.c); mesh.material.polygonOffset = true; mesh.material.polygonOffsetFactor = -2; mesh.material.polygonOffsetUnits = -4; mesh.renderOrder = 2; } else { mesh.material = MATS.bottom; mesh.renderOrder = 1; }
+    mesh.bind(new THREE.Skeleton(body.skeleton.bones, mesh.skeleton.boneInverses), body.bindMatrix);
+    if (slot === 'top') { mesh.material = addCloth(makeFabric(KIND[name], topColor.c), 'top'); mesh.material.polygonOffset = true; mesh.material.polygonOffsetFactor = -2; mesh.material.polygonOffsetUnits = -4; mesh.renderOrder = 2; } else { mesh.material = MATS.bottom; mesh.renderOrder = 1; }
     made[name] = mesh;
   }
   SLOT[slot] = made[name]; if (slot === 'top') made[name].material.color.set(topColor.c); body.parent.add(SLOT[slot]);
@@ -177,7 +202,7 @@ new GLTFLoader().loadAsync('/models/mannequin-rigged.glb').then(g => {
   man.traverse(o => { if (o.isBone) bone[o.name] = o; if (o.isSkinnedMesh) { o.material = manMat; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
   stage.add(man); helper = new THREE.SkeletonHelper(man); helper.visible = false; scene.add(helper);
   man.traverse(o => { if (o.isSkinnedMesh) body = o; });
-  return Promise.all([wear('top', 'tee-oversized'), wear('bottom', 'pants')]);
+  return Promise.all([wear('top', 'tee-clo'), wear('bottom', 'pants')]);
 }).then(() => {
   document.getElementById('load').classList.add('gone');
 }).catch(e => { document.getElementById('load').textContent = 'Couldn’t load the mannequin.'; console.error(e); });
@@ -201,7 +226,7 @@ const MOVES = {
 let move = 'idle', blend = {}, spin = false;
 document.getElementById('moves').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; move = b.dataset.m; document.querySelectorAll('#moves [data-m]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); };
 let hoodUp = false;
-const topName = w => w === 'hoodie' ? (hoodUp ? 'hoodie-up' : 'hoodie-down') : w;
+const topName = w => w === 'hoodie' ? (hoodUp ? 'hoodie-clo-up' : 'hoodie-clo-down') : w;
 document.getElementById('wearTop').onclick = e => {
   const b = e.target.closest('[data-w]'); if (!b) return;
   document.querySelectorAll('#wearTop [data-w]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
@@ -221,13 +246,31 @@ document.getElementById('bones').onclick = e => { const on = e.target.getAttribu
 window.__lab = { camera, controls, setMove: m => { move = m; }, tone: c => document.querySelector(`#tone [data-t="${c}"]`).click() };
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight, false); });
 const clock = new THREE.Clock(); let T = 0;
+let turnVel = 0, lastRot = 0, lastAz = null, omega = 0, omegaV = 0, swayP = new THREE.Vector2(), swayV = new THREE.Vector2(), lastHip = null;
+document.getElementById('twirl').onclick = () => { turnVel = 9; };
+window.__lab.twirl = () => { turnVel = 9; };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05); T += dt;
   if (spin) stage.rotation.y += dt * 0.4;
+  stage.rotation.y += turnVel * dt; turnVel *= Math.exp(-dt * 1.6); if (Math.abs(turnVel) < 0.01) turnVel = 0;
+  // how fast he is turning (turntable, spin, or the camera orbiting around him)
+  const az = controls.getAzimuthalAngle(); let dAz = lastAz === null ? 0 : az - lastAz; if (dAz > Math.PI) dAz -= 2 * Math.PI; if (dAz < -Math.PI) dAz += 2 * Math.PI; lastAz = az;
+  const w = (stage.rotation.y - lastRot - dAz) / Math.max(dt, 1e-3); lastRot = stage.rotation.y;
+  // spring: the cloth catches up with the body, overshoots a little, then settles
+  const tgt = THREE.MathUtils.clamp(w * 0.35, -1.2, 1.2);
+  omegaV += ((tgt - omega) * 45 - omegaV * 6.5) * dt; omega += omegaV * dt; CLOTH.uOmega.value = omega; CLOTH.uT.value = T;
   if (man) {
     const want = MOVES[move](T), k = 1 - Math.exp(-dt * 8);       // ease between motions
     for (const n in bone) { const tgt = want[n] || [0, 0, 0], r = bone[n].rotation; r.x += (tgt[0] - r.x) * k; r.y += (tgt[1] - r.y) * k; r.z += (tgt[2] - r.z) * k; }
     man.position.y += ((want._y || 0) - man.position.y) * k;
+    // sway: follow the hips; fabric lags behind their movement
+    if (bone.hips) {
+      const hp = new THREE.Vector3(); bone.chest.getWorldPosition(hp);
+      if (lastHip) { const v = new THREE.Vector2(hp.x - lastHip.x, hp.z - lastHip.z).divideScalar(Math.max(dt, 1e-3));
+        swayV.addScaledVector(swayP.clone().multiplyScalar(-60).addScaledVector(v, -1.2).addScaledVector(swayV, -7), dt); swayP.addScaledVector(swayV, dt);
+        CLOTH.uSway.value.set(THREE.MathUtils.clamp(swayP.x, -0.03, 0.03), THREE.MathUtils.clamp(swayP.y, -0.03, 0.03)); }
+      lastHip = hp;
+    }
   }
   controls.update(); renderer.render(scene, camera);
 });
