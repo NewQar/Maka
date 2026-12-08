@@ -34,6 +34,14 @@ gm=trimesh.Trimesh(G,Gf,process=False); comps=trimesh.graph.connected_components
 big=max(comps,key=len); Gf=Gf[np.sort(big)]
 # --- inflate, then let the fabric bridge hollows while staying outside the body
 field=body_field(V,F,600000); tree,pts,nrm=field
+# the pants count as part of the body here, so the tee drapes over them instead of through them
+import os
+if os.path.exists('/home/claude/maka-repo/public/models/pants-made.glb') and STYLE!='bare':
+    lay=trimesh.load('/home/claude/maka-repo/public/models/pants-made.glb', force='mesh', process=False)
+    ps,fi=trimesh.sample.sample_surface(lay, 200000); pn=lay.face_normals[fi]
+    d_,i_=tree.query(ps); flip=np.einsum('ij,ij->i',pn,nrm[i_])<0; pn[flip]*=-1
+    keepp=ps[:,1]>0.88
+    pts=np.vstack([pts,ps[keepp]]); nrm=np.vstack([nrm,pn[keepp]]); tree=cKDTree(pts)
 G=G+GN*np.where(isS,P['sleeve_ease'],P['ease'])[:,None]
 m=trimesh.Trimesh(G,Gf,process=False)
 A=m.edges_sparse.astype(float); deg=np.asarray(A.sum(1)).ravel(); deg[deg==0]=1; L=sp.diags(1/deg)@A
