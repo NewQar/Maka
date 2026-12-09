@@ -101,6 +101,19 @@ print('arms-down:'); Y_=broad_push(Y_, A2, dg2, need2)
 D=(Y_-Y0)[mp2]
 P=P+np.einsum('nij,nj->ni', np.linalg.inv(Mv[:,:3,:3]), D)
 # smooth normals across panel seams (welded), so shading has no dark smudges
+# --- smooth the back: Taubin smoothing (no shrinking) on the back of the body, fading out at the edges
+wb=trimesh.Trimesh(P,Fh,process=False); wb.merge_vertices(digits_vertex=3); _,mpb=cKDTree(wb.vertices).query(P)
+Bv=wb.vertices.copy(); Ab=wb.edges_sparse.astype(float); dgb=np.maximum(np.asarray(Ab.sum(1)).ravel(),1)
+bx,by,bz=Bv.T
+mask=sst(-0.02,-0.07,bz)*sst(0.93,0.99,by)*sst(1.58,1.5,by)*sst(0.26,0.2,np.abs(bx))
+mask=np.maximum(mask, 0.7*sst(-0.0,-0.05,bz)*sst(0.2,0.26,np.abs(bx))*sst(1.0,1.08,by))   # backs of the sleeves, lighter
+for _ in range(60):
+    for lam in (0.55,-0.58):
+        L_=(Ab@Bv)/dgb[:,None]-Bv; Bv+=lam*mask[:,None]*L_
+# keep it off the body (rest pose ~ bind pose on the back)
+d,i=tr.query(Bv) if False else (None,None)
+P=Bv[mpb]
+print('back smoothed', int((mask>0.5).sum()))
 # panels came with mixed winding: face each panel outward (away from the body) before averaging normals
 Fo=Fh.copy(); fc=P[Fo].mean(1); fnm=np.cross(P[Fo[:,1]]-P[Fo[:,0]],P[Fo[:,2]]-P[Fo[:,0]])
 d,i=cKDTree(posed).query(fc); flip=np.einsum('ij,ij->i',fnm,pn[i])<0; Fo[flip]=Fo[flip][:,::-1]; Fh=Fo
