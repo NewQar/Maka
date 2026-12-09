@@ -196,7 +196,23 @@ const SLOT = { top: null, bottom: null }, MATS = { top: makeFabric('tee', 0xece8
 const KIND = { 'tee-classic': 'clo', 'hoodie-knit': 'knit', 'tee-clo': 'clo', 'hoodie-clo-down': 'clo', 'hoodie-clo-up': 'clo', 'tee-oversized': 'tee', 'hoodie-down': 'hoodie', 'hoodie-up': 'hoodie', 'pants': 'pants' };
 const topColor = { c: '#ece8de' };
 // a garment is its own skinned mesh, bound to the mannequin's skeleton so it moves with him
+// some tops come with their own version of the mannequin (reshaped to fit inside that top)
+const BODYFOR = { 'hoodie-knit': 'mannequin-hoodie-knit' }, bodies = {};
+// a garment made on a differently posed body brings its own arm pose (from tools/rig/fitbody.py)
+const BASEPOSE = { 'hoodie-knit': { upperR: [-0.192, 0, -0.1047], upperL: [-0.192, 0, 0.1047], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0] } };
+let basePose = {};
+async function setBody(name) {
+  const want = BODYFOR[name]; basePose = BASEPOSE[name] || {};
+  if (want && !bodies[want]) {
+    const g = await loader.loadAsync(`/models/${want}.glb`); let mesh; g.scene.traverse(o => { if (o.isSkinnedMesh) mesh = o; });
+    mesh.material = manMat; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
+    mesh.bind(new THREE.Skeleton(body.skeleton.bones, mesh.skeleton.boneInverses), body.bindMatrix); bodies[want] = mesh;
+  }
+  for (const k in bodies) { bodies[k].visible = k === want; if (k === want && bodies[k].parent !== body.parent) body.parent.add(bodies[k]); }
+  body.visible = !want;
+}
 async function wear(slot, name) {
+  if (slot === 'top') await setBody(name);
   if (SLOT[slot]) { SLOT[slot].parent && SLOT[slot].parent.remove(SLOT[slot]); SLOT[slot] = null; }
   if (name === 'none') return;
   if (!made[name]) {
@@ -285,7 +301,7 @@ renderer.setAnimationLoop(() => {
   omegaV += ((tgt - omega) * 45 - omegaV * 6.5) * dt; omega += omegaV * dt; CLOTH.uOmega.value = omega; CLOTH.uT.value = T;
   if (man) {
     const want = MOVES[move](T), k = 1 - Math.exp(-dt * 8);       // ease between motions
-    for (const n in bone) { const tgt = want[n] || [0, 0, 0], r = bone[n].rotation; r.x += (tgt[0] - r.x) * k; r.y += (tgt[1] - r.y) * k; r.z += (tgt[2] - r.z) * k; }
+    for (const n in bone) { const a = want[n] || [0, 0, 0], b = basePose[n] || [0, 0, 0], tgt = [a[0] + b[0], a[1] + b[1], a[2] + b[2]], r = bone[n].rotation; r.x += (tgt[0] - r.x) * k; r.y += (tgt[1] - r.y) * k; r.z += (tgt[2] - r.z) * k; }
     man.position.y += ((want._y || 0) - man.position.y) * k;
     // sway: follow the hips; fabric lags behind their movement
     if (bone.hips) {
