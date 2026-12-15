@@ -25,17 +25,29 @@ def morph(P, armness, cen=None, joint=False):
     fz=1-0.08*g(yy,1.10,0.08)-0.03*g(yy,1.32,0.10)
     P[:,0]=P[:,0]*(1+(fx-1)*tor); P[:,2]=P[:,2]*(1+(fz-1)*tor)
     if not joint:
-        P[:,2]+=0.014*g(P[:,0],0.085,0.045)*g(yy,1.31,0.05)*(P[:,2]>0.02)*tor   # gentle bust
-        P[:,2]+=0.014*g(P[:,0],-0.085,0.045)*g(yy,1.31,0.05)*(P[:,2]>0.02)*tor
         nk=g(yy,1.58,0.05)*tor; P[:,0]*=1-0.12*nk; P[:,2]=-0.02+(P[:,2]+0.02)*(1-0.10*nk)   # slimmer neck
     if cen is not None:   # slimmer arms
         P=np.where(armness[:,None]>0, cen+(P-cen)*(1-0.12*armness[:,None])+0*P, P)
     P[:,0]-=0.014*sg*np.clip(armness,0,1)*(np.abs(P[:,0])>0.05)   # narrower shoulders
     return P*0.92
 V2=morph(V,a,CEN)
+# softer torso: smooth out the chest and stomach muscles, then a gentle bust
+yy=V2[:,1]; Bm=trimesh.Trimesh(V2,F,process=False); Ag=Bm.edges_sparse.astype(float); dg=np.maximum(np.asarray(Ag.sum(1)).ravel(),1)
+ws=np.clip(np.exp(-((V2[:,0]/0.2)**4))*np.exp(-(((yy-1.15)/0.22)**4))*(1-a)**2,0,1)
+V0s=V2.copy(); S_=V2.copy()
+for _ in range(250): S_=S_+(((Ag@S_)/dg[:,None])-S_)*ws[:,None]*0.7
+# put back the volume plain smoothing takes away: per height band, match the average distance from the body's centre line
+cz=np.median(V0s[ws>0.5,2]); ys_=np.arange(0.7,1.5,0.01); rat=np.ones(len(ys_))
+for k_,y_ in enumerate(ys_):
+    m_=(np.abs(yy-y_)<0.015)&(ws>0.05)
+    if m_.sum()>20: rat[k_]=np.hypot(V0s[m_,0],V0s[m_,2]-cz).mean()/np.hypot(S_[m_,0],S_[m_,2]-cz).mean()
+for _ in range(6): rat=np.convolve(np.r_[rat[0],rat,rat[-1]],[0.25,0.5,0.25],'valid')
+rv=np.interp(yy,ys_,rat); S_[:,0]*=rv; S_[:,2]=cz+(S_[:,2]-cz)*rv
+V2=V0s+(S_-V0s)*ws[:,None]*0.85
+yy=V2[:,1]; fr=np.clip((V2[:,2]-0.0)/0.04,0,1)*(1-a)
+for sx in (0.078,-0.078): V2[:,2]+=0.02*g(V2[:,0],sx,0.055)*g(yy,1.17,0.055)*fr
 # a plain, smooth front between the legs, like a shop mannequin
 yy=V2[:,1]; wg=np.exp(-((V2[:,0]/0.07)**2))*np.exp(-(((yy-0.83)/0.06)**2))*(V2[:,2]>-0.02)
-Bm=trimesh.Trimesh(V2,F,process=False); Ag=Bm.edges_sparse.astype(float); dg=np.maximum(np.asarray(Ag.sum(1)).ravel(),1)
 for _ in range(80): V2=V2+(((Ag@V2)/dg[:,None])-V2)*np.clip(wg*1.5,0,1)[:,None]*0.8
 aj=np.array([1.0 if names[i] in ('upperR','upperL','foreR','foreL','handR','handL') else 0.5 if names[i] in ('clavR','clavL') else 0.0 for i in range(len(names))])
 H2=morph(H,aj,None,joint=True)

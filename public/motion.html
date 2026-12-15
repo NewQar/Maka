@@ -38,7 +38,8 @@ body.ph .panel{display:none}
 .views{position:fixed;left:18px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;z-index:6}
 .views button{height:34px;padding:0 14px;border-radius:999px;border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.9);font:600 13px var(--b);cursor:pointer}
 .views button[aria-pressed=true]{background:#111412;color:#fff}
-body.clean .panel,body.clean .note,body.clean .top{display:none}
+#pat{position:fixed;inset:auto 16px 16px auto;width:min(420px,calc(100vw - 32px));background:#f6f3ec;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.18);padding:8px;z-index:20}#pat img{width:100%;display:block;border-radius:8px}#patX{position:absolute;top:10px;right:10px;border:0;background:#1b1b1b;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:16px}
+body.clean .panel,body.clean .note,body.clean .top,body.clean #pat{display:none}
 @media(max-width:700px){.views{left:10px;top:auto;bottom:calc(64px + env(safe-area-inset-bottom));transform:none;flex-direction:row}body:not(.ph) .views{display:none}.panel{bottom:calc(64px + env(safe-area-inset-bottom));max-height:46dvh;overflow:auto}.sw{width:26px;height:26px}.tg{height:30px;padding:0 11px;font-size:12px}}
 </style>
 </head>
@@ -59,8 +60,9 @@ body.clean .panel,body.clean .note,body.clean .top{display:none}
   <div class="grp" id="pcols"><span>Pants colour</span></div>
   <div class="grp" id="fig"><span>Figure</span><button class="tg" data-f="tall" aria-pressed="true">Tall</button><button class="tg" data-f="petite" aria-pressed="false">Petite</button></div>
   <div class="grp" id="tone"><span>Mannequin</span><button class="tg" data-t="#d29a75" aria-pressed="true">Skin</button><button class="tg" data-t="#f1efea" aria-pressed="false">White</button></div>
-  <div class="grp"><span>View</span><button class="tg" id="twirl">Spin him</button><button class="tg" id="spin" aria-pressed="false">Turntable</button><button class="tg" id="bones" aria-pressed="false">Show skeleton</button></div>
+  <div class="grp"><span>View</span><button class="tg" id="twirl">Spin him</button><button class="tg" id="spin" aria-pressed="false">Turntable</button><button class="tg" id="bones" aria-pressed="false">Show skeleton</button><button class="tg" id="patBtn" aria-pressed="false" hidden>Pattern pieces</button></div>
 </div>
+<div id="pat" hidden><img src="/models/pattern-knit-hoodie.png" alt="Knit hoodie pattern pieces: front, back, two sleeves, two cuffs, two hood pieces, pocket and hem band"><button id="patX" aria-label="Close pattern">×</button></div>
 <script>if (/[?&]clean/.test(location.search)) document.body.classList.add('clean');</script>
 <script type="module">
 import * as THREE from 'three';
@@ -221,7 +223,7 @@ async function setFig(f) {
   await Promise.all([wear('top', CUR.top), wear('bottom', CUR.bottom)]);
 }
 async function wear(slot, name) {
-  CUR[slot] = name; if (slot === 'top') await setBody(name);
+  CUR[slot] = name; if (slot === 'top') { await setBody(name); const pb = document.getElementById('patBtn'); pb.hidden = name !== 'hoodie-knit'; if (pb.hidden) { document.getElementById('pat').hidden = true; pb.setAttribute('aria-pressed', 'false'); } }
   if (SLOT[slot]) { SLOT[slot].parent && SLOT[slot].parent.remove(SLOT[slot]); SLOT[slot] = null; }
   if (name === 'none') return;
   const key = FIG + ':' + name;
@@ -279,6 +281,9 @@ swatches(document.getElementById('pcols'), PCOLORS, c => { MATS.bottom.color.set
 document.getElementById('tone').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; document.querySelectorAll('#tone [data-t]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); manMat.color.set(b.dataset.t); manMat.clearcoat = b.dataset.t === '#f1efea' ? 0.3 : 0.05; manMat.roughness = b.dataset.t === '#f1efea' ? 0.38 : 0.6; };
 document.getElementById('spin').onclick = e => { spin = !spin; e.target.setAttribute('aria-pressed', String(spin)); };
 document.getElementById('fig').onclick = e => { const b = e.target.closest('[data-f]'); if (!b || b.dataset.f === FIG) return; document.querySelectorAll('#fig [data-f]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); setFig(b.dataset.f); };
+const patShow = on => { document.getElementById('pat').hidden = !on; document.getElementById('patBtn').setAttribute('aria-pressed', String(on)); };
+document.getElementById('patBtn').onclick = e => patShow(e.target.getAttribute('aria-pressed') !== 'true');
+document.getElementById('patX').onclick = () => patShow(false);
 document.getElementById('bones').onclick = e => { const on = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', String(on)); if (helper) helper.visible = on; };
 const VIEWS = { full: [[1.1, 1.3, 4.6], [0, 0.92, 0]], top: [[0.6, 1.4, 1.9], [0, 1.25, 0]], pants: [[0.7, 0.75, 2.0], [0, 0.55, 0]], feet: [[0.6, 0.35, 1.2], [0, 0.18, 0]] };
 let fly = null;

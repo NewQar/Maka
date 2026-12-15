@@ -46,6 +46,8 @@ N0=m0.vertex_normals.copy(); N1=m1.vertex_normals.copy()
 def sm(X,n):
     for _ in range(n): X=0.5*X+0.5*(Am@X)/dm[:,None]
     return X
-dN=sm(N1,12)-sm(N0,12); NRM=N0+dN; NRM/=np.maximum(np.linalg.norm(NRM,axis=1,keepdims=True),1e-6)
-n=write_skinned(f'/home/claude/maka-repo/public/models/{G}-'+('made' if FIG=='tall' else FIG)+'.glb', P, Fh, top.astype(np.uint16), Wt.astype(np.float32), H, names, parents, UV=d['UV'] if d['UV'].ndim==2 else None, name=G, extra={'NORMAL':NRM.astype(np.float32)}, ibm=d['IBM'])
+dN=sm(N1,12)-sm(N0,12); NRM=N0+dN
+if 'REST' in d.files or os.environ.get('NSELF')=='1': NRM=sm(N1,3)   # carried-over garments: shade from the settled shape itself
+NRM/=np.maximum(np.linalg.norm(NRM,axis=1,keepdims=True),1e-6)
+n=write_skinned(f'/home/claude/maka-repo/public/models/{G}-'+('made' if FIG=='tall' else FIG)+'.glb', P, Fh, top.astype(np.uint16), Wt.astype(np.float32), H, names, parents, UV=d['UV'] if d['UV'].ndim==2 else None, name=G, extra={'NORMAL':NRM.astype(np.float32), **{k[1:]:(d[k][:,None] if d[k].ndim==1 else d[k]) for k in d.files if k.startswith('X_')}}, ibm=d['IBM'])
 print('saved', n//1024,'KB')

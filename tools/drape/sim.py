@@ -15,8 +15,16 @@ k.data.foreach_set('co',toB(d['start']).ravel().astype(np.float32))
 k.value=1.0; k.keyframe_insert('value',frame=1); k.value=0.0; k.keyframe_insert('value',frame=GROW)
 col=body.modifiers.new('col','COLLISION'); body.collision.thickness_outer=0.006; body.collision.thickness_inner=0.002; body.collision.cloth_friction=2
 cl=mk('cloth',d['PW'],d['FW'])
+if 'REST' in d.files:   # natural shape the cloth wants to return to
+    cl.shape_key_add(name='Basis'); rk=cl.shape_key_add(name='rest'); rk.data.foreach_set('co',toB(d['REST']).ravel().astype(np.float32))
+PIN=float(os.environ.get('PIN_TOP','0'))
+if PIN:   # hold the waistband where it is (an elastic waist), so the garment can't slide down
+    vg=cl.vertex_groups.new(name='pin'); top=d['PW'][:,1].max(); idxs=np.where(d['PW'][:,1]>top-PIN)[0].tolist(); vg.add(idxs,1.0,'REPLACE')
 m=cl.modifiers.new('cloth','CLOTH'); s=m.settings; c=m.collision_settings
-s.quality=6; s.mass=0.25; s.air_damping=2.0
+s.quality=6
+if PIN: s.vertex_group_mass='pin'
+if 'REST' in d.files: s.rest_shape_key=cl.data.shape_keys.key_blocks['rest']
+s.mass=0.25; s.air_damping=2.0
 s.tension_stiffness=12; s.compression_stiffness=12; s.shear_stiffness=4; s.bending_stiffness=1.0
 s.tension_damping=5; s.compression_damping=5; s.shear_damping=5
 c.collision_quality=6; c.distance_min=0.004; c.use_self_collision=False

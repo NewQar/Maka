@@ -5,14 +5,40 @@ from gutil import *
 from scipy.spatial.transform import Rotation as Rot
 G=sys.argv[1]; ABD,FWD,CF=sys.argv[2:5]; SHR=float(sys.argv[5])
 FIG=os.environ.get('FIG','tall'); TAG=G if FIG=='tall' else f'{G}-{FIG}'
+EXTRA={}; PREST=None
 if os.environ.get('SRC','raw')=='raw':
     s=trimesh.load(f'/tmp/rig/{G}_s.glb',force='mesh',process=False); P=s.vertices.copy(); Fh=s.faces; UV=s.visual.uv
 else:   # carry a garment already fitted to the Tall figure over to this figure, then let the sim settle it
     from glbread import rest_shape
     R0=np.load('/tmp/rig/rig.npz'); V0=R0['V'].astype(float)
     P0,Fh,UV=rest_shape(f'/home/claude/maka-repo/public/models/{G}-made.glb', list(R0['names']), R0['H'], list(R0['parents']))
+    from glbread import read as _rd; EXTRA={k:v for k,v in _rd(f'/home/claude/maka-repo/public/models/{G}-made.glb').items() if k.startswith('_')}
     Fh=Fh.astype(np.int64); dd_,ii_=cKDTree(V0).query(P0,k=6); ww_=1/np.maximum(dd_,1e-4)**2; ww_/=ww_.sum(1,keepdims=True)
-    P=np.einsum('nk,nkj->nj',ww_,V[ii_]+(P0[:,None,:]-V0[ii_])*0.92)
+    P=np.einsum('nk,nkj->nj',ww_,V[ii_]+(P0[:,None,:]-V0[ii_])*float(os.environ.get('OFS','1.0')))
+    # the cloth's natural (rest) shape: the Tall garment scaled to this figure, so it keeps its own hang instead of the cling
+    PREST=P0.copy(); cR=np.array([0,0,np.median(P0[:,2])]); PREST=cR+(P0-cR)*0.92
+    if os.environ.get('HULL')=='1':   # cloth bridges hollows (under the bust, small of the back) like a real shirt
+        from scipy.spatial import ConvexHull
+        armd=np.isin(np.array(names)[J[np.arange(len(J)),np.argmax(W,1)]],['upperR','upperL','foreR','foreL','handR','handL','clavR','clavL'])
+        Pn=P.copy(); tor=~armd
+        _,gi=cKDTree(V).query(P); gtor=tor[gi]
+        for yy0 in np.arange(0.86,1.42,0.01):
+            bs=V[tor&(np.abs(V[:,1]-yy0)<0.008)][:,[0,2]]
+            if len(bs)<20: continue
+            hv=bs[ConvexHull(bs).vertices]; c2=bs.mean(0); ang=np.arctan2(hv[:,1]-c2[1],hv[:,0]-c2[0]); o_=np.argsort(ang)
+            poly=np.vstack([hv[o_],hv[o_][:1]]); dense=np.vstack([poly[k]+(poly[k+1]-poly[k])*t for k in range(len(poly)-1) for t in np.linspace(0,1,8,endpoint=False)])
+            da=np.arctan2(dense[:,1]-c2[1],dense[:,0]-c2[0]); dr=np.hypot(dense[:,0]-c2[0],dense[:,1]-c2[1]); oo=np.argsort(da)
+            sel=gtor&(np.abs(P[:,1]-yy0)<0.005)
+            if not sel.any(): continue
+            q=P[sel][:,[0,2]]-c2; qa=np.arctan2(q[:,1],q[:,0]); qr=np.hypot(q[:,0],q[:,1])
+            hr=np.interp(qa,da[oo],dr[oo],period=2*np.pi)+0.008
+            k_=np.maximum(hr/np.maximum(qr,1e-6),1.0); Pn[np.where(sel)[0],0]=c2[0]+q[:,0]*k_; Pn[np.where(sel)[0],2]=c2[1]+q[:,1]*k_
+        Dh=Pn-P; mg=trimesh.Trimesh(P,Fh,process=False); Ah=mg.edges_sparse.astype(float); dh=np.maximum(np.asarray(Ah.sum(1)).ravel(),1)
+        for _ in range(30): Dh=np.maximum(Dh*0, 0)+0.5*Dh+0.5*(Ah@Dh)/dh[:,None] if False else 0.5*Dh+0.5*(Ah@Dh)/dh[:,None]
+        P=P+Dh; print('bridged hollows, max move cm', round(np.linalg.norm(Dh,axis=1).max()*100,1))
+    INF=float(os.environ.get('INFL','0'))
+    if INF:   # start the cloth a little off the body so it can hang and settle, instead of clinging
+        BNn=trimesh.Trimesh(V,F,process=False).vertex_normals; _,jj_=cKDTree(V).query(P); P=P+BNn[jj_]*INF
 # grade the garment up to our mannequin's size (it was made for a smaller person)
 GR=[float(a) for a in os.environ.get('GRADE','1.1,1.04,1.1').split(',')]
 c=np.array([0, P[:,1].min(), P[:,2].mean()]); P=c+(P-c)*GR; P[:,1]+=float(os.environ.get('DY','0'))
@@ -97,5 +123,8 @@ for it in range(8):
     fac[hit]*=0.5
 endb,Wm=pose(V,ABD,FWD,CF)
 print('forearm eulers', {n:np.round(Rot.from_matrix(np.linalg.inv(Wm[parents[names.index(n)]][:3,:3])@Wm[n][:3,:3]).as_euler('XYZ'),4).tolist() for n in ('foreR','foreL')}); IBM=np.stack([np.linalg.inv(Wm[n]) for n in names])
-np.savez(f'/tmp/drape/{TAG}.npz', P=P, Fh=Fh, UV=UV, wmap=wmap, PW=PW, FW=FW, body=endb, rest=V, bodyF=F, start=start, IBM=IBM)
+RW=None
+if PREST is not None:
+    RW=np.zeros_like(PW); np.add.at(RW,wmap,PREST); RW/=np.maximum(np.bincount(wmap,minlength=len(PW)),1)[:,None]
+np.savez(f'/tmp/drape/{TAG}.npz', **({'REST':RW} if RW is not None else {}), **{'X'+k:v for k,v in EXTRA.items()}, P=P, Fh=Fh, UV=UV, wmap=wmap, PW=PW, FW=FW, body=endb, rest=V, bodyF=F, start=start, IBM=IBM)
 print('cloth', len(P),'-> welded', nW, '| body', len(V))
