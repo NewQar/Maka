@@ -289,6 +289,7 @@ const clock = new THREE.Clock(); let T = 0;
 let turnVel = 0, lastRot = 0, lastAz = null, omega = 0, omegaV = 0, swayP = new THREE.Vector2(), swayV = new THREE.Vector2(), lastHip = null;
 document.getElementById('twirl').onclick = () => { turnVel = 9; };
 window.__lab.twirl = () => { turnVel = 9; };
+window.__lab.renderer = renderer; window.__lab.scene = scene;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05); T += dt;
   if (spin) stage.rotation.y += dt * 0.4;

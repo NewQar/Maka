@@ -17,6 +17,19 @@ for _ in range(6):
     OW2=OW2+pv*1.6
 D=OW2-d['PW']
 P=d['P']+D[d['wmap']]; Fh=d['Fh']
+# undo tiny folds: where a triangle got turned over, let its corners follow their neighbours
+m0=trimesh.Trimesh(d['P'],Fh,process=False); FN0=m0.face_normals
+Ar=m0.edges_sparse.astype(float); dr=np.maximum(np.asarray(Ar.sum(1)).ravel(),1)
+DD=P-d['P']
+for it in range(int(os.environ.get('UNFOLD','0'))):
+    e1=P[Fh[:,1]]-P[Fh[:,0]]; e2=P[Fh[:,2]]-P[Fh[:,0]]; fn=np.cross(e1,e2); fn/=np.maximum(np.linalg.norm(fn,axis=1,keepdims=True),1e-12)
+    bad=np.einsum('ij,ij->i',fn,FN0)<0.3
+    if it==0: print('folded triangles before', int(bad.sum()))
+    if not bad.any(): break
+    vb=np.zeros(len(P),bool); vb[Fh[bad].ravel()]=True
+    vb=vb|(np.asarray(Ar@vb.astype(float)).ravel()>0)
+    avg=(Ar@DD)/dr[:,None]; DD[vb]=avg[vb]; P=d['P']+DD
+print('fold fix passes', os.environ.get('UNFOLD','0'))
 BB=d['body']; bd,bi=cKDTree(BB).query(P); bn=trimesh.Trimesh(BB,F,process=False).vertex_normals
 inside=np.einsum('ij,ij->i',P-BB[bi],bn[bi])<0
 print('cloth points inside the body:', int(inside.sum()),'of',len(P), '| moved on avg', round(np.linalg.norm(OW-d['PW'],axis=1).mean()*100,1),'cm')
@@ -25,6 +38,14 @@ Wb=np.zeros((len(P),len(names)))
 for k in range(8):
     for j in range(4): np.add.at(Wb,(np.arange(len(P)),J[ii[:,k],j]), wd[:,k]*W[ii[:,k],j])
 top=np.argsort(-Wb,1)[:,:4]; Wt=np.take_along_axis(Wb,top,1); Wt/=Wt.sum(1,keepdims=True)
-NRM=trimesh.Trimesh(P,Fh,process=False).vertex_normals
+# shading: start from the garment's own normals and turn them with the drape, so tiny folded triangles from the sim can't flip them
+m0=trimesh.Trimesh(d['P'],Fh,process=False); m1=trimesh.Trimesh(P,Fh,process=False)
+fl=np.einsum('ij,ij->i',m0.face_normals,m1.face_normals)<0.2; print('folded triangles', int(fl.sum()))
+Am=m1.edges_sparse.astype(float); dm=np.maximum(np.asarray(Am.sum(1)).ravel(),1)
+N0=m0.vertex_normals.copy(); N1=m1.vertex_normals.copy()
+def sm(X,n):
+    for _ in range(n): X=0.5*X+0.5*(Am@X)/dm[:,None]
+    return X
+dN=sm(N1,12)-sm(N0,12); NRM=N0+dN; NRM/=np.maximum(np.linalg.norm(NRM,axis=1,keepdims=True),1e-6)
 n=write_skinned(f'/home/claude/maka-repo/public/models/{G}-made.glb', P, Fh, top.astype(np.uint16), Wt.astype(np.float32), H, names, parents, UV=d['UV'], name=G, extra={'NORMAL':NRM.astype(np.float32)}, ibm=d['IBM'])
 print('saved', n//1024,'KB')
