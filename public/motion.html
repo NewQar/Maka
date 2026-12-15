@@ -197,9 +197,9 @@ const KIND = { 'tee-classic': 'clo', 'hoodie-knit': 'knit', 'tee-clo': 'clo', 'h
 const topColor = { c: '#ece8de' };
 // a garment is its own skinned mesh, bound to the mannequin's skeleton so it moves with him
 // some tops come with their own version of the mannequin (reshaped to fit inside that top)
-const BODYFOR = { 'hoodie-knit': 'mannequin-hoodie-knit' }, bodies = {};
+const BODYFOR = {}, bodies = {};
 // a garment made on a differently posed body brings its own arm pose (from tools/rig/fitbody.py)
-const BASEPOSE = { 'hoodie-knit': { upperR: [-0.192, 0, -0.1047], upperL: [-0.192, 0, 0.1047], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0] } };
+const BASEPOSE = { 'hoodie-knit': { upperR: [-0.192, 0, -0.1047], upperL: [-0.192, 0, 0.1047], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } };
 let basePose = {};
 async function setBody(name) {
   const want = BODYFOR[name]; basePose = BASEPOSE[name] || {};
