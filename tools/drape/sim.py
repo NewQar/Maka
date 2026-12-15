@@ -1,7 +1,7 @@
 # Real cloth simulation in Blender (headless): the body grows from the shrunk start shape to the normal mannequin
 # while the garment falls and settles on it with gravity and collisions.
 import sys, time, numpy as np, bpy
-G=sys.argv[1]; GROW=int(sys.argv[2]) if len(sys.argv)>2 else 24; END=GROW+int(sys.argv[3]) if len(sys.argv)>3 else GROW+20
+import os; G=sys.argv[1]; G=G if os.environ.get('FIG','tall')=='tall' else G+'-'+os.environ['FIG']; GROW=int(sys.argv[2]) if len(sys.argv)>2 else 24; END=GROW+int(sys.argv[3]) if len(sys.argv)>3 else GROW+20
 d=np.load(f'/tmp/drape/{G}.npz')
 toB=lambda a: np.c_[a[:,0],-a[:,2],a[:,1]]; fromB=lambda a: np.c_[a[:,0],a[:,2],-a[:,1]]
 bpy.ops.wm.read_factory_settings(use_empty=True)

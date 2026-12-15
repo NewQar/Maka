@@ -57,6 +57,7 @@ body.clean .panel,body.clean .note,body.clean .top{display:none}
   <div class="grp" id="cols"><span>Top colour</span></div>
   <div class="grp" id="wearBottom"><span>Bottom</span><button class="tg" data-w="none" aria-pressed="false">None</button><button class="tg" data-w="pants" aria-pressed="true">Pants</button></div>
   <div class="grp" id="pcols"><span>Pants colour</span></div>
+  <div class="grp" id="fig"><span>Figure</span><button class="tg" data-f="tall" aria-pressed="true">Tall</button><button class="tg" data-f="petite" aria-pressed="false">Petite</button></div>
   <div class="grp" id="tone"><span>Mannequin</span><button class="tg" data-t="#d29a75" aria-pressed="true">Skin</button><button class="tg" data-t="#f1efea" aria-pressed="false">White</button></div>
   <div class="grp"><span>View</span><button class="tg" id="twirl">Spin him</button><button class="tg" id="spin" aria-pressed="false">Turntable</button><button class="tg" id="bones" aria-pressed="false">Show skeleton</button></div>
 </div>
@@ -196,43 +197,47 @@ const SLOT = { top: null, bottom: null }, MATS = { top: makeFabric('tee', 0xece8
 const KIND = { 'tee-classic': 'clo', 'hoodie-knit': 'knit', 'tee-clo': 'clo', 'hoodie-clo-down': 'clo', 'hoodie-clo-up': 'clo', 'tee-oversized': 'tee', 'hoodie-down': 'hoodie', 'hoodie-up': 'hoodie', 'pants': 'pants' };
 const topColor = { c: '#ece8de' };
 // a garment is its own skinned mesh, bound to the mannequin's skeleton so it moves with him
-// some tops come with their own version of the mannequin (reshaped to fit inside that top)
-const BODYFOR = {}, bodies = {};
-// a garment made on a differently posed body brings its own arm pose (from tools/rig/fitbody.py)
-const BASEPOSE = { 'hoodie-knit': { upperR: [-0.192, 0, -0.1047], upperL: [-0.192, 0, 0.1047], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } };
+// two figures share the same bone names: Tall (the original) and Petite (tools/rig/petite.py).
+// every garment is draped on each figure separately (tools/drape): <name>-made.glb (Tall), <name>-petite.glb (Petite)
+const FIGS = { tall: { file: 'mannequin-rigged', suffix: 'made' }, petite: { file: 'mannequin-petite', suffix: 'petite' } };
+let FIG = 'tall'; const mans = {}, CUR = { top: 'tee-clo', bottom: 'pants' };
+// a garment draped with the arms in a set pose brings that pose with it (radians, per figure)
+const BASEPOSE = { tall: { 'hoodie-knit': { upperR: [-0.192, 0, -0.1047], upperL: [-0.192, 0, 0.1047], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } },
+  petite: { 'hoodie-knit': { upperR: [-0.1745, 0, -0.0698], upperL: [-0.1745, 0, 0.0698], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } } };
 let basePose = {};
-async function setBody(name) {
-  const want = BODYFOR[name]; basePose = BASEPOSE[name] || {};
-  if (want && !bodies[want]) {
-    const g = await loader.loadAsync(`/models/${want}.glb`); let mesh; g.scene.traverse(o => { if (o.isSkinnedMesh) mesh = o; });
-    mesh.material = manMat; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
-    mesh.bind(new THREE.Skeleton(body.skeleton.bones, mesh.skeleton.boneInverses), body.bindMatrix); bodies[want] = mesh;
-  }
-  for (const k in bodies) { bodies[k].visible = k === want; if (k === want && bodies[k].parent !== body.parent) body.parent.add(bodies[k]); }
-  body.visible = !want;
+async function setBody(name) { basePose = (BASEPOSE[FIG] || {})[name] || {}; }
+async function loadFig(f) {
+  if (mans[f]) return mans[f];
+  const g = await loader.loadAsync(`/models/${FIGS[f].file}.glb`), o = { man: g.scene, bone: {}, body: null };
+  o.man.traverse(c => { if (c.isBone) o.bone[c.name] = c; if (c.isSkinnedMesh) { c.material = manMat; c.castShadow = c.receiveShadow = true; c.frustumCulled = false; o.body = c; } });
+  o.helper = new THREE.SkeletonHelper(o.man); o.helper.visible = false; scene.add(o.helper);
+  return (mans[f] = o);
+}
+async function setFig(f) {
+  const o = await loadFig(f), show = helper ? helper.visible : false;
+  for (const slot in SLOT) if (SLOT[slot]) { SLOT[slot].parent && SLOT[slot].parent.remove(SLOT[slot]); SLOT[slot] = null; }
+  if (man) { stage.remove(man); if (helper) helper.visible = false; }
+  FIG = f; man = o.man; bone = o.bone; body = o.body; helper = o.helper; helper.visible = show; stage.add(man);
+  await Promise.all([wear('top', CUR.top), wear('bottom', CUR.bottom)]);
 }
 async function wear(slot, name) {
-  if (slot === 'top') await setBody(name);
+  CUR[slot] = name; if (slot === 'top') await setBody(name);
   if (SLOT[slot]) { SLOT[slot].parent && SLOT[slot].parent.remove(SLOT[slot]); SLOT[slot] = null; }
   if (name === 'none') return;
-  if (!made[name]) {
-    const g = await loader.loadAsync(`/models/${name}-made.glb`);
+  const key = FIG + ':' + name;
+  if (!made[key]) {
+    let g; try { g = await loader.loadAsync(`/models/${name}-${FIGS[FIG].suffix}.glb`); } catch (e) { console.warn('not draped for this figure yet:', name); return; }
     let mesh; g.scene.traverse(o => { if (o.isSkinnedMesh) mesh = o; });
     mesh.castShadow = true; mesh.receiveShadow = slot !== 'top'; mesh.frustumCulled = false;   // tops don't shadow themselves (looked like dirt)
     if (!mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
     mesh.bind(new THREE.Skeleton(body.skeleton.bones, mesh.skeleton.boneInverses), body.bindMatrix);
     if (slot === 'top') { mesh.material = addCloth(makeFabric(KIND[name], topColor.c), 'top'); mesh.material.polygonOffset = true; mesh.material.polygonOffsetFactor = -2; mesh.material.polygonOffsetUnits = -4; mesh.renderOrder = 2; } else { mesh.material = MATS.bottom; mesh.renderOrder = 1; }
-    made[name] = mesh;
+    made[key] = mesh;
   }
-  SLOT[slot] = made[name]; if (slot === 'top') made[name].material.color.set(topColor.c); body.parent.add(SLOT[slot]);
+  if (CUR[slot] !== name) return;
+  SLOT[slot] = made[key]; if (slot === 'top') made[key].material.color.set(topColor.c); body.parent.add(SLOT[slot]);
 }
-new GLTFLoader().loadAsync('/models/mannequin-rigged.glb').then(g => {
-  man = g.scene;
-  man.traverse(o => { if (o.isBone) bone[o.name] = o; if (o.isSkinnedMesh) { o.material = manMat; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
-  stage.add(man); helper = new THREE.SkeletonHelper(man); helper.visible = false; scene.add(helper);
-  man.traverse(o => { if (o.isSkinnedMesh) body = o; });
-  return Promise.all([wear('top', 'tee-clo'), wear('bottom', 'pants')]);
-}).then(() => {
+setFig('tall').then(() => {
   document.getElementById('load').classList.add('gone');
 }).catch(e => { document.getElementById('load').textContent = 'Couldn’t load the mannequin.'; console.error(e); });
 
@@ -273,6 +278,7 @@ swatches(document.getElementById('cols'), COLORS, c => { topColor.c = c; if (SLO
 swatches(document.getElementById('pcols'), PCOLORS, c => { MATS.bottom.color.set(c); MATS.bottom.sheenColor.set(c).lerp(new THREE.Color(0xffffff), 0.15); });
 document.getElementById('tone').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; document.querySelectorAll('#tone [data-t]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); manMat.color.set(b.dataset.t); manMat.clearcoat = b.dataset.t === '#f1efea' ? 0.3 : 0.05; manMat.roughness = b.dataset.t === '#f1efea' ? 0.38 : 0.6; };
 document.getElementById('spin').onclick = e => { spin = !spin; e.target.setAttribute('aria-pressed', String(spin)); };
+document.getElementById('fig').onclick = e => { const b = e.target.closest('[data-f]'); if (!b || b.dataset.f === FIG) return; document.querySelectorAll('#fig [data-f]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); setFig(b.dataset.f); };
 document.getElementById('bones').onclick = e => { const on = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', String(on)); if (helper) helper.visible = on; };
 const VIEWS = { full: [[1.1, 1.3, 4.6], [0, 0.92, 0]], top: [[0.6, 1.4, 1.9], [0, 1.25, 0]], pants: [[0.7, 0.75, 2.0], [0, 0.55, 0]], feet: [[0.6, 0.35, 1.2], [0, 0.18, 0]] };
 let fly = null;
@@ -283,7 +289,7 @@ document.getElementById('views').onclick = e => {
 };
 // keep the camera target inside the body's height range when panning
 controls.addEventListener('change', () => { controls.target.x = THREE.MathUtils.clamp(controls.target.x, -0.6, 0.6); controls.target.z = THREE.MathUtils.clamp(controls.target.z, -0.6, 0.6); controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.05, 1.8); });
-window.__lab = { camera, controls, setMove: m => { move = m; }, tone: c => document.querySelector(`#tone [data-t="${c}"]`).click() };
+window.__lab = { setFig: f => document.querySelector(`#fig [data-f="${f}"]`).click(), camera, controls, setMove: m => { move = m; }, tone: c => document.querySelector(`#tone [data-t="${c}"]`).click() };
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight, false); });
 const clock = new THREE.Clock(); let T = 0;
 let turnVel = 0, lastRot = 0, lastAz = null, omega = 0, omegaV = 0, swayP = new THREE.Vector2(), swayV = new THREE.Vector2(), lastHip = null;

@@ -2,7 +2,7 @@
 import sys, os; sys.path.insert(0,'/tmp/rig')
 from gutil import *
 from glbw import write_skinned
-G=sys.argv[1]; d=np.load(f'/tmp/drape/{G}.npz'); OW=np.load(f'/tmp/drape/{G}_out.npy')
+G=sys.argv[1]; FIG=os.environ.get('FIG','tall'); TAG=G if FIG=='tall' else f'{G}-{FIG}'; d=np.load(f'/tmp/drape/{TAG}.npz'); OW=np.load(f'/tmp/drape/{TAG}_out.npy')
 D=OW-d['PW']
 # keep the fit, drop the sim's small crumples: smooth the movement (not the garment), so its own folds stay
 mw=trimesh.Trimesh(d['PW'],d['FW'],process=False); Aw=mw.edges_sparse.astype(float); dg=np.maximum(np.asarray(Aw.sum(1)).ravel(),1)
@@ -47,5 +47,5 @@ def sm(X,n):
     for _ in range(n): X=0.5*X+0.5*(Am@X)/dm[:,None]
     return X
 dN=sm(N1,12)-sm(N0,12); NRM=N0+dN; NRM/=np.maximum(np.linalg.norm(NRM,axis=1,keepdims=True),1e-6)
-n=write_skinned(f'/home/claude/maka-repo/public/models/{G}-made.glb', P, Fh, top.astype(np.uint16), Wt.astype(np.float32), H, names, parents, UV=d['UV'], name=G, extra={'NORMAL':NRM.astype(np.float32)}, ibm=d['IBM'])
+n=write_skinned(f'/home/claude/maka-repo/public/models/{G}-'+('made' if FIG=='tall' else FIG)+'.glb', P, Fh, top.astype(np.uint16), Wt.astype(np.float32), H, names, parents, UV=d['UV'] if d['UV'].ndim==2 else None, name=G, extra={'NORMAL':NRM.astype(np.float32)}, ibm=d['IBM'])
 print('saved', n//1024,'KB')

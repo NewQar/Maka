@@ -4,7 +4,7 @@ import numpy as np, trimesh, scipy.sparse as sp
 from scipy.spatial import cKDTree
 from collections import defaultdict
 from fit2 import body_field
-R=np.load('/tmp/rig/rig.npz'); V=R['V'].astype(float); F=R['F']; J=R['J']; W=R['W']; H=R['H']; names=list(R['names']); parents=list(R['parents'])
+import os; R=np.load(os.environ.get('RIG','/tmp/rig/rig.npz')); V=R['V'].astype(float); F=R['F']; J=R['J']; W=R['W']; H=R['H']; names=list(R['names']); parents=list(R['parents'])
 x,y,z=V[:,0],V[:,1],V[:,2]
 BODY=trimesh.Trimesh(V,F,process=False); BN=BODY.vertex_normals
 ARM=((y<1.36)&(y>0.7)&(np.abs(x)>0.205))|((y>=1.36)&(np.abs(x)>0.17))
