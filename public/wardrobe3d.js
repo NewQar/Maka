@@ -5,6 +5,7 @@
 import { THREE, buildGarment, buildHijabOnly, graphicTexture } from './engine.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 
 // head and feet of each mannequin (metres), measured from tools/rig/rig*.npz
 const FIGS = {
@@ -122,16 +123,31 @@ async function loadFig(f) {
 }
 function geomOf(name, f) {
   const key = name + ':' + f;
-  if (!garCache[key]) garCache[key] = loader.loadAsync(`/models/${name}-${FIGS[f].suf}.glb`).then(g => { let m; g.scene.traverse(o => { if (o.isSkinnedMesh) m = o; }); return m; });
+  if (!garCache[key]) garCache[key] = loader.loadAsync(`/models/${name}-${FIGS[f].suf}.glb`).then(g => { let m; g.scene.traverse(o => { if (o.isSkinnedMesh) m = o; }); if (!m.geometry.attributes.normal) m.geometry.computeVertexNormals(); return m; });
   return garCache[key];
 }
 
 // The stage: one mannequin with its garments. build() swaps everything in one go so nothing half-dressed shows.
 export class Wardrobe3D {
-  constructor(scene) { this.scene = scene; this.group = new THREE.Group(); scene.add(this.group); this.fig = null; this.slots = {}; this.hijab = null; this.seq = 0; }
-  setSkin(hex) { skinMat.color.set(hex); }
+  // opts.clone: a private copy of the mannequin (for still pictures), so the live stage is untouched
+  constructor(parent, opts = {}) {
+    this.group = new THREE.Group(); parent.add(this.group); this.fig = null; this.slots = {}; this.hijab = null; this.seq = 0;
+    this.own = !!opts.clone; this.skin = this.own ? skinMat.clone() : skinMat; this.copies = {};
+  }
+  setSkin(hex) { this.skin.color.set(hex); }
+  hideBody(on = true) { if (this.fig) this.fig.body.visible = !on; }
+  async figObj(f) {
+    const o = await loadFig(f);
+    if (!this.own) return o;
+    if (!this.copies[f]) {
+      const c = { root: cloneRig(o.root), bone: {}, body: null };
+      c.root.traverse(n => { if (n.isBone) c.bone[n.name] = n; if (n.isSkinnedMesh) { n.material = this.skin; n.frustumCulled = false; c.body = n; } });
+      this.copies[f] = c;
+    }
+    return this.copies[f];
+  }
   async setFigure(fig, hijabHex) {
-    const f = figKey(fig), o = await loadFig(f);
+    const f = figKey(fig), o = await this.figObj(f);
     if (this.fig !== o) {
       if (this.fig) this.group.remove(this.fig.root);
       this.fig = o; this.figName = f; this.group.add(o.root);

@@ -85,7 +85,7 @@ function initShots() {
   shotScene.environmentIntensity = 0.6; rig(shotScene, false);
   shotCam = new THREE.PerspectiveCamera(24, 1, 0.01, 40);
 }
-function photo(obj, w, h, az, el, frame) {
+function photo(obj, w, h, az, el, frame, keep) {
   shotR.setSize(w, h, false); shotCam.aspect = w / h; shotCam.updateProjectionMatrix();
   shotScene.add(obj);
   const tf = Math.tan(THREE.MathUtils.degToRad(shotCam.fov / 2));
@@ -98,7 +98,7 @@ function photo(obj, w, h, az, el, frame) {
   shotCam.position.set(c.x + Math.sin(az) * Math.cos(el) * dist, c.y + Math.sin(el) * dist, c.z + Math.cos(az) * Math.cos(el) * dist);
   shotCam.lookAt(c); shotR.render(shotScene, shotCam);
   const url = shotR.domElement.toDataURL('image/png');
-  shotScene.remove(obj); disposeTree(obj);
+  shotScene.remove(obj); if (!keep) disposeTree(obj);
   return url;
 }
 const GHOST = { top: [0, 0.08], bottom: [0.15, 0.05], hat: [0.6, 0.3] };
@@ -108,25 +108,45 @@ function shotProducts(key) {
   if (key === 'ck') return [P('hujan')].filter(Boolean);
   const i = key.lastIndexOf('-'); return [P(key.slice(0, i))].filter(Boolean);
 }
-function makeShot(key) {
+// still pictures use a private copy of the fitting-room mannequin (wardrobe3d.js) wearing the draped garments
+let shotHold = null, shotW = null, shotLock = Promise.resolve();
+const withShot = fn => (shotLock = shotLock.then(fn, fn));   // one picture at a time on the shared copy
+async function shotWardrobe() {
+  if (!shotW) { shotHold = new THREE.Group(); shotW = new Wardrobe3D(shotHold, { clone: true }); }
+  for (const k of ['hat', 'top', 'bottom', 'shoes']) shotW.clear(k);
+  await shotW.setFigure('man'); shotW.hideBody(false); return shotW;
+}
+const pieceOf = (p, ci) => ({ style: p.style, fabric: p.fabric, color: colorOf(p, ci), p });
+async function draped(slot, p, ci) {   // the draped garment on its own, or null when this style isn't draped yet
+  if (onHold(slot, p.style) || (slot !== 'top' && slot !== 'bottom')) return null;
+  const w = await shotWardrobe(), res = await w.wear(slot, pieceOf(p, ci), 'shot' + Math.random());
+  if (!res.ok) return null;
+  w.hideBody(true); const m = w.slots[slot].mesh; m.computeBoundingBox();
+  const box = m.boundingBox.clone(), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  return { w, c, half: Math.max(sz.y / 2, sz.x / 2 * 500 / 400) * 1.12 };
+}
+async function makeShot(key) {
   const look = LOOKS[key];
   if (look) {
-    const g = new THREE.Group(), body = buildBody(SKIN[look.skin][1]); g.add(body);
-    let hat = false, shoes = false;
-    for (const [id, v] of look.items) {
-      if (id === 'own-shoes') { g.add(buildGarment('shoes', 'sneaker', v, 'leather')); shoes = true; continue; }
-      const p = P(id); if (!p) continue;
-      const slot = SLOT_OF[p.cat]; if (slot === 'hat') hat = true;
-      g.add(buildGarment(slot, p.style, colorOf(p, Math.min(v, p.colors.length - 1)), p.fabric, p));
+    if (look.items.some(([id]) => { const p = P(id); return p && onHold(SLOT_OF[p.cat], p.style); })) {   // jackets aren't draped yet: show the piece itself
+      const j = look.items.map(([id, v]) => [P(id), v]).find(([p]) => p && onHold(SLOT_OF[p.cat], p.style));
+      return makeShot(j[0].id + '-' + j[1]);
     }
-    body.traverse(o => { if (o.name === 'hairtop') o.visible = !hat; if (o.name === 'foot') o.visible = !shoes; });
-    return photo(g, look.w, look.h, look.az, 0.05, look.head ? { c: new THREE.Vector3(0, 1.5, 0), half: 0.42 } : null);
+    const w = await shotWardrobe(); w.setSkin(SKIN[look.skin][1]);
+    for (const [id, v] of look.items) {
+      if (id === 'own-shoes') { await w.wear('shoes', { style: 'sneaker', color: v, fabric: 'leather' }, 'shot'); continue; }
+      const p = P(id); if (!p) continue;
+      await w.wear(SLOT_OF[p.cat], pieceOf(p, Math.min(v, p.colors.length - 1)), 'shot' + id);
+    }
+    return photo(shotHold, look.w, look.h, look.az, 0.05, look.head ? { c: new THREE.Vector3(0, 1.74, 0.02), half: 0.42 } : null, true);
   }
   if (key === 'ck') return P('hujan') ? makeShot('hujan-0') : null;
   const i = key.lastIndexOf('-'), p = P(key.slice(0, i)), ci = Math.min(+key.slice(i + 1), p ? p.colors.length - 1 : 0);
   if (!p) return null;
   const slot = SLOT_OF[p.cat];
   const [az, el] = GHOST[slot];
+  const d = await draped(slot, p, ci);
+  if (d) { const url = photo(shotHold, 400, 500, az, el, { c: d.c, half: d.half }, true); d.w.hideBody(false); return url; }
   return photo(buildGarment(slot, p.style, colorOf(p, ci), p.fabric, p), 400, 500, az, el);
 }
 const shots = new Map(), queue = [];
@@ -144,7 +164,7 @@ async function pump() {
   if (!key) { pumping = false; return; }
   try {
     await Promise.all(shotProducts(key).map(preload));
-    const url = makeShot(key);
+    const url = await withShot(() => makeShot(key));
     if (url) { shots.set(key, url); document.querySelectorAll(`[data-shot="${key}"]`).forEach(fill); }
     else document.querySelectorAll(`[data-shot="${key}"]`).forEach(el => el.classList.remove('loading'));
   } catch (e) { console.error(key, e); }
@@ -544,10 +564,14 @@ async function shrinkPhoto(file) {
   return cv.toDataURL('image/jpeg', 0.9);
 }
 // a clean front picture of a 3D piece, used by the AI when a product has no uploaded photo
-function garmentShot(p) {
+async function garmentShot(p) {
   if (!shotR) initShots();
   const slot = SLOT_OF[p.cat], s = state.slots[slot], ci = s && s.pid === p.id ? Math.min(s.ci || 0, p.colors.length - 1) : 0;
-  const png = photo(buildGarment(slot, p.style, colorOf(p, ci), p.fabric, p), 768, 960, 0, 0.04);
+  const png = await withShot(async () => {
+    const d = await draped(slot, p, ci);
+    if (!d) return photo(buildGarment(slot, p.style, colorOf(p, ci), p.fabric, p), 768, 960, 0, 0.04);
+    const u = photo(shotHold, 768, 960, 0, 0.04, { c: d.c, half: d.half }, true); d.w.hideBody(false); return u;
+  });
   return new Promise(res => { const im = new Image(); im.onload = () => {
     const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const x = cv.getContext('2d');
     x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0); res(cv.toDataURL('image/jpeg', 0.9)); }; im.src = png; });
