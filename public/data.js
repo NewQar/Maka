@@ -179,7 +179,7 @@ export const PAGE = {
 /* ---------- 6. FITTING ROOM: clothes a shopper already owns ---------- */
 export const STYLES = {
   hat: [['cap', 'Cap', 'twill'], ['bucket', 'Bucket hat', 'canvas']],
-  top: [['tee', 'Boxy tee', 'jersey'], ['longsleeve', 'Long sleeve', 'linen'], ['hoodie', 'Hoodie', 'fleece']],
+  top: [['tee', 'Boxy tee', 'jersey'], ['tee-classic', 'Classic tee', 'jersey'], ['hoodie', 'Hoodie', 'fleece'], ['knit', 'Knit hoodie', 'knit'], ['longsleeve', 'Long sleeve', 'linen']],
   bottom: [['straight', 'Straight pants', 'twill'], ['wide', 'Wide pants', 'canvas'], ['straight-denim', 'Jeans', 'denim'], ['shorts', 'Shorts', 'twill']],
   shoes: [['sneaker', 'Sneakers', 'leather'], ['boot', 'Boots', 'suede']]
 };

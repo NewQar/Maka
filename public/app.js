@@ -1,5 +1,6 @@
 import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, FIGURES, HIJAB, setImageResolver } from './engine.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Wardrobe3D, onHold } from './wardrobe3d.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SETTINGS, RIWAYAT, CHETAK, SIZES, CATEGORIES, PAGE, STREET, STYLES, OWN_COLORS, PRODUCTS as DEFAULT_PRODUCTS, BRANDS as DEFAULT_BRANDS } from './data.js';
 
@@ -59,7 +60,7 @@ function resolve(k) {
   if (s.src === 'none') return null;
   if (s.src === 'own') {
     const o = state.own[k], st = STYLES[k].find(x => x[0] === o.style) || STYLES[k][0];
-    return { style: st[0].split('-')[0], fabric: st[2], color: o.color, label: 'Your ' + colorName(o.color) + ' ' + st[1].toLowerCase(), sig: 'own' + st[0] + o.color };
+    return { style: st[0].split('-')[0], variant: st[0], fabric: st[2], color: o.color, label: 'Your ' + colorName(o.color) + ' ' + st[1].toLowerCase(), sig: 'own' + st[0] + o.color };
   }
   const p = P(s.pid);
   if (!p) { state.slots[k] = { src: 'own' }; return resolve(k); }
@@ -321,10 +322,10 @@ function openProduct(pid, ci) {
 
 /* ---------- fitting room stage ---------- */
 const stageEl = $('#stage');
-let renderer, scene, camera, controls, bodyObj = null, dirty = true, mode = '3d', tween = null, sized = false;
-const slotObjs = {}, slotSig = {};
-const TARGET = new THREE.Vector3(0, 0.92, 0);
-function fitDist() { const tf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); return Math.max(0.98 / tf, 0.45 / (tf * camera.aspect)) * 1.04; }
+let renderer, scene, camera, controls, bodyObj = null, wardrobe = null, dirty = true, mode = '3d', tween = null, sized = false;
+const slotObjs = {}, slotSig = {}, held = {};
+const TARGET = new THREE.Vector3(0, 0.96, 0);
+function fitDist() { const tf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); return Math.max(1.0 / tf, 0.45 / (tf * camera.aspect)) * 1.04; }
 function initStage() {
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -402,9 +403,13 @@ function setMode(m, instant) {
 }
 function zoomBy(f) { goTo(THREE.MathUtils.radToDeg(controls.getAzimuthalAngle()), THREE.MathUtils.clamp(curDist() * f, controls.minDistance, controls.maxDistance), controls.target.clone()); }
 function syncTurn() { const el = $('#turn'); if (document.activeElement !== el) el.value = Math.round(THREE.MathUtils.radToDeg(controls.getAzimuthalAngle())); }
-function rebuildBody() {
-  if (bodyObj) { scene.remove(bodyObj); disposeTree(bodyObj); }
-  bodyObj = buildBody(state.skin, state.fig, state.hijab); scene.add(bodyObj); applyBodyVis(); dirty = true;
+// the model is the rigged mannequin from wardrobe3d.js (Tall for Man, Petite for Woman), wearing draped garments
+async function rebuildBody() {
+  if (!wardrobe) wardrobe = new Wardrobe3D(scene);
+  wardrobe.setSkin(state.skin);
+  await wardrobe.setFigure(state.fig, state.hijab);
+  for (const k in slotSig) delete slotSig[k];
+  await syncOutfit(); dirty = true;
 }
 function applyBodyVis() {
   if (!bodyObj) return;
@@ -417,10 +422,14 @@ async function syncOutfit() {
     if (slotSig[k] === sig) continue;
     slotSig[k] = sig;
     if (r && r.p) { await preload(r.p); if (slotSig[k] !== sig) continue; }
-    if (slotObjs[k]) { scene.remove(slotObjs[k]); disposeTree(slotObjs[k]); slotObjs[k] = null; }
-    if (r) { slotObjs[k] = buildGarment(k, r.style, r.color, r.fabric, r.p, state.fig); scene.add(slotObjs[k]); }
+    if (!wardrobe || !wardrobe.fig) continue;
+    const res = await wardrobe.wear(k, r, sig);
+    if (!res.stale) held[k] = !!res.held;
+    dirty = true;
   }
-  applyBodyVis(); dirty = true;
+  const h = SLOTS.filter(([k]) => held[k] && resolve(k)).map(([k]) => resolve(k).label);
+  const note = $('#heldNote'); if (note) { note.hidden = !h.length; note.textContent = h.length ? `Not on the 3D model yet: ${h.join(', ')}. Jackets and long sleeves are coming soon.` : ''; }
+  dirty = true;
 }
 
 /* ---------- colour read ---------- */
@@ -655,8 +664,8 @@ document.addEventListener('click', e => {
   if (d.ownc) { state.own[d.slot].color = d.ownc; return renderStudio(); }
   if (d.owns) { state.own[d.slot].style = d.owns; return renderStudio(); }
   if (d.pick) { state.slots[d.slot] = { src: 'shop', pid: d.pick, ci: +d.ci }; return renderStudio(); }
-  if (d.skin) { state.skin = d.skin; store.set('skin', d.skin); renderStudio(); if (scene) rebuildBody(); return; }
-  if (d.fig) { state.fig = d.fig; store.set('fig', d.fig); renderStudio(); if (scene) { rebuildBody(); syncOutfit(); } return; }
+  if (d.skin) { state.skin = d.skin; store.set('skin', d.skin); renderStudio(); if (wardrobe) { wardrobe.setSkin(d.skin); dirty = true; } return; }
+  if (d.fig) { state.fig = d.fig; store.set('fig', d.fig); renderStudio(); if (scene) rebuildBody(); return; }
   if (d.hijab) { state.hijab = d.hijab; store.set('hijab', d.hijab); renderStudio(); if (scene) rebuildBody(); return; }
   if (d.view) return goTo(+d.view);
   if (d.sc) { const r = document.getElementById(d.sc); return r.scrollBy({ left: d.d * r.clientWidth * 0.8, behavior: reduced ? 'auto' : 'smooth' }); }

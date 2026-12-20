@@ -820,6 +820,12 @@ function hats(style, color, kind, product) {
   return g;
 }
 
+// the hijab on its own (for the rigged mannequins in wardrobe3d.js), sized for the woman figure
+export function buildHijabOnly(hex = HIJAB[0][1]) {
+  FIG = FIGS.hijab;
+  try { const g = new THREE.Group(); hijab(g, hex); g.scale.setScalar(FIG.scale); return g; } finally { FIG = FIGS.man; }
+}
+export { texFor as graphicTexture };
 export function buildGarment(cat, style, color, kind, product, fig = 'man') {
   FIG = figOf(fig);
   try {

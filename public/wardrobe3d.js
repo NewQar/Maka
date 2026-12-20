@@ -1,0 +1,211 @@
+// The fitting room's 3D model: the rigged mannequins (Tall = man, Petite = woman) and the garments draped on them
+// with Blender cloth simulation (tools/drape). Tees, hoodies, pants and shorts are real draped garments; hats and
+// shoes still come from the drawn-in-code engine and are fitted onto the mannequin's head and feet.
+// Jackets and long sleeves aren't draped yet: those slots stay empty and the page says so.
+import { THREE, buildGarment, buildHijabOnly, graphicTexture } from './engine.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+
+// head and feet of each mannequin (metres), measured from tools/rig/rig*.npz
+const FIGS = {
+  man: { file: 'mannequin-rigged', suf: 'made', head: { top: 1.903, w: 0.169, dz: 0.03 }, foot: { len: 0.275, x: 0.166, z: 0.035 } },
+  woman: { file: 'mannequin-petite', suf: 'petite', head: { top: 1.751, w: 0.156, dz: 0.028 }, foot: { len: 0.253, x: 0.152, z: 0.032 } }
+};
+const figKey = f => (f === 'man' ? 'man' : 'woman');
+export const figHeight = f => (figKey(f) === 'man' ? 1.903 : 1.751);
+
+// a garment draped with the arms in a set pose brings that pose with it (radians)
+const BASEPOSE = {
+  man: { 'hoodie-knit': { upperR: [-0.192, 0, -0.1047], upperL: [-0.192, 0, 0.1047], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } },
+  woman: { 'hoodie-knit': { upperR: [-0.1745, 0, -0.0698], upperL: [-0.1745, 0, 0.0698], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } }
+};
+
+// which draped garment stands in for a product style (null = not draped yet)
+export function topAsset(style, p, variant, fig) {
+  if (variant === 'tee-classic') return 'tee-classic';
+  if (style === 'tee') return p && /slim|regular|fitted/i.test(p.fit || '') ? 'tee-classic' : 'tee-clo';
+  if (style === 'hoodie') return fig === 'woman' ? 'hoodie-knit' : 'hoodie-clo-down';   // the knit hoodie is the one draped well on Petite
+  if (style === 'knit') return 'hoodie-knit';
+  return null;
+}
+export function bottomAsset(style) {
+  if (style === 'shorts') return 'shorts';
+  if (['straight', 'wide', 'relaxed', 'denim', 'cargo', 'jogger'].includes(style)) return 'pants';
+  return null;
+}
+export const onHold = (slot, style) => (slot === 'top' ? !topAsset(style) : slot === 'bottom' ? !bottomAsset(style) : false);
+
+/* ---------- fabrics (same look as the 3D lab page) ---------- */
+const tl = new THREE.TextureLoader();
+const rep = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+const knitN = rep(tl.load('/models/jersey-normal.jpg')), ribN = rep(tl.load('/models/rib-normal.jpg'));
+let knitDet = null, knitNorm = null;
+function heather() {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), im = g.createImageData(512, 512);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const v = new Float32Array(512 * 512); for (let i = 0; i < v.length; i++) v[i] = rnd();
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
+    let a = 0; for (let k = -3; k <= 3; k++) a += v[((y + k + 512) % 512) * 512 + x]; a /= 7;
+    const n = 233 + (a - 0.5) * 44 + (v[y * 512 + x] - 0.5) * 14, i = (y * 512 + x) * 4;
+    im.data[i] = im.data[i + 1] = im.data[i + 2] = Math.max(0, Math.min(255, n)); im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return rep(t);
+}
+let HEATHER = null;
+const STITCH = `
+    sh2 += 0.45 * (line(vSeam.x, 0.015, 0.0009) + line(vSeam.x, 0.022, 0.0009)) * dash(vM.x, 0.0035) + 0.25 * line(vSeam.x, 0.0, 0.002);
+    sh2 += 0.4 * (line(vSeam.y, 0.004, 0.0009) + line(vSeam.y, 0.036, 0.0009)) * dash(vM.x, 0.0035) + 0.25 * line(vSeam.y, 0.04, 0.002);
+    sh2 += 0.45 * line(vSeam.z, 0.0, 0.0009) * dash(vM.y + vM.x, 0.0035);
+    sh2 += 0.25 * line(vSeam.w, 0.0, 0.0016) + 0.35 * line(vSeam.w, 0.006, 0.0008) * dash(vM.y, 0.0035);`;
+// a print laid over the garment, projected from the front (pattern image + size in cm)
+function withPattern(m, pat) {
+  if (!pat || !pat.tex) return m;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = sh => {
+    if (prev) prev(sh);
+    sh.uniforms.patMap = { value: pat.tex }; sh.uniforms.patScale = { value: 100 / (pat.cm || 20) };
+    sh.vertexShader = 'varying vec3 vPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPos = position;');
+    sh.fragmentShader = 'uniform sampler2D patMap; uniform float patScale; varying vec3 vPos;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+      '#include <map_fragment>\n { vec2 pu = vec2(vPos.x, -vPos.y) * patScale; vec4 pc = texture2D(patMap, pu); diffuseColor.rgb = mix(diffuseColor.rgb, pc.rgb, pc.a); }');
+  };
+  m.customProgramCacheKey = () => 'pat-' + (m.type) + (prev ? '1' : '0');
+  return m;
+}
+const REPEAT = { 'tee-clo': 220, 'tee-classic': 110, 'hoodie-clo-down': 0.15 };
+function material(kind, color, pat, asset) {
+  let m;
+  if (kind === 'knit') {
+    if (!knitDet) { knitDet = tl.load('/models/knit-detail.jpg'); knitDet.colorSpace = THREE.SRGBColorSpace; knitDet.anisotropy = 8; knitNorm = tl.load('/models/knit-normal.jpg'); knitNorm.anisotropy = 8; }
+    m = new THREE.MeshPhysicalMaterial({ color, map: knitDet, normalMap: knitNorm, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.95, specularIntensity: 0.08,
+      sheen: 0.8, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9a9a9a), side: THREE.DoubleSide });
+  } else if (kind === 'pants') {
+    if (!HEATHER) HEATHER = heather();
+    m = new THREE.MeshPhysicalMaterial({ color, map: HEATHER, roughness: 1, specularIntensity: 0.2, sheen: 1, sheenRoughness: 0.6,
+      sheenColor: new THREE.Color(0x9a9a9a), normalMap: knitN, normalScale: new THREE.Vector2(0.8, 0.8), side: THREE.DoubleSide });
+    m.onBeforeCompile = sh => {
+      sh.uniforms.ribMap = { value: ribN };
+      sh.vertexShader = 'attribute vec4 _seam; varying vec4 vSeam; varying vec2 vM;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vSeam = _seam; vM = uv;');
+      sh.fragmentShader = 'uniform sampler2D ribMap; varying vec4 vSeam; varying vec2 vM;\n' +
+        `float line(float d, float d0, float w){ float a = fwidth(d) + 1e-5; return 1.0 - smoothstep(w * 0.5, w * 0.5 + a, abs(d - d0)); }
+         float dash(float s, float len){ float f = fract(s / len); float a = fwidth(s / len) + 1e-4; return smoothstep(0.0, a, f - 0.15) * (1.0 - smoothstep(0.0, a, f - 0.75)); }
+        ` + sh.fragmentShader
+          .replace('#include <map_fragment>', `
+            vec4 heatherC = texture2D(map, vM * 5.0); diffuseColor.rgb *= heatherC.rgb / 0.92;
+            float sh2 = 0.0; ${STITCH}
+            diffuseColor.rgb *= 1.0 - clamp(sh2, 0.0, 0.6);`)
+          .replace('#include <normal_fragment_maps>', `
+            #ifdef USE_NORMALMAP_TANGENTSPACE
+              vec2 tw = mat2(0.7071, -0.7071, 0.7071, 0.7071) * vM * 8.0;
+              vec3 mapN = texture2D(normalMap, tw).xyz * 2.0 - 1.0; mapN.xy *= 0.6;
+              normal = normalize(tbn * mapN);
+            #endif`);
+    };
+  } else {   // CLO tees and hoodie: their own folds, a fine knit on their UVs (each file has its own UV scale)
+    const kn = knitN.clone(); kn.needsUpdate = true; const rr = REPEAT[asset] || 60; kn.repeat.set(rr, rr);
+    m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.92, specularIntensity: 0.12, sheen: 0.6, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9a9a9a),
+      normalMap: kn, normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.DoubleSide });
+  }
+  return withPattern(m, pat);
+}
+const KIND = { 'tee-classic': 'clo', 'tee-clo': 'clo', 'hoodie-clo-down': 'clo', 'hoodie-knit': 'knit', pants: 'pants', shorts: 'pants' };
+
+/* ---------- mannequins ---------- */
+const loader = new GLTFLoader(), figCache = {}, garCache = {};
+const skinMat = new THREE.MeshPhysicalMaterial({ color: 0xd29a75, roughness: 0.6, clearcoat: 0.05, clearcoatRoughness: 0.4 });
+async function loadFig(f) {
+  if (figCache[f]) return figCache[f];
+  return (figCache[f] = (async () => {
+    const g = await loader.loadAsync(`/models/${FIGS[f].file}.glb`), o = { root: g.scene, bone: {}, body: null };
+    o.root.traverse(c => { if (c.isBone) o.bone[c.name] = c; if (c.isSkinnedMesh) { c.material = skinMat; c.castShadow = c.receiveShadow = true; c.frustumCulled = false; o.body = c; } });
+    return o;
+  })());
+}
+function geomOf(name, f) {
+  const key = name + ':' + f;
+  if (!garCache[key]) garCache[key] = loader.loadAsync(`/models/${name}-${FIGS[f].suf}.glb`).then(g => { let m; g.scene.traverse(o => { if (o.isSkinnedMesh) m = o; }); return m; });
+  return garCache[key];
+}
+
+// The stage: one mannequin with its garments. build() swaps everything in one go so nothing half-dressed shows.
+export class Wardrobe3D {
+  constructor(scene) { this.scene = scene; this.group = new THREE.Group(); scene.add(this.group); this.fig = null; this.slots = {}; this.hijab = null; this.seq = 0; }
+  setSkin(hex) { skinMat.color.set(hex); }
+  async setFigure(fig, hijabHex) {
+    const f = figKey(fig), o = await loadFig(f);
+    if (this.fig !== o) {
+      if (this.fig) this.group.remove(this.fig.root);
+      this.fig = o; this.figName = f; this.group.add(o.root);
+      for (const k in this.slots) this.clear(k);
+    }
+    if (this.hijab) { this.group.remove(this.hijab); this.hijab = null; }
+    if (fig === 'hijab') { this.hijab = this.onHead(buildHijabOnly(hijabHex), 1.664 * 0.95, -0.012 * 0.95, 0.158 * 0.95); this.group.add(this.hijab); }
+    this.applyPose();
+  }
+  clear(k) { const o = this.slots[k]; if (o) { this.group.remove(o.obj); o.dispose && o.dispose(); } this.slots[k] = null; }
+  // r: { style, color (hex or {hex, pattern}), fabric, p } from the page, or null
+  async wear(k, r, sig) {
+    const my = ++this.seq; this.want = this.want || {}; this.want[k] = sig;
+    if (!r) { this.clear(k); this.applyPose(); return { ok: true }; }
+    const f = this.figName;
+    if (k === 'top' || k === 'bottom') {
+      const name = k === 'top' ? topAsset(r.style, r.p, r.variant, f) : bottomAsset(r.style);
+      if (!name) { this.clear(k); this.applyPose(); return { ok: false, held: true }; }
+      const src = await geomOf(name, f); if (this.want[k] !== sig || this.figName !== f) return { ok: false, stale: true };
+      const hex = typeof r.color === 'object' ? r.color.hex : r.color;
+      const pat = typeof r.color === 'object' && r.color.pattern ? { tex: graphicTexture(r.color.pattern), cm: r.p && r.p.patternCm } : null;
+      if (pat && pat.tex) { pat.tex.wrapS = pat.tex.wrapT = THREE.RepeatWrapping; pat.tex.needsUpdate = true; }
+      const mesh = new THREE.SkinnedMesh(src.geometry, material(KIND[name], hex, pat, name));
+      mesh.castShadow = true; mesh.receiveShadow = false; mesh.material.shadowSide = THREE.FrontSide; mesh.frustumCulled = false;   // no self-shadow: it shows as blotches on two-sided cloth
+      mesh.bind(new THREE.Skeleton(this.fig.body.skeleton.bones, src.skeleton.boneInverses), this.fig.body.bindMatrix);
+      const obj = new THREE.Group(); obj.add(mesh); obj.userData.asset = name;
+      this.clear(k); this.slots[k] = { obj, mesh, dispose: () => { mesh.material.dispose(); } };
+      this.group.add(obj); this.applyPose();
+      if (r.p && r.p.graphics && r.p.graphics.length) this.addGraphics(k, mesh, r.p.graphics);
+      return { ok: true };
+    }
+    // hats and shoes: drawn in code at the old figure's size, then fitted to this mannequin
+    const g = buildGarment(k, r.style, r.color, r.fabric, r.p, 'man');
+    const obj = k === 'hat' ? this.onHead(g, 1.664, -0.012, 0.158, this.hijab ? 1.1 : 1) : this.onFeet(g);
+    this.clear(k); this.slots[k] = { obj, dispose: () => obj.traverse(o => { if (o.geometry) o.geometry.dispose(); }) };
+    this.group.add(obj); return { ok: true };
+  }
+  // the engine's head (centre cy/cz, width w) moved and scaled onto this mannequin's head
+  onHead(g, cy, cz, w, extra = 1) {
+    const H = FIGS[this.figName].head, s = H.w / w * extra, wrap = new THREE.Group();
+    g.scale.multiplyScalar(s); g.position.set(0, -cy * s, -cz * s);
+    wrap.position.set(0, H.top - 0.093 * H.w / 0.158 + 0.014 + (extra > 1 ? 0.012 : 0), cz + H.dz); wrap.add(g); return wrap;
+  }
+  onFeet(g) {
+    const F = FIGS[this.figName].foot, s = F.len / 0.26 * 1.03, wrap = new THREE.Group();
+    g.scale.multiplyScalar(s); g.position.z = F.z - 0.06 * s; wrap.add(g); wrap.updateMatrixWorld(true);
+    const box = new THREE.Box3(), ctr = new THREE.Vector3();
+    for (const ch of [...g.children]) { box.setFromObject(ch); box.getCenter(ctr); const side = Math.sign(ctr.x) || 1; ch.position.x += side * (F.x - Math.abs(ctr.x)) / s; }
+    return wrap;
+  }
+  applyPose() {
+    const top = this.slots.top && this.slots.top.obj.userData.asset, pose = (BASEPOSE[this.figName] || {})[top] || {};
+    for (const n in this.fig.bone) { const r = pose[n] || [0, 0, 0]; this.fig.bone[n].rotation.set(r[0], r[1], r[2]); }
+    this.group.updateMatrixWorld(true);
+  }
+  // uploaded artwork: front/back/side prints projected onto the draped garment (sleeve prints wait for later)
+  addGraphics(k, mesh, list) {
+    mesh.updateMatrixWorld(true); this.group.updateMatrixWorld(true);
+    const pos = mesh.geometry.attributes.position, box = new THREE.Box3().setFromBufferAttribute(pos);
+    for (const gr of list) {
+      const tx = graphicTexture(gr.img); if (!tx) continue;
+      const place = gr.place || 'front'; if (place.endsWith('sleeve')) continue;
+      const img = tx.image, w = Math.min(0.6, Math.max(0.02, (+gr.widthCm || 24) / 100)), h = w * (img.naturalHeight || img.height) / (img.naturalWidth || img.width);
+      const top = k === 'top' ? box.max.y - (this.figName === 'man' ? 0.05 : 0.045) : box.max.y - 0.02;
+      const y = gr.y != null && gr.y !== '' ? top - +gr.y / 100 : (k === 'top' ? top - ({ chest: 0.16, center: 0.3, low: 0.46 }[gr.pos || 'chest'] || 0.16) : top - 0.12);
+      const dir = { front: [0, 1], back: [0, -1], 'left-side': [1, 0], 'right-side': [-1, 0] }[place] || [0, 1];
+      const x = (+gr.x || 0) / 100;
+      const p = new THREE.Vector3(dir[1] ? x * dir[1] : dir[0] * box.max.x, y, dir[1] ? (dir[1] > 0 ? box.max.z : box.min.z) : x * -dir[0]);
+      const rot = new THREE.Euler(0, Math.atan2(dir[0], dir[1]), -(+gr.rot || 0) * Math.PI / 180, 'YXZ');
+      try {
+        const dg = new DecalGeometry(mesh, p, rot, new THREE.Vector3(w, h, 0.3));
+        const dm = new THREE.MeshStandardMaterial({ map: tx, transparent: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -4, depthWrite: false });
+        const d = new THREE.Mesh(dg, dm); d.renderOrder = 2; this.slots[k].obj.add(d);
+      } catch (e) { console.warn('graphic skipped', e); }
+    }
+  }
+}
