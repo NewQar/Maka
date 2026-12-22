@@ -16,6 +16,7 @@ export function flatKey(slot, r) {
   if (slot === 'shoes') return 'sneaker';
   if (slot === 'top') {
     if (st === 'biker') return 'biker';
+    if (st === 'lstee') return 'lstee';
     if (st === 'knit' || (st === 'hoodie' && f === 'knit')) return 'knit';
     if (st === 'hoodie') return 'hoodie';
     if (st === 'coach' || st === 'longsleeve') return f === 'denim' ? 'denim' : f === 'cord' ? 'cord' : 'jacket';

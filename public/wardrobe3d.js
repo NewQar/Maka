@@ -25,6 +25,7 @@ const BASEPOSE = {
 // which draped garment stands in for a product style (null = not draped yet)
 export function topAsset(style, p, variant, fig) {
   if (variant === 'tee-classic') return 'tee-classic';
+  if (style === 'lstee') return 'lstee';   // long-sleeve tee: the boxy tee with its sleeves carried down to the wrist
   if (style === 'tee') return p && /slim|regular|fitted/i.test(p.fit || '') ? 'tee-classic' : 'tee-clo';
   if (style === 'hoodie') return fig === 'woman' ? 'hoodie-knit' : 'hoodie-clo-down';   // the knit hoodie is the one draped well on Petite
   if (style === 'knit') return 'hoodie-knit';
@@ -75,7 +76,7 @@ function withPattern(m, pat) {
   m.customProgramCacheKey = () => 'pat-' + (m.type) + (prev ? prev.toString().length : '0');
   return m;
 }
-const REPEAT = { 'tee-clo': 220, 'tee-classic': 110, 'hoodie-clo-down': 0.15, jacket: 0.15 };
+const REPEAT = { 'tee-clo': 220, lstee: 220, 'tee-classic': 110, 'hoodie-clo-down': 0.15, jacket: 0.15 };
 // shirts and jackets: woven cloth with buttons in their own colour, a lining on the inside and corduroy ribs
 function woven(color, fabric, p, asset) {
   const nylon = fabric === 'nylon' || fabric === 'satin' || fabric === 'leather', cord = /cord/.test(fabric || ''), kn = knitN.clone(); kn.needsUpdate = true; kn.repeat.set(REPEAT[asset], REPEAT[asset]);
@@ -141,7 +142,7 @@ function material(kind, color, pat, asset, r) {
   }
   return withPattern(m, pat);
 }
-const KIND = { 'tee-classic': 'clo', 'tee-clo': 'clo', 'hoodie-clo-down': 'clo', jacket: 'woven', biker: 'leather', 'hoodie-knit': 'knit', pants: 'pants', shorts: 'pants' };
+const KIND = { 'tee-classic': 'clo', 'tee-clo': 'clo', lstee: 'clo', 'hoodie-clo-down': 'clo', jacket: 'woven', biker: 'leather', 'hoodie-knit': 'knit', pants: 'pants', shorts: 'pants' };
 
 /* ---------- mannequins ---------- */
 const loader = new GLTFLoader(), figCache = {}, garCache = {};

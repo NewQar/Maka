@@ -137,6 +137,15 @@ export async function seed() {
     await client.batch(stmts, 'write');
     console.log('Updated how the other labels\' pieces look (Dec 2026).');
   }
+  // one-time (Dec 2026): the Double Sleeve Tee moves onto the new long-sleeve tee shape, unless the admin already
+  // changed its shape. Live site only, like the steps above.
+  if (process.env.VERCEL_ENV !== 'preview' && !(await row("SELECT v FROM meta WHERE k = 'lstee_v1'"))) {
+    const { PRODUCTS } = await import('./public/data.js'); const src = PRODUCTS.find(p => p.id === 'svg-double-sleeve');
+    const r = await row('SELECT data FROM products WHERE id = ?', 'svg-double-sleeve');
+    if (src && r) { const d = JSON.parse(r.data); if (d.style === 'tee') { d.style = 'lstee'; if (/no long-sleeve tee shape yet/.test(d.desc || '')) d.desc = src.desc;   // the admin's own wording stays
+      await run('UPDATE products SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(d), 'svg-double-sleeve'); } }
+    await run("INSERT OR IGNORE INTO meta (k, v) VALUES ('lstee_v1', '1')");
+  }
   // The admin account follows ADMIN_EMAIL / ADMIN_PASSWORD. Whenever ADMIN_PASSWORD changes on the host,
   // the account is created or its password reset to match. A password changed inside the admin stays
   // until ADMIN_PASSWORD is changed again.

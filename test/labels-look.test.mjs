@@ -31,3 +31,21 @@ test('label look update keeps what the admin changed', async () => {
   assert.ok(await row("SELECT v FROM meta WHERE k = 'labels_look_v1'"));
   assert.ok(await row('SELECT id FROM images WHERE id = ?', '630c62f971324bd1d54712ef'), 'pattern pictures added');
 });
+
+test('Double Sleeve Tee moves to the long-sleeve tee unless the admin changed its shape', async () => {
+  await run("DELETE FROM meta WHERE k = 'lstee_v1'");
+  const d = JSON.parse((await row('SELECT data FROM products WHERE id = ?', 'svg-double-sleeve')).data);
+  d.style = 'tee'; d.price = 199; d.desc = 'My own words.'; await run('UPDATE products SET data = ? WHERE id = ?', JSON.stringify(d), 'svg-double-sleeve');
+  await seed();
+  const a = JSON.parse((await row('SELECT data FROM products WHERE id = ?', 'svg-double-sleeve')).data);
+  assert.equal(a.style, 'lstee'); assert.equal(a.price, 199, 'admin price kept'); assert.equal(a.desc, 'My own words.', 'admin description kept');
+  await run("DELETE FROM meta WHERE k = 'lstee_v1'");
+  a.style = 'longsleeve'; await run('UPDATE products SET data = ? WHERE id = ?', JSON.stringify(a), 'svg-double-sleeve');
+  await seed();
+  assert.equal(JSON.parse((await row('SELECT data FROM products WHERE id = ?', 'svg-double-sleeve')).data).style, 'longsleeve', 'admin shape kept');
+  // the old starting note (from before this shape existed) is replaced with the new one
+  await run("DELETE FROM meta WHERE k = 'lstee_v1'");
+  a.style = 'tee'; a.desc = 'MAKA has no long-sleeve tee shape yet, so the picture shows the boxy body.'; await run('UPDATE products SET data = ? WHERE id = ?', JSON.stringify(a), 'svg-double-sleeve');
+  await seed();
+  assert.match(JSON.parse((await row('SELECT data FROM products WHERE id = ?', 'svg-double-sleeve')).data).desc, /long-sleeve cut/);
+});
