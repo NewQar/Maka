@@ -225,7 +225,7 @@ async function setFig(f) {
   FIG = f; man = o.man; bone = o.bone; body = o.body; helper = o.helper; helper.visible = show; stage.add(man);
   await Promise.all([wear('top', CUR.top), wear('bottom', CUR.bottom)]);
 }
-function tuck() { const t = SLOT.top, b = SLOT.bottom; if (b) { b.userData.full = b.userData.full || b.geometry; b.geometry = t ? tuckUnder(b.userData.full, t.geometry) : b.userData.full; } }
+function tuck() { const t = SLOT.top, b = SLOT.bottom; if (b) { b.userData.full = b.userData.full || b.geometry; b.geometry = t ? tuckUnder(b.userData.full, t.geometry, CUR.top === 'biker' ? 0.035 : undefined) : b.userData.full; } }
 async function wear(slot, name) { await wearPiece(slot, name); tuck(); }
 async function wearPiece(slot, name) {
   const asked = name; CUR[slot] = asked; if (FIG === 'petite' && /^hoodie-clo/.test(name)) name = 'hoodie-knit';   // her hoodie is the knit one

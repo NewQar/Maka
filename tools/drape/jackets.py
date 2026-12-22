@@ -55,10 +55,13 @@ def ride(d,X,FW,Wb,name,body=None,bodyF=None):
     _,nb=T.query(PW,k=16); a=PW[nb]-PW[:,None]; b=X[nb]-X[:,None]; C=np.einsum('nki,nkj->nij',b,a); U,_,Vt=np.linalg.svd(C); D=np.ones((len(PW),3)); D[:,2]=np.sign(np.linalg.det(U@Vt)); R=np.einsum('nij,nj,njk->nik',U,D,Vt)
     n0=trimesh.Trimesh(PW,FW,process=False).vertex_normals; q,i=T.query(V,k=24); ok=np.einsum('nkj,nj->nk',n0[i],n0[i[:,0]])>.0      # stay on the same side of the sheet
     w=np.exp(-(q/.012)**2)*ok+1e-12*(np.arange(24)==0); w/=w.sum(1,keepdims=True); Y=(w[:,:,None]*(X[i]+np.einsum('nkij,nkj->nki',R[i],V[:,None]-PW[i]))).sum(1); M=(w[:,:,None]*np.einsum('nkij,nj->nki',R[i],N)).sum(1); M/=np.maximum(np.linalg.norm(M,axis=1,keepdims=True),1e-9); W=np.einsum('nk,nkj->nj',w,Wb[i])
+    if name=='biker' and body is not None and body[:,1].max()<1.8:      # the woman's: a little longer in the waist, so it meets her pants all round
+        nm=np.load('/tmp/rig/rig-petite.npz',allow_pickle=True)['names']; arm=W[:,[i for i,n in enumerate(nm) if str(n)[:-1] in('upper','fore','hand')]].sum(1); Y[:,1]-=.042*(1-ss_(.98,1.18,Y[:,1]))*(1-ss_(.2,.6,arm))
     if body is not None:      # nothing of the body shows through
+      for body,gap in ((d['K'][-1],.012),(body,.006)):      # first the pants' outline, then the body itself
         BN=trimesh.Trimesh(body,bodyF,process=False).vertex_normals; TB=cKDTree(body)
         for it in range(10):
-            q,i=TB.query(Y,k=4); sd=np.einsum('nkj,nkj->nk',Y[:,None]-body[i],BN[i]).mean(1); p=BN[i].mean(1)*(np.clip(.006-sd,0,.03)*(q[:,0]<.05))[:,None]; p[~np.isfinite(p)]=0
+            q,i=TB.query(Y,k=4); sd=np.einsum('nkj,nkj->nk',Y[:,None]-body[i],BN[i]).mean(1); p=BN[i].mean(1)*(np.clip(gap-sd,0,.03)*(q[:,0]<.05))[:,None]; p[~np.isfinite(p)]=0
             if it==0: print('pieces under the skin',int((sd<0).sum()),'deepest cm',round(-sd[q[:,0]<.05].min()*100,1))
             tq,ti=cKDTree(Y).query(Y,k=12); p=np.maximum(np.abs(p),0)*np.sign(p); p=.5*p+.5*p[ti].mean(1); Y=Y+p
     M=np.nan_to_num(M); M[np.abs(M).sum(1)<.1]=[0,0,1]

@@ -235,7 +235,8 @@ export class Wardrobe3D {
   // pants stop just above the top's hem, so they can't poke through it
   tuck() {
     const t = this.slots.top, b = this.slots.bottom; if (!b || !b.full) return;
-    b.mesh.geometry = t && t.full ? tuckUnder(b.full, t.full) : b.full;
+    b.mesh.geometry = t && t.full ? tuckUnder(b.full, t.full, t.obj.userData.asset === 'biker' ? 0.035 : undefined)   // a short jacket: the pants reach a little higher under it
+      : b.full;
   }
   // under a zipped or buttoned jacket the chest is left out, so no skin shows through the front opening
   underJacket() {
