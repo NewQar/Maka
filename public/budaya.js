@@ -19,7 +19,7 @@ const to3 = ([x, y], h = 0) => new THREE.Vector3(x - W / 2, h, y - H / 2);
 const canvas = $('#scene');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
-catch { document.body.insertAdjacentHTML('beforeend', '<div class="fail"><p>Your browser can’t show the 3D map. Tap <b>List</b> to read every story.</p></div>'); }
+catch { document.getElementById('hello')?.classList.add('gone'); document.body.insertAdjacentHTML('beforeend', '<div class="fail"><p>Your browser can’t show the 3D map. Tap <b>List</b> to read every story.</p></div>'); }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(small ? 50 : 38, innerWidth / innerHeight, 1, 6000);
 camera.position.set(0, 1500, 1300);
