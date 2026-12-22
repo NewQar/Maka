@@ -526,6 +526,15 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
 @media(max-width:899px){.kwrap{grid-template-columns:minmax(0,1fr)}.kmap{margin-inline:-6px}.kname{font-size:34px}.kctl{left:10px;bottom:10px}.kctl .btn{height:34px;font-size:12.5px;padding:0 12px}}
 @media(prefers-reduced-motion:reduce){.kmap .ring,.kmap .route.go{animation:none}}
 .nav a.navnew{color:var(--gold);font-weight:700}
+.cbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:24px;padding:18px 24px;border-radius:24px;border:1px solid var(--line);background:radial-gradient(120% 160% at 80% 20%,var(--stage-a),var(--stage-b));transition:border-color .2s}
+.cbar:hover{border-color:var(--ink)}
+.cbar>span:first-child{display:grid;gap:4px;min-width:0}
+.cbar b{font:700 clamp(22px,2.6vw,32px)/1.1 var(--d);letter-spacing:-.02em}
+.cbar small{font-size:14.5px;color:var(--mute)}
+.cpics{display:flex;flex:none}
+.cpics img{width:104px;height:130px;object-fit:contain}
+@media(min-width:1101px) and (max-width:1300px){header .bar{gap:12px}.nav{gap:0}.nav a{padding:8px 7px;font-size:14px}.introbtn{width:40px;padding:0;justify-content:center}.introbtn span{display:none}}
+@media(max-width:700px){.cbar{flex-direction:column;align-items:stretch;gap:8px;padding:16px}.cpics{justify-content:space-between}.cpics img{width:25%;height:auto;aspect-ratio:4/5}}
 .kota .sh{align-items:flex-end}
 </style>
 <link rel="stylesheet" href="intro.css">
@@ -588,7 +597,7 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   <div class="wrap bar">
     <a class="logo" href="#top" aria-label="MAKA home">MAKA</a>
     <nav class="nav" aria-label="Main">
-      <a href="#drop">New drop</a><a href="#marketplace">Shop</a><a href="#fitting">Fitting room</a><a href="#kota">Map</a><a href="/budaya" class="navnew">Budaya ✦</a><a href="#labels">Labels</a><a href="#story">Story</a>
+      <a href="#drop">New drop</a><a href="#marketplace">Shop</a><a href="#fitting">Fitting room</a><a href="/concepts">Concepts</a><a href="#kota">Map</a><a href="/budaya" class="navnew">Budaya ✦</a><a href="#labels">Labels</a><a href="#story">Story</a>
     </nav>
     <label class="search" for="q"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="q" placeholder="Search caps, tees, labels…" aria-label="Search the shop" autocomplete="off"></label>
     <a class="introbtn" href="/?intro" aria-label="Replay the MAKA intro" title="Replay the intro"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg><span>Intro</span></a>
@@ -614,6 +623,13 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   </div>
 
   <div class="wrap quick" id="quick" aria-label="Shop by category"></div>
+
+  <div class="wrap">
+    <a class="cbar" href="/concepts">
+      <span><span class="eyebrow">New</span><b>Design concepts in 3D</b><small>Turn our next pieces around and see the cloth up close.</small></span>
+      <span class="cpics" aria-hidden="true"><img src="models/concepts/overshirt.webp" alt="" loading="lazy" width="720" height="900"><img src="models/concepts/cekak.webp" alt="" loading="lazy" width="720" height="900"><img src="models/concepts/lipat.webp" alt="" loading="lazy" width="720" height="900"><img src="models/concepts/kami.webp" alt="" loading="lazy" width="720" height="900"></span>
+    </a>
+  </div>
 
   <section id="street" class="street"><div class="wrap">
     <div class="sh"><div><p class="eyebrow" id="stE"></p><h2 id="stT"></h2><p id="stP"></p></div></div>
@@ -735,7 +751,7 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
 <footer id="mainFooter"><div class="wrap">
   <div class="cols">
     <div><div class="logo">MAKA</div><p style="margin-top:12px;max-width:36ch;opacity:.8">Quiet streetwear with Malaysian roots, and a home for local makers.</p><p style="margin-top:14px;font-size:14px;opacity:.7">Printed by <a href="#chetak" style="text-decoration:underline">Chetak Studio</a> · Media by <a href="#riwayat" style="text-decoration:underline">Riwayat</a></p></div>
-    <div><h5>Shop</h5><ul><li><a href="#drop">New drop</a></li><li><a href="#marketplace">Marketplace</a></li><li><a href="#fitting">Fitting room</a></li><li><a href="/?intro">Watch the intro</a></li><li><a href="/budaya">Budaya: Malaysia, mapped</a></li></ul></div>
+    <div><h5>Shop</h5><ul><li><a href="#drop">New drop</a></li><li><a href="#marketplace">Marketplace</a></li><li><a href="#fitting">Fitting room</a></li><li><a href="/concepts">Design concepts in 3D</a></li><li><a href="/?intro">Watch the intro</a></li><li><a href="/budaya">Budaya: Malaysia, mapped</a></li></ul></div>
     <div><h5>Partners</h5><ul><li><a href="#riwayat">Riwayat</a></li><li><a href="#chetak">Chetak Studio</a></li><li id="adminLink" hidden><a href="/admin">Admin</a></li></ul></div>
     <div><h5>Contact</h5><ul><li id="mail"></li></ul></div>
   </div>
