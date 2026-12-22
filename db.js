@@ -95,6 +95,22 @@ export async function seed() {
     }
     await run("INSERT INTO meta (k, v) VALUES ('kota_v1', '1')");
   }
+  // one-time (Dec 2026): refresh the other labels' pieces to what their own shops sell now, each linked to its page.
+  // MAKA's own pieces and anything added in the admin are left alone; only the old starting pieces are replaced.
+  // Preview deployments share the live database, so only the live site (or your computer) runs this.
+  if (process.env.VERCEL_ENV !== 'preview' && !(await row("SELECT v FROM meta WHERE k = 'labels_dec26'"))) {
+    const OLD = ['tcc-klf', 'svg-astral-tee', 'svg-cargo', 'svg-jeans', 'pmc-pocket', 'pmc-rppc', 'pmc-oxford', 'pmc-cap', 'pmc-5p', 'ftmd-knee', 'ftmd-shorts', 'ftmd-raglan', 'ftmd-cord', 'nerd-tee', 'nerd-cap', 'nerd-shorts'];
+    const { PRODUCTS } = await import('./public/data.js');
+    const stmts = OLD.map(id => ({ sql: 'DELETE FROM products WHERE id = ?', args: [id] }));
+    const base = Number((await row('SELECT COALESCE(MAX(sort), 0) AS s FROM products')).s) + 1;
+    PRODUCTS.filter(p => p.brand !== 'maka').forEach((p, i) => {
+      const { id, ...rest } = p; rest.colors = p.colors.map(([name, hex, so]) => ({ name, hex, soldOut: !!so }));
+      stmts.push({ sql: 'INSERT OR REPLACE INTO products (id, data, sort, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)', args: [id, JSON.stringify(rest), base + i] });
+    });
+    stmts.push({ sql: "INSERT OR IGNORE INTO meta (k, v) VALUES ('labels_dec26', '1')", args: [] });
+    await client.batch(stmts, 'write');
+    console.log('Refreshed the other labels\' pieces (Dec 2026).');
+  }
   // The admin account follows ADMIN_EMAIL / ADMIN_PASSWORD. Whenever ADMIN_PASSWORD changes on the host,
   // the account is created or its password reset to match. A password changed inside the admin stays
   // until ADMIN_PASSWORD is changed again.

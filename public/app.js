@@ -74,7 +74,7 @@ function resolve(k) {
 /* ---------- rendered product shots and model photos ---------- */
 const LOOKS = {
   hero: { items: [['rebung', 1], ['ftmd-knee', 0], ['topi', 1], ['own-shoes', '#f2f1ec']], skin: 1, az: 0.42, w: 720, h: 900 },
-  'col-Shirts': { items: [['rebung', 0], ['svg-jeans', 0], ['own-shoes', '#f2f1ec']], skin: 2, az: -0.38, w: 720, h: 900 },
+  'col-Shirts': { items: [['rebung', 0], ['ftmd-redyed', 0], ['own-shoes', '#f2f1ec']], skin: 2, az: -0.38, w: 720, h: 900 },
   'col-Jackets': { items: [['hujan', 1], ['ftmd-knee', 1], ['own-shoes', '#1b1b1d']], skin: 3, az: 0.5, w: 720, h: 900 },
   'col-Hats': { items: [['topi', 2], ['rebung', 1]], skin: 0, az: 0.62, w: 720, h: 900, head: true },
   story: { items: [['malam', 0], ['svg-cargo', 0], ['own-shoes', '#f2f1ec']], skin: 1, az: 2.6, w: 720, h: 900 }
@@ -265,7 +265,7 @@ function buildPage() {
   $('#sp').innerHTML = PAGE.story.paragraphs.map(t => `<p>${esc(t)}</p>`).join('') + '<p><a class="lnk" href="#drop">Shop the first batch →</a></p>';
   $('#news').innerHTML = PAGE.news.map(n => `<article><div class="shot" data-shot="${n.shot}"></div><time>${n.date}</time><h3>${esc(n.title)}</h3></article>`).join('');
   $('#mail').textContent = SETTINGS.email;
-  $('#copy').textContent = `© 2026 MAKA. Concept demo. The Cap City, SVG Worldwide, Pestle & Mortar Clothing, Futuremade Studio and Nerdunit are real Malaysian labels; their product names and prices are copied from their own shops (${SETTINGS.checked}) to show how listings would look. MAKA isn't partnered with them yet, and the pieces shown are simplified stand-ins, not their designs. Sneaker picture made from "Materials Variants Shoe" by Shopify, CC BY 4.0, changed.`;
+  $('#copy').textContent = `© 2026 MAKA. Concept site: nothing here is for sale, and MAKA isn't affiliated with the labels listed. The Cap City, SVG Worldwide, Pestle & Mortar Clothing, Futuremade Studio and Nerdunit are real Malaysian labels; piece names, prices and links come from their own shops (${SETTINGS.checked}) to show how listings would look. The pictures are MAKA's simplified 3D stand-ins, not their designs or photos. Sneaker picture made from "Materials Variants Shoe" by Shopify, CC BY 4.0, changed.`;
   $('#rwName').textContent = RIWAYAT.name; $('#rwTag').textContent = RIWAYAT.tagline;
   $('#rwFeedT').textContent = RIWAYAT.feedTitle; $('#rwFeedS').textContent = RIWAYAT.feedSub;
   $('#rwFeed').innerHTML = RIWAYAT.social.map(postCard).join('');
@@ -349,7 +349,7 @@ function openProduct(pid, ci) {
       <div class="sw">${p.colors.map((c, i) => `<button class="dot" style="${swatch(c)}" aria-label="${esc(c[0])}${c[2] ? ', sold out' : ''}" aria-pressed="${i === ci}" data-mci="${i}"></button>`).join('')}</div>
       <span class="lbl">Size</span><div class="sizes">${sizes.map(s => `<button class="chip" aria-pressed="${s === size}" data-ms="${s}">${s}</button>`).join('')}</div>
       <div class="mbtns"><button class="btn" data-try="${p.id}" data-ci="${ci}"><svg class="ic"><use href="#i-cube"/></svg>Try on</button><button class="btn pri" id="mAdd" ${so ? 'disabled' : ''}>${so ? 'Sold out' : 'Add to bag'}</button></div>
-      ${br.url ? `<p class="src">Listed on <a href="${esc(br.url)}" target="_blank" rel="noopener">${esc(br.name)}'s own shop ↗</a> (${SETTINGS.checked})</p>` : ''}
+      ${p.url ? `<p class="src"><a href="${esc(p.url)}" target="_blank" rel="noopener">See this piece on ${esc(br.name)}'s own shop ↗</a> (price checked ${SETTINGS.checked})</p>` : br.url ? `<p class="src">Listed on <a href="${esc(br.url)}" target="_blank" rel="noopener">${esc(br.name)}'s own shop ↗</a> (${SETTINGS.checked})</p>` : ''}
     </div>`;
     fillAll(modal, true);
   };

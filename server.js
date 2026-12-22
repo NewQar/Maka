@@ -198,7 +198,7 @@ app.get('/img/:id', A(async (req, res) => {
 /* ---------- validation ---------- */
 const CATS = ['Shirts', 'Jackets', 'Pants', 'Hats'];
 const STYLES = { Shirts: ['tee', 'longsleeve', 'hoodie'], Jackets: ['coach', 'hoodie', 'longsleeve', 'biker'], Pants: ['straight', 'wide', 'relaxed', 'shorts'], Hats: ['cap', 'fitted', 'bucket'] };
-const FABRICS = ['jersey', 'linen', 'fleece', 'nylon', 'cord', 'denim', 'twill', 'canvas'];
+const FABRICS = ['jersey', 'linen', 'fleece', 'nylon', 'cord', 'denim', 'twill', 'canvas', 'leather'];
 const FITS = ['slim', 'regular', 'relaxed', 'oversized'];
 const PLACES = ['front', 'back', 'left-sleeve', 'right-sleeve', 'left-side', 'right-side', 'left-leg', 'right-leg', 'left', 'right'];
 const SHAPE = { sleeveLen: [0.5, 1.8], sleeveW: [0.75, 1.5], legW: [0.8, 1.5], hemW: [0.7, 1.6], crownH: [0.8, 1.25], brimL: [0.6, 1.5], brimCurve: [0, 2.2] };
@@ -221,6 +221,7 @@ async function cleanProduct(b) {
   const was = num(b.was, 0, 100000); if (was && was > p.price) p.was = was;
   if (b.best) p.best = 1;
   p.desc = str(b.desc, 1200);
+  const link = str(b.url, 300); if (link) { if (!/^https?:\/\/\S+$/.test(link)) throw new Error('Shop links must start with http:// or https://'); p.url = link; }   // the piece's page on the label's own shop
   p.colors = (Array.isArray(b.colors) ? b.colors : []).slice(0, 12).map(c => ({ name: str(c.name, 40) || 'Colour', hex: HEX.test(c.hex) ? c.hex.toLowerCase() : '#1b1b1d', soldOut: !!c.soldOut, ...(IMG.test(c.pattern || '') ? { pattern: c.pattern } : {}) }));
   const pcm = num(b.patternCm, 2, 80); if (pcm && p.colors.some(c => c.pattern)) p.patternCm = pcm;
   if (!p.colors.length) throw new Error('Add at least one colour.');

@@ -10,7 +10,7 @@ export const SETTINGS = {
   email: 'hello@maka.example',
   announce: 'Launch offer: 20% off the MAKA first batch until 30 November.',
   announceUntil: '2026-11-30',   // the bar hides itself after this day (Malaysia time). Leave '' to always show it.
-  checked: 'Nov 2026'
+  checked: 'Dec 2026'
 };
 
 /* ---------- 2. PARTNERS ---------- */
@@ -90,42 +90,48 @@ export const PRODUCTS = [
   { id: 'topi', brand: 'maka', cat: 'Hats', style: 'cap', fabric: 'twill', decal: 'tumpal', name: 'Topi Cap', price: 89, was: 112, best: 1,
     colors: [['Hijau', '#2c5a4a'], ['Emas', '#a98a3c'], ['Merah', '#7a2a2e']], desc: 'Six-panel cap with tumpal stitching under the brim.' },
 
+  /* Other labels: real pieces from each label's own online shop (names, prices and sold-out colours checked 22 Dec 2026).
+     url = that piece's page on the label's shop. The pictures on MAKA are our own 3D stand-ins, not the labels' photos. */
   { id: 'tcc-klf', brand: 'tcc', cat: 'Hats', style: 'fitted', fabric: 'twill', name: "TCC 'KL Legacy' Fitted Cap", price: 215, best: 1,
-    colors: [['Black', '#1b1b1d'], ['Red', '#9e2a26'], ['Green', '#1f4d36'], ['Navy', '#1f2a44']], desc: 'Structured fitted cap from The Cap City\'s best-selling KL Legacy line.' },
+    colors: [['White Pinstripe', '#ecebe4'], ['Black Pinstripe', '#232325'], ['Black', '#1b1b1d'], ['Red', '#9e2a26', 1], ['Navy', '#1f2a44', 1], ['Green', '#1f4d36', 1]],
+    desc: "Structured fitted cap from The Cap City's KL Legacy line.", url: 'https://thecapcity.com/products/kl-legacy-fitted-cap-c-rd-ub-gr' },
 
-  { id: 'svg-astral-tee', brand: 'svg', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: 'Astral Kid Tee', price: 199,
-    colors: [['Black', '#1b1b1d', 1], ['Cream', '#e9e2d0', 1]], desc: 'From the Astral Kid line. The picture shows the cut only, without the print.' },
-  { id: 'svg-cargo', brand: 'svg', cat: 'Pants', style: 'wide', fabric: 'canvas', name: 'Astral Cargo Pants', price: 389, best: 1,
-    colors: [['V2 Black', '#1f1f21'], ['Beige', '#c9b994', 1], ['Dark Green', '#2f3d2c', 1]], desc: 'Roomy cargo pants with side pockets.' },
-  { id: 'svg-jeans', brand: 'svg', cat: 'Pants', style: 'straight', fabric: 'denim', name: 'Astral Jeans', price: 389,
-    colors: [['Blue', '#3d5a80', 1], ['Black', '#232327', 1]], desc: 'Straight-leg denim from the Astral line.' },
+  { id: 'svg-wip-tee', brand: 'svg', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: 'Studios WIP Essential Tee', price: 179, best: 1,
+    colors: [['Black', '#1b1b1d'], ['White', '#f1f0eb'], ['Brown', '#5a4232'], ['Pink', '#e3b8bd']],
+    desc: 'Everyday tee from the SVG Worldwide Fall/Winter 2026 collection. The picture shows the cut only, without the print.', url: 'https://savageworldwide.com.my/products/studios-wip-essential-tee-black' },
+  { id: 'svg-double-sleeve', brand: 'svg', cat: 'Shirts', style: 'longsleeve', fabric: 'jersey', name: 'Distressed Double Sleeve Tee', price: 249,
+    colors: [['Black', '#1b1b1d'], ['Acid Wash', '#6f7072', 1]], desc: 'Layered-sleeve tee with a distressed finish.', url: 'https://savageworldwide.com.my/products/distressed-double-sleeve-tee-black' },
+  { id: 'svg-weave-leather', brand: 'svg', cat: 'Jackets', style: 'biker', fabric: 'leather', name: 'Weave Leather Jacket', price: 649,
+    colors: [['Black', '#151515']], desc: 'Leather jacket from the Fall/Winter 2026 collection.', url: 'https://savageworldwide.com.my/products/weave-leather-jacket-black' },
+  { id: 'svg-cargo', brand: 'svg', cat: 'Pants', style: 'wide', fabric: 'canvas', name: 'Astral Cargo Pants V2', price: 389, best: 1,
+    colors: [['Black', '#1f1f21']], desc: 'Roomy cargo pants with side pockets.', url: 'https://savageworldwide.com.my/products/astral-cargo-pants-v2-black' },
 
+  { id: 'pmc-300rr', brand: 'pmc', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: '300RR Tee', price: 209,
+    colors: [['Black', '#1b1b1d']], desc: 'Graphic tee. The picture shows the cut only, without the print.', url: 'https://pestlemortarclothing.com/products/300rr-tee-black' },
+  { id: 'pmc-lightness', brand: 'pmc', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: 'Evolution of Lightness Tee', price: 209,
+    colors: [['White', '#f1f0eb']], desc: 'Graphic tee. The picture shows the cut only, without the print.', url: 'https://pestlemortarclothing.com/products/evolution-of-lightness-tee-white' },
   { id: 'pmc-pocket', brand: 'pmc', cat: 'Shirts', style: 'tee', fabric: 'jersey', decal: 'pocket', name: 'Monogram Logo Pocket Tee', price: 229,
-    colors: [['Olive Green', '#5b6340']], desc: "Pestle & Mortar's pocket tee. The picture shows the cut and pocket, without the logo." },
+    colors: [['Olive Green', '#5b6340']], desc: "Pestle & Mortar's pocket tee. The picture shows the cut and pocket, without the logo.", url: 'https://pestlemortarclothing.com/products/pestle-mortar-pocket-tee-olive-green' },
   { id: 'pmc-rppc', brand: 'pmc', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: 'RPPC Monogram Tee', price: 189,
-    colors: [['Black', '#1b1b1d', 1], ['Cream', '#e9e2d0', 1]], desc: 'From the Royal Pahang Polo Club × Pestle & Mortar collection.' },
+    colors: [['Black', '#1b1b1d', 1], ['Cream', '#e9e2d0', 1]], desc: 'From the Royal Pahang Polo Club × Pestle & Mortar collection.', url: 'https://pestlemortarclothing.com/products/rppc-monogram-tee-black' },
   { id: 'pmc-oxford', brand: 'pmc', cat: 'Shirts', style: 'longsleeve', fabric: 'linen', name: 'Monogram Logo Hi-Dense Oxford Shirt', price: 429,
-    colors: [['Navy Blue', '#1f2a44']], desc: 'Long-sleeve oxford shirt.' },
+    colors: [['Navy Blue', '#1f2a44']], desc: 'Long-sleeve oxford shirt.', url: 'https://pestlemortarclothing.com/products/pestle-mortar-monogram-oxford-shirt-navy-blue' },
   { id: 'pmc-cap', brand: 'pmc', cat: 'Hats', style: 'cap', fabric: 'twill', name: 'Monogram Cap', price: 209,
-    colors: [['Black', '#1b1b1d']], desc: 'Curved-brim cap.' },
-  { id: 'pmc-5p', brand: 'pmc', cat: 'Hats', style: 'cap', fabric: 'twill', name: 'Legacy 5P Cap', price: 111.3, was: 159,
-    colors: [['Black', '#1b1b1d']], desc: 'Five-panel cap, currently on sale.' },
+    colors: [['Black', '#1b1b1d']], desc: 'Curved-brim cap.', url: 'https://pestlemortarclothing.com/products/pestle-mortar-monogram-cap-navy-black' },
 
   { id: 'ftmd-knee', brand: 'ftmd', cat: 'Pants', style: 'relaxed', fabric: 'canvas', name: 'Relaxed Double Knee Pants', price: 399, best: 1,
-    colors: [['Black', '#1f1f21'], ['Brown', '#5a4030']], desc: 'Relaxed work pants with a reinforced double knee.' },
-  { id: 'ftmd-shorts', brand: 'ftmd', cat: 'Pants', style: 'shorts', fabric: 'twill', name: 'Soft Creased Shorts', price: 329,
-    colors: [['Black', '#1f1f21'], ['Desert Brown', '#8a6a4a']], desc: 'Soft shorts with a pressed crease.' },
-  { id: 'ftmd-raglan', brand: 'ftmd', cat: 'Shirts', style: 'longsleeve', fabric: 'linen', name: 'Raglan Easy Overshirt', price: 349,
-    colors: [['Light Grey', '#b9bab6']], desc: 'Easy overshirt with raglan sleeves.' },
-  { id: 'ftmd-cord', brand: 'ftmd', cat: 'Shirts', style: 'longsleeve', fabric: 'cord', name: 'Corduroy Heavy Shirt', price: 399,
-    colors: [['Washed Violet', '#5d4f6b'], ['Washed Grey', '#77787a']], desc: 'Heavy corduroy shirt with a washed finish.' },
+    colors: [['Black', '#1f1f21'], ['Brown', '#5a4030']], desc: 'Relaxed work pants with a reinforced double knee.', url: 'https://futuremadestudio.com/products/relaxed-double-knee-pants-black' },
+  { id: 'ftmd-redyed', brand: 'ftmd', cat: 'Pants', style: 'straight', fabric: 'canvas', name: 'Re-Dyed Canvas Pants', price: 399,
+    colors: [['Dark Teal', '#22413f'], ['Dark Violet', '#3b2f45']], desc: 'Canvas pants dyed a second time for a deep, uneven colour.', url: 'https://futuremadestudio.com/products/re-dyed-canvas-pants-dark-teal' },
+  { id: 'ftmd-seersucker-shirt', brand: 'ftmd', cat: 'Shirts', style: 'longsleeve', fabric: 'linen', name: 'Seersucker Pocket Shirt', price: 349,
+    colors: [['Green', '#6f7d5c']], desc: 'Light seersucker shirt with a chest pocket.', url: 'https://futuremadestudio.com/products/seersucker-pocket-shirt-green' },
+  { id: 'ftmd-seersucker-shorts', brand: 'ftmd', cat: 'Pants', style: 'shorts', fabric: 'linen', name: 'Seersucker Summer Shorts', price: 329,
+    colors: [['Green', '#6f7d5c']], desc: 'Matching seersucker shorts.', url: 'https://futuremadestudio.com/products/seersucker-summer-shorts-green' },
+  { id: 'ftmd-earth-tee', brand: 'ftmd', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: 'Earth Heavyweight Tee', price: 189,
+    colors: [['Ash Green', '#8e9883']], desc: 'Heavyweight cotton tee.', url: 'https://futuremadestudio.com/products/earth-heavyweight-tee-ash-green' },
 
-  { id: 'nerd-tee', brand: 'nerd', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: '32C Signature Tee', price: 85, was: 99,
-    colors: [['Black', '#1b1b1d']], desc: 'Everyday signature tee, on sale.' },
-  { id: 'nerd-cap', brand: 'nerd', cat: 'Hats', style: 'cap', fabric: 'twill', name: '32C Daily Cap', price: 93, was: 109,
-    colors: [['Black', '#1b1b1d']], desc: 'Everyday cap, on sale.' },
-  { id: 'nerd-shorts', brand: 'nerd', cat: 'Pants', style: 'shorts', fabric: 'twill', name: '32C Energy Shorts', price: 85, was: 99,
-    colors: [['Black', '#1f1f21'], ['Brown', '#5a4030']], desc: 'Easy shorts, on sale.' }
+  { id: 'nerd-full-circle', brand: 'nerd', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: '"Full Circle" Tee', price: 79, was: 99,
+    colors: [['Black', '#1b1b1d'], ['Burgundy', '#5e2230'], ['Gray', '#8b8c8e'], ['White', '#f1f0eb']], desc: 'Graphic tee, on sale at Nerdunit.', url: 'https://www.nerdunit.my/products/full-circle-tee-black' }
 ];
 export const SIZES = { Shirts: ['S', 'M', 'L', 'XL'], Jackets: ['S', 'M', 'L', 'XL'], Pants: ['28', '30', '32', '34'], Hats: ['One size'], fitted: ['7', '7 1/8', '7 1/4', '7 3/8'] };
 export const CATEGORIES = ['All', 'Shirts', 'Jackets', 'Pants', 'Hats'];
