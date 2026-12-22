@@ -225,8 +225,8 @@ async function setFig(f) {
 function tuck() { const t = SLOT.top, b = SLOT.bottom; if (b) { b.userData.full = b.userData.full || b.geometry; b.geometry = t ? tuckUnder(b.userData.full, t.geometry) : b.userData.full; } }
 async function wear(slot, name) { await wearPiece(slot, name); tuck(); }
 async function wearPiece(slot, name) {
-  if (FIG === 'petite' && /^hoodie-clo/.test(name)) name = 'hoodie-knit';   // her hoodie is the knit one
-  CUR[slot] = name; if (slot === 'top') { await setBody(name); const pb = document.getElementById('patBtn'); pb.hidden = name !== 'hoodie-knit'; if (pb.hidden) { document.getElementById('pat').hidden = true; pb.setAttribute('aria-pressed', 'false'); } }
+  const asked = name; CUR[slot] = asked; if (FIG === 'petite' && /^hoodie-clo/.test(name)) name = 'hoodie-knit';   // her hoodie is the knit one
+  if (slot === 'top') { await setBody(name); const pb = document.getElementById('patBtn'); pb.hidden = name !== 'hoodie-knit'; if (pb.hidden) { document.getElementById('pat').hidden = true; pb.setAttribute('aria-pressed', 'false'); } }
   if (SLOT[slot]) { SLOT[slot].parent && SLOT[slot].parent.remove(SLOT[slot]); SLOT[slot] = null; }
   if (name === 'none') return;
   const key = FIG + ':' + name;
@@ -239,7 +239,7 @@ async function wearPiece(slot, name) {
     if (slot === 'top') { mesh.material = addCloth(makeFabric(KIND[name], topColor.c), 'top'); mesh.renderOrder = 2; } else { mesh.material = MATS.bottom; mesh.renderOrder = 1; }
     made[key] = mesh;
   }
-  if (CUR[slot] !== name) return;
+  if (CUR[slot] !== asked) return;
   SLOT[slot] = made[key]; if (slot === 'top') made[key].material.color.set(topColor.c); body.parent.add(SLOT[slot]);
 }
 setFig('tall').then(() => {
