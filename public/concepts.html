@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Design concepts in 3D · MAKA</title>
+<meta name="description" content="MAKA's clothing concepts in 3D. Turn each piece around, change the colour and look at the cloth up close.">
+<meta name="theme-color" content="#14382b">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MAKA">
+<meta property="og:title" content="MAKA design concepts in 3D">
+<meta property="og:description" content="Turn each piece around, change the colour and look at the cloth up close.">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"./three/three.module.min.js","three/addons/":"./three/addons/"}}</script>
+<style>
+/* same colours and type as the shop: a grid of pieces, and a full-screen viewer for the one you pick */
+:root{
+  --bg:#f5f4ef; --surface:#ffffff; --ink:#111412; --mute:#5b625d; --line:#e3e2db; --forest:#14382b; --gold:#d6a53a;
+  --stage-a:#fbfaf6; --stage-b:#e3e1d8; --view-a:#fbfaf6; --view-b:#dbd9cf;
+  --d:'Bricolage Grotesque','Instrument Sans',system-ui,sans-serif; --b:'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:light;
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c0f0d;--surface:#151a17;--ink:#eef1ee;--mute:#9aa39d;--line:#252c28;--forest:#18402f;--stage-a:#b9bbb2;--stage-b:#80847c;--view-a:#d3d3ca;--view-b:#9fa298;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0c0f0d;--surface:#151a17;--ink:#eef1ee;--mute:#9aa39d;--line:#252c28;--forest:#18402f;--stage-a:#b9bbb2;--stage-b:#80847c;--view-a:#d3d3ca;--view-b:#9fa298;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.55 var(--b);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1360px;margin:0 auto;padding:0 24px}
+h1,h2,h3{font-family:var(--d);font-weight:700;letter-spacing:-.02em;line-height:1.05;text-wrap:balance}
+header.top{border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:16px;height:66px}
+.logo{font:800 22px var(--d);letter-spacing:.22em}
+.back{display:inline-flex;align-items:center;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-weight:600;font-size:14px}
+.intro{padding:40px 0 24px}
+.eyebrow{font:600 12px var(--b);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.intro h1{font-size:clamp(34px,5.4vw,64px);font-weight:800;margin:12px 0 10px}
+.intro p{color:var(--mute);max-width:52ch}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding-bottom:64px}
+.piece{display:flex;flex-direction:column;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:20px;overflow:hidden;transition:border-color .2s,transform .2s}
+.piece:hover{border-color:var(--ink);transform:translateY(-2px)}
+.shot{position:relative;aspect-ratio:4/5;background:radial-gradient(90% 75% at 50% 40%,var(--stage-a),var(--stage-b))}
+.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.shot b{position:absolute;right:10px;bottom:10px;background:#111412;color:#f5f4ef;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600}
+.info{padding:14px 16px 16px;display:grid;gap:4px}
+.info h2{font-size:19px}
+.info small{color:var(--mute);font-size:13.5px}
+.dots{display:flex;gap:6px;margin-top:4px}
+.dots i,.swatch i{width:15px;height:15px;border-radius:50%;border:1px solid var(--line);display:block}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.wrap{padding:0 14px}.grid{gap:10px}.intro{padding:26px 0 18px}.info{padding:10px 12px 12px}.info h2{font-size:16px}.info small{font-size:12.5px}}
+
+/* the viewer */
+#viewer{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;border:0;background:var(--bg);color:var(--ink);overflow:hidden}
+#viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
+#viewer header{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+#viewer header h2{font-size:21px;margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.round{width:40px;height:40px;flex:none;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:18px;line-height:1}
+#stage{position:relative;min-height:0;touch-action:none;background:radial-gradient(90% 75% at 50% 42%,var(--view-a),var(--view-b))}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+#c:active{cursor:grabbing}
+#load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#3d423e;text-align:center;width:min(90%,340px)}
+#hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12.5px;color:#4a504b;pointer-events:none;transition:opacity .4s}
+#viewer footer{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:flex-start;justify-content:space-between;padding:12px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.about{flex:1 1 280px;max-width:52ch}
+.about p{color:var(--mute);font-size:14px}
+.about p.cl{color:var(--ink);font-weight:600}
+.controls{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:100%}
+.row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
+.row::-webkit-scrollbar{display:none}
+.row button{flex:none;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:13.5px;font-weight:500;white-space:nowrap}
+.row button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:700px){#viewer header h2{font-size:18px}#viewer footer{flex-direction:column;flex-wrap:nowrap;gap:8px;padding-inline:12px}.about{flex:none;max-width:none}.about p{font-size:13px;line-height:1.4}.about p.d{display:none}.controls{width:100%}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <a class="logo" href="/" aria-label="MAKA home">MAKA</a>
+  <a class="back" href="/">← Back to shop</a>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <p class="eyebrow">Design concepts</p>
+    <h1>Pieces we're working on</h1>
+    <p>Pick one to turn it around in 3D, change the colour and look at the cloth up close. These are concepts, not for sale yet.</p>
+  </div>
+  <div class="grid" id="grid"></div>
+  <noscript><p>Turn on JavaScript to see the 3D pieces.</p></noscript>
+</main>
+
+<dialog id="viewer" aria-labelledby="name">
+  <header>
+    <h2 id="name"></h2>
+    <button class="round" id="prev" type="button" aria-label="Previous piece">‹</button>
+    <button class="round" id="next" type="button" aria-label="Next piece">›</button>
+    <button class="round" id="close" type="button" aria-label="Close">✕</button>
+  </header>
+  <div id="stage">
+    <canvas id="c" aria-label="3D view. Drag to turn, pinch or scroll to zoom."></canvas>
+    <div id="load" role="status">Loading…</div>
+    <div id="hint">Drag to turn · pinch or scroll to zoom</div>
+  </div>
+  <footer>
+    <div class="about"><p class="cl" id="cloth"></p><p class="d" id="desc"></p></div>
+    <div class="controls">
+      <div class="row" id="colours" role="group" aria-label="Colour"></div>
+      <div class="row" id="views" role="group" aria-label="View"></div>
+      <div class="row" id="details" role="group" aria-label="Look closer"></div>
+    </div>
+  </footer>
+</dialog>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const INK = '#1f2328';
+const LOOKS = {
+  overshirt: {
+    cloth: 'Cotton twill', name: 'Simpul overshirt',
+    desc: 'Malay stand collar, Chinese knot buttons, songket points on the cuffs and back hem.',
+    weave: 'twill',
+    colours: [
+      { label: 'Nila', chip: '#27365c', top: '#27365c', collar: '#2c3c66', band: '#27365c', placket: '#2b3a63', seam: '#1b2644', stitch: '#4a5c8c', thread: '#8c9ac4', print: 'cream', pants: INK },
+      { label: 'Ink', chip: '#1f2328', top: '#24272d', collar: '#2a2e35', band: '#24272d', placket: '#292d34', seam: '#15171b', stitch: '#4a505a', thread: '#8c9ac4', print: 'cream', pants: INK },
+    ],
+    details: { 'Knot buttons': [[0, 1.40, 0.10], 8, 0.92], 'Back art': [[0, 1.40, -0.10], 180, 1.0], 'Songket hem': [[0, 0.95, -0.08], 196, 0.85] }, fabric: [0.1, 1.27],
+  },
+  cekak: {
+    cloth: 'Cotton linen', name: 'Cekak shirt',
+    desc: 'Boxy short sleeves with the baju Melayu collar. Two buttons show, the rest hide.',
+    weave: 'linen',
+    colours: [
+      { label: 'Batu', chip: '#cfc8ba', top: '#c9c1b1', collar: '#d8d1c3', band: '#c4bcab', placket: '#cbc3b4', seam: '#9d9584', stitch: '#8b8373', brick: '#8e3b2e', pants: INK },
+      { label: 'Bata', chip: '#8e3b2e', top: '#8e3b2e', collar: '#9b4636', band: '#853629', placket: '#923e30', seam: '#60251b', stitch: '#bd7565', brick: '#d8d1c3', pants: INK },
+    ],
+    details: { 'Collar': [[0, 1.55, 0.05], 12, 0.62], 'Back diamond': [[0, 1.53, -0.10], 180, 0.85] }, fabric: [-0.09, 1.27],
+  },
+  lipat: {
+    cloth: 'Stretch twill', name: 'Lipat trousers',
+    desc: 'Relaxed and tapered, with a front fold that nods to the samping and a turmeric songket band at the cuff.',
+    weave: 'twill',
+    colours: [{ label: 'Ink, turmeric', chip: '#1f2328', pants: INK, tuck: '#e8e2d4' }],
+    details: { 'Front fold': [[0.04, 0.88, 0.08], 14, 1.15], 'Back pockets': [[0, 0.92, -0.08], 180, 0.9], 'Cuffs': [[0, 0.12, 0.02], 22, 0.85] }, fabric: [-0.1, 0.72],
+  },
+  kami: {
+    cloth: '260gsm cotton jersey', name: 'Kami tee',
+    desc: 'MAKA in English, Chinese, Tamil and Jawi across the back, the M mark on the chest.',
+    weave: 'jersey', start: 'back',
+    colours: [
+      { label: 'Ink', chip: '#1f2328', top: '#1f2328', band: '#1f2328', rib: '#24282e', print: 'cream', pants: INK },
+      { label: 'Cream', chip: '#ece5d5', top: '#e9e2d2', band: '#e9e2d2', rib: '#e2dac8', print: 'ink', pants: INK },
+    ],
+    details: { 'Back art': [[0, 1.42, -0.10], 180, 0.92], 'Chest mark': [[0.075, 1.45, 0.10], 6, 0.62] }, fabric: [-0.09, 1.27],
+  },
+};
+
+const canvas = document.getElementById('c'), stage = document.getElementById('stage'), loadEl = document.getElementById('load');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
+catch (e) { loadEl.textContent = 'This browser could not start 3D. Open the page in Chrome or Safari.'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 40);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.12; controls.minDistance = 0.22; controls.maxDistance = 9;
+controls.maxPolarAngle = Math.PI * 0.85; controls.minPolarAngle = Math.PI * 0.1; controls.enablePan = false; controls.autoRotateSpeed = 3.2; controls.screenSpacePanning = true;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8d877c, 1.55));
+const key = new THREE.DirectionalLight(0xfffaf2, 1.75); key.position.set(1.6, 3.4, 2.6);
+const fill = new THREE.DirectionalLight(0xe6ecff, 0.55); fill.position.set(-2.8, 1.6, 1.2);
+const back = new THREE.DirectionalLight(0xfff1dc, 1.35); back.position.set(-1.2, 2.8, -3);
+const back2 = new THREE.DirectionalLight(0xffffff, 0.55); back2.position.set(2.4, 1.4, -2);
+scene.add(key, fill, back, back2);
+const shade = document.createElement('canvas'); shade.width = shade.height = 256;
+{ const g = shade.getContext('2d'), r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  r.addColorStop(0, 'rgba(0,0,0,.34)'); r.addColorStop(0.45, 'rgba(0,0,0,.16)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.8), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shade), transparent: true, depthWrite: false }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = 0.002; scene.add(floor);
+
+let dirty = true;
+const invalidate = () => { dirty = true; };
+/* ---------- textures ---------- */
+const manager = new THREE.LoadingManager(); manager.onLoad = invalidate;
+const tl = new THREE.TextureLoader(manager);
+const aniso = renderer.capabilities.getMaxAnisotropy();
+function canvasTex(c, colour) {
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.flipY = false;
+  if (colour) t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+/* one height function per weave makes two tiling maps: a normal map that catches the light, and a soft shade on the colour */
+function weave(height, strength, depth) {
+  const n = 256, h = new Float32Array(n * n);
+  let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const row = [], col = []; for (let i = 0; i < n; i++) { row.push(rnd()); col.push(rnd()); }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) h[y * n + x] = height(x, y, row, col, rnd);
+  let lo = 1e9, hi = -1e9; for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const make = fill => {
+    const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), im = g.createImageData(n, n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4; fill(im.data, i, x, y); im.data[i + 3] = 255; }
+    g.putImageData(im, 0, 0); return canvasTex(c, false);
+  };
+  const normal = make((d, i, x, y) => {
+    const dx = (h[y * n + (x + 1) % n] - h[y * n + (x + n - 1) % n]) * strength, dy = (h[((y + 1) % n) * n + x] - h[((y + n - 1) % n) * n + x]) * strength;
+    const l = Math.hypot(dx, dy, 1); d[i] = 127.5 - 127.5 * dx / l; d[i + 1] = 127.5 - 127.5 * dy / l; d[i + 2] = 127.5 + 127.5 / l;
+  });
+  const shade = make((d, i, x, y) => { d[i] = d[i + 1] = d[i + 2] = 255 * (1 - depth * (1 - (h[y * n + x] - lo) / (hi - lo))); });
+  return { normal, shade };
+}
+const thread = (p) => Math.sin(Math.PI * ((p % 4) + 0.5) / 4);
+const twill = weave((x, y, r, k, rnd) => Math.sin((x + y) * Math.PI / 4) * 0.5 + (rnd() - 0.5) * 0.35, 0.9, 0.2);
+/* linen: threads cross over and under, and some are thicker than others */
+const linen = weave((x, y, row, col, rnd) => (((x >> 2) + (y >> 2)) & 1 ? thread(y) * (0.45 + row[y >> 2]) : thread(x) * (0.45 + col[x >> 2])) + (rnd() - 0.5) * 0.35, 0.8, 0.24);
+/* jersey: little columns of knit */
+const jersey = weave((x, y, r, k, rnd) => Math.abs(Math.sin((x % 8 < 4 ? y + x : y - x) * Math.PI / 8)) * thread(x) + (rnd() - 0.5) * 0.5, 0.8, 0.16);
+/* cloth UVs are in metres, so repeat = tiles per metre */
+for (const [w, r] of [[twill, 14], [linen, 13], [jersey, 17]]) { w.normal.repeat.set(r, r); w.shade.repeat.set(r, r); }
+const WEAVE = { twill: [twill, 0.55], linen: [linen, 0.6], jersey: [jersey, 0.4] };
+
+const prints = {};
+function art(kind, col) {
+  const k = kind + '-' + col;
+  if (!prints[k]) { const t = tl.load('models/concepts/' + k + '.png'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.flipY = false; prints[k] = t; }
+  return prints[k];
+}
+
+/* songket bamboo-shoot points (pucuk rebung) */
+function rebung(thread) {
+  const s = 256, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d');
+  const tri = (x, y, w, h) => { g.beginPath(); g.moveTo(x - w / 2, y); g.lineTo(x, y - h); g.lineTo(x + w / 2, y); g.closePath(); };
+  g.strokeStyle = g.fillStyle = thread; g.lineJoin = 'miter';
+  g.lineWidth = 13; tri(128, 232, 232, 196); g.stroke();
+  g.lineWidth = 8; tri(128, 214, 164, 138); g.stroke();
+  tri(128, 196, 92, 78); g.fill();
+  for (const [x, y] of [[0, 112], [256, 112], [128, 26]]) { g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.fillRect(-12, -12, 24, 24); g.restore(); }
+  g.fillRect(0, 240, s, 12);
+  g.globalCompositeOperation = 'destination-out'; for (let y = 3; y < s; y += 9) g.fillRect(0, y, s, 2);
+  return canvasTex(c, true);
+}
+function cuffTex(base, gold) {
+  const s = 256, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, s, s); g.strokeStyle = gold; g.fillStyle = gold;
+  g.fillRect(0, 26, s, 12); g.fillRect(0, 214, s, 12);
+  g.lineWidth = 12; g.beginPath(); g.moveTo(0, 188); g.lineTo(64, 92); g.lineTo(128, 188); g.lineTo(192, 92); g.lineTo(256, 188); g.stroke();
+  for (const x of [64, 192]) { g.save(); g.translate(x, 160); g.rotate(Math.PI / 4); g.fillRect(-13, -13, 26, 26); g.restore(); }
+  g.globalAlpha = 0.45; g.fillStyle = base; for (let y = 3; y < s; y += 9) g.fillRect(0, y, s, 2);
+  return canvasTex(c, true);
+}
+
+/* ---------- materials ---------- */
+const cloth = (colour, weave, extra = {}) => {
+  const [w, k] = WEAVE[weave];
+  return inside(new THREE.MeshPhysicalMaterial({ color: new THREE.Color(colour).multiplyScalar(1.08), map: w.shade, roughness: 0.93, specularIntensity: 0.12, sheen: 0.28, sheenRoughness: 0.55,
+    sheenColor: new THREE.Color(colour).lerp(new THREE.Color(0xffffff), 0.35), normalMap: w.normal, normalScale: new THREE.Vector2(k, k), side: THREE.DoubleSide, ...extra }));
+};
+/* seen from inside (through the neck, cuffs or hem) the cloth sits in shade */
+function inside(m) {
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.5;'); };
+  m.customProgramCacheKey = () => 'inside';
+  return m;
+}
+const flat = (colour, rough = 0.6, extra = {}) => new THREE.MeshPhysicalMaterial({ color: colour, roughness: rough, specularIntensity: 0.25, side: THREE.DoubleSide, ...extra });
+const decal = (map, extra = {}) => new THREE.MeshPhysicalMaterial({ map, transparent: true, depthWrite: false, roughness: 0.75, specularIntensity: 0.15,
+  side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...extra });
+const skin = new THREE.MeshPhysicalMaterial({ color: 0xbcb3a6, roughness: 0.55, clearcoat: 0.12, clearcoatRoughness: 0.5 });
+
+function materials(look, c) {
+  const w = look.weave, m = { body: skin };
+  if (c.top) for (const k of ['top', 'band']) m[k] = cloth(c[k], w);
+  if (c.collar) m.collar = cloth(c.collar, w);
+  if (c.placket) m.placket = cloth(c.placket, w);
+  if (c.seam) m.seam = flat(c.seam, 0.9);
+  if (c.stitch) m.stitch = flat(c.stitch, 0.7);
+  if (c.rib) m.rib = cloth(c.rib, 'jersey');
+  if (c.brick) m.brick = flat(c.brick, 0.42, { clearcoat: 0.3 });
+  m.cord = flat('#d9c9a0', 0.55, { sheen: 0.5, sheenColor: new THREE.Color('#fff2cc') });
+  if (c.thread) m.songket = decal(rebung(c.thread), { roughness: 0.45, metalness: 0.25 });
+  if (c.print) for (const [k, file] of [['print', 'wordart'], ['mark', 'mark']]) { const t = art(file, c.print); m[k] = decal(t, { emissive: 0xffffff, emissiveMap: t, emissiveIntensity: c.print === 'cream' ? 0.2 : 0 }); }
+  if (c.tuck) { m.tuck = cloth(c.tuck, 'jersey'); m.tuckrib = cloth(c.tuck, 'jersey'); }
+  m.pants = cloth(c.pants, 'twill');
+  m.pdark = cloth('#181b1f', 'twill');
+  m.fold = cloth('#2e333b', 'twill');
+  m.tstitch = flat('#a87a2a', 0.55, { metalness: 0.2 });
+  m.pstitch = flat('#6c727c', 0.7);
+  m.cuffband = new THREE.MeshPhysicalMaterial({ map: cuffTex('#2e333b', '#b9822b'), roughness: 0.7, specularIntensity: 0.15, side: THREE.DoubleSide });
+  m.kunyit = flat('#b9822b', 0.38, { metalness: 0.35 });
+  return m;
+}
+
+/* ---------- loading a look ---------- */
+const loader = new GLTFLoader();
+const cache = {};
+let current = null, group = null;
+const state = { look: 'overshirt', colour: 0 };
+function fetchLook(k) { return cache[k] || (cache[k] = loader.loadAsync('models/concepts/' + k + '.glb').then(g => g.scene)); }
+
+function paint() {
+  const look = LOOKS[state.look], m = materials(look, look.colours[state.colour]);
+  group.traverse(o => {
+    if (!o.isMesh) return;
+    const kind = o.name.split('-')[0];
+    if (o.material && o.material !== skin) o.material.dispose();
+    o.material = m[kind] || m.top || m.pants;
+    o.renderOrder = ['print', 'mark', 'songket'].includes(kind) ? 2 : 0;
+  });
+  invalidate();
+}
+async function show(k, then) {
+  state.look = k; state.colour = 0; current = k; ui();
+  loadEl.hidden = false; loadEl.textContent = 'Loading ' + LOOKS[k].name + '…';
+  if (group) { scene.remove(group); group = null; }
+  floor.visible = false; invalidate();
+  try {
+    const s = await fetchLook(k);
+    if (current !== k) return;
+    group = s; scene.add(group); paint(); measure(); floor.visible = true; loadEl.hidden = true;
+    const start = LOOKS[k].start === 'back' ? 'Back' : 'Front';
+    if (then === 'Fabric' || LOOKS[k].details[then]) look_(then, true); else full(VIEWS[then] !== undefined ? then : start, true);
+  } catch (e) {
+    delete cache[k]; loadEl.textContent = 'This piece did not load. Close it and try again.'; console.error(e);
+  }
+}
+
+/* ---------- camera ---------- */
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let fly = null;
+const box = new THREE.Box3(), mid = new THREE.Vector3(0, 1.3, 0), size = new THREE.Vector3(0.8, 0.8, 0.4);
+function measure() {
+  box.setFromObject(group); box.getCenter(mid); box.getSize(size);
+  floor.position.y = box.min.y - 0.05; floor.scale.setScalar(Math.max(0.6, size.x * 0.95));
+}
+function fullDistance() {
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  return Math.max((size.y + 0.1) / 2 / t, (Math.max(size.x, size.z) + 0.04) / 2 / (t * camera.aspect)) * 1.04 + size.z / 2;
+}
+function place(target, azimuth, dist, instant) {
+  const a = THREE.MathUtils.degToRad(azimuth);
+  const t = new THREE.Vector3(...target), p = new THREE.Vector3(t.x + Math.sin(a) * dist, t.y + dist * 0.06, t.z + Math.cos(a) * dist);
+  if (instant || still) { camera.position.copy(p); controls.target.copy(t); controls.update(); invalidate(); return; }
+  const s0 = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)), s1 = new THREE.Spherical().setFromVector3(p.clone().sub(t));
+  let d = s1.theta - s0.theta; d = Math.atan2(Math.sin(d), Math.cos(d));
+  fly = { s0, s1, d, t0: controls.target.clone(), t1: t, at: performance.now() };
+}
+const VIEWS = { Front: 18, Side: 90, Back: 180 };
+let view = 'Front';
+function full(name, instant) {
+  view = name; let d = fullDistance();
+  place([mid.x, mid.y, mid.z], VIEWS[name], d, instant); press('views', name); press('details', null);
+}
+function detail(name, instant) {
+  const [t, az, d] = LOOKS[state.look].details[name];
+  view = name; controls.autoRotate = false; turnBtn.setAttribute('aria-pressed', 'false'); press('views', null); press('details', name);
+  place(t, az, d * Math.max(1, 0.8 / camera.aspect), instant);
+}
+/* right up to the cloth */
+function fabric(instant) {
+  const [x, y] = LOOKS[state.look].fabric; view = 'Fabric'; controls.autoRotate = false; turnBtn.setAttribute('aria-pressed', 'false'); press('views', null); press('details', 'Fabric');
+  group.updateMatrixWorld(true);
+  const hit = new THREE.Raycaster(new THREE.Vector3(x, y, 2), new THREE.Vector3(0, 0, -1)).intersectObject(group, true)[0];
+  place([x, y, hit ? hit.point.z : 0.1], 24, 0.34, instant);
+}
+function look_(name, instant) { if (name === 'Fabric') fabric(instant); else detail(name, instant); }
+
+/* ---------- interface ---------- */
+function button(box, label, fn, chip) {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.k = label; b.setAttribute('aria-pressed', 'false');
+  if (chip) { b.className = 'swatch'; const i = document.createElement('i'); i.style.background = chip; b.append(i); }
+  b.append(label); b.addEventListener('click', fn); document.getElementById(box).append(b); return b;
+}
+function press(box, k) { for (const b of document.getElementById(box).children) b.setAttribute('aria-pressed', String(b.dataset.k === k)); }
+function ui() {
+  const look = LOOKS[state.look];
+  document.getElementById('name').textContent = look.name;
+  document.getElementById('desc').textContent = look.desc;
+  for (const id of ['colours', 'details']) document.getElementById(id).textContent = '';
+  look.colours.forEach((c, i) => button('colours', c.label, () => { state.colour = i; press('colours', c.label); if (group) paint(); }, c.chip));
+  press('colours', look.colours[state.colour].label);
+  for (const name of [...Object.keys(look.details), 'Fabric']) button('details', name, () => { if (group) look_(name); });
+  document.getElementById('cloth').textContent = look.cloth;
+}
+const viewer = document.getElementById('viewer'), hint = document.getElementById('hint');
+const KEYS = Object.keys(LOOKS);
+for (const k of KEYS) {
+  const l = LOOKS[k], card = document.createElement('button'); card.type = 'button'; card.className = 'piece';
+  card.innerHTML = `<span class="shot"><img src="models/concepts/${k}.webp" alt="" width="720" height="900"><b>View in 3D</b></span><span class="info"><h2></h2><small></small><span class="dots"></span></span>`;
+  card.querySelector('h2').textContent = l.name; card.querySelector('small').textContent = l.cloth;
+  for (const c of l.colours) { const i = document.createElement('i'); i.style.background = c.chip; i.title = c.label; card.querySelector('.dots').append(i); }
+  card.addEventListener('click', () => { try { history.pushState({ piece: k }, '', '#' + k); } catch (e) {} open(k); });
+  document.getElementById('grid').append(card);
+}
+for (const name of Object.keys(VIEWS)) button('views', name, () => { controls.autoRotate = false; turnBtn.setAttribute('aria-pressed', 'false'); full(name); });
+const turnBtn = document.createElement('button'); turnBtn.type = 'button'; turnBtn.textContent = 'Turn'; turnBtn.setAttribute('aria-pressed', 'false');
+turnBtn.addEventListener('click', () => {
+  controls.autoRotate = !controls.autoRotate; if (controls.autoRotate) full('Front');
+  turnBtn.setAttribute('aria-pressed', String(controls.autoRotate)); press('views', null); invalidate();
+});
+document.getElementById('views').append(turnBtn);
+controls.addEventListener('start', () => { fly = null; controls.autoRotate = false; turnBtn.setAttribute('aria-pressed', 'false'); press('views', null); press('details', null); });
+controls.addEventListener('change', invalidate);
+
+new ResizeObserver(() => {
+  const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (group) { if (VIEWS[view] !== undefined) full(view, true); else look_(view, true); }
+  invalidate();
+}).observe(stage);
+
+function frame(now) {
+  if (fly) {
+    const k = Math.min(1, (now - fly.at) / 650), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    const s = new THREE.Spherical(fly.s0.radius + (fly.s1.radius - fly.s0.radius) * e, fly.s0.phi + (fly.s1.phi - fly.s0.phi) * e, fly.s0.theta + fly.d * e);
+    controls.target.lerpVectors(fly.t0, fly.t1, e); camera.position.setFromSpherical(s).add(controls.target); camera.lookAt(controls.target);
+    dirty = true; if (k >= 1) fly = null;
+  }
+  if (!fly && controls.update()) dirty = true;
+  if (dirty) { renderer.render(scene, camera); dirty = false; }
+  requestAnimationFrame(frame);
+}
+
+/* a link can open a piece directly: /concepts#kami, or #kami-back */
+const fromHash = () => { const [a, b] = location.hash.slice(1).split('-'); return [LOOKS[a] ? a : null, b ? b[0].toUpperCase() + b.slice(1) : undefined]; };
+function open(k, then) {
+  if (!viewer.open) viewer.showModal();
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  hint.style.opacity = 1; controls.autoRotate = false; turnBtn.setAttribute('aria-pressed', 'false');
+  return show(k, then);
+}
+function shut() {
+  if (history.state && history.state.piece) history.back();
+  else { try { history.replaceState(null, '', location.pathname); } catch (e) {} sync(); }
+}
+function sync() {
+  const [k, then] = fromHash();
+  if (!k) { if (viewer.open) viewer.close(); current = null; return; }
+  if (!viewer.open || k !== current) open(k, then);
+}
+function step(by) {
+  const k = KEYS[(KEYS.indexOf(state.look) + by + KEYS.length) % KEYS.length];
+  try { history.replaceState(history.state && { piece: k }, '', '#' + k); } catch (e) {}
+  open(k);
+}
+document.getElementById('close').addEventListener('click', shut);
+document.getElementById('prev').addEventListener('click', () => step(-1));
+document.getElementById('next').addEventListener('click', () => step(1));
+viewer.addEventListener('cancel', e => { e.preventDefault(); shut(); });
+controls.addEventListener('start', () => { hint.style.opacity = 0; });
+addEventListener('popstate', sync);
+addEventListener('hashchange', sync);
+requestAnimationFrame(frame);
+sync();
+window.__maka = { camera, controls, invalidate, state, open, full, look: look_, paint, place, renderer, scene, looks: LOOKS };
+</script>
+</body>
+</html>
