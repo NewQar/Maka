@@ -1,0 +1,217 @@
+{
+ "tee": {
+  "mats": [
+   {
+    "nrm": "/home/claude/maka/public/models/jersey-normal.jpg",
+    "tile": 14,
+    "ns": 0.5
+   },
+   {
+    "nrm": "/home/claude/maka/public/models/rib-normal.jpg",
+    "tile": 14,
+    "ns": 0.8
+   },
+   {}
+  ],
+  "pxm": 1000
+ },
+ "tee-classic": {
+  "mats": [
+   {
+    "nrm": "/home/claude/maka/public/models/jersey-normal.jpg",
+    "tile": 14,
+    "ns": 0.5
+   }
+  ],
+  "pxm": 1000
+ },
+ "hoodie": {
+  "mats": [
+   {
+    "nrm": "/home/claude/maka/public/models/jersey-normal.jpg",
+    "tile": 14,
+    "ns": 0.6
+   }
+  ],
+  "pxm": 1000
+ },
+ "knit": {
+  "mats": [
+   {
+    "nrm": "/home/claude/maka/public/models/knit-normal.jpg",
+    "alb": "/tmp/cut/tx/knit-a.png",
+    "msk": "/tmp/cut/tx/knit-m.png",
+    "ns": 1
+   }
+  ],
+  "pxm": 1000
+ },
+ "jacket": {
+  "mats": [
+   {
+    "nrm": "/home/claude/maka/public/models/twill-normal.jpg",
+    "tile": 12,
+    "ns": 0.25,
+    "spec": 0.5,
+    "rough": 0.6
+   }
+  ],
+  "pxm": 1000
+ },
+ "cord": {
+  "src": "jacket",
+  "mats": [
+   {
+    "bmp": "/tmp/cut/tx/cord.png",
+    "tile": 22,
+    "bs": 1.0,
+    "sheen": 0.5
+   }
+  ],
+  "pxm": 1000
+ },
+ "biker": {
+  "mats": [
+   {
+    "nrm": "/home/claude/maka/public/models/leather-normal.jpg",
+    "alb": "/tmp/cut/tx/biker-a.png",
+    "msk": "/tmp/cut/tx/biker-m.png",
+    "rough": 0.42,
+    "spec": 0.5,
+    "sheen": 0
+   }
+  ],
+  "pxm": 1000
+ },
+ "straight": {
+  "mats": [
+   {
+    "nrm": "/tmp/cut/tx/pants1.png",
+    "tile": 1,
+    "ns": 1
+   },
+   {
+    "rough": 0.4
+   }
+  ],
+  "pxm": 1000
+ },
+ "relaxed": {
+  "mats": [
+   {
+    "nrm": "/tmp/cut/tx/pants1.png",
+    "tile": 1,
+    "ns": 1
+   },
+   {
+    "rough": 0.4
+   }
+  ],
+  "pxm": 1000
+ },
+ "cargo": {
+  "mats": [
+   {
+    "nrm": "/tmp/cut/tx/pants1.png",
+    "tile": 1,
+    "ns": 1
+   },
+   {
+    "rough": 0.4
+   }
+  ],
+  "pxm": 1000
+ },
+ "wide": {
+  "mats": [
+   {
+    "nrm": "/tmp/cut/tx/pants1.png",
+    "tile": 1,
+    "ns": 1
+   },
+   {
+    "rough": 0.4
+   }
+  ],
+  "pxm": 1000
+ },
+ "shorts": {
+  "mats": [
+   {
+    "nrm": "/tmp/cut/tx/pants1.png",
+    "tile": 1,
+    "ns": 1
+   },
+   {
+    "rough": 0.4
+   }
+  ],
+  "pxm": 1000
+ },
+ "cap": {
+  "rot": [
+   12,
+   28,
+   0
+  ],
+  "pxm": 2000,
+  "mats": [
+   {
+    "nrm": "/home/claude/maka/public/models/twill-normal.jpg",
+    "tile": 22,
+    "ns": 0.45
+   },
+   {}
+  ]
+ },
+ "fitted": {
+  "rot": [
+   10,
+   28,
+   0
+  ],
+  "pxm": 2000,
+  "mats": [
+   {
+    "nrm": "/home/claude/maka/public/models/twill-normal.jpg",
+    "tile": 22,
+    "ns": 0.45
+   },
+   {}
+  ]
+ },
+ "bucket": {
+  "rot": [
+   10,
+   0,
+   0
+  ],
+  "pxm": 2000,
+  "mats": [
+   {
+    "nrm": "/home/claude/maka/public/models/twill-normal.jpg",
+    "tile": 22,
+    "ns": 0.45
+   },
+   {}
+  ]
+ },
+ "sneaker": {
+  "rot": [
+   52,
+   -9,
+   0
+  ],
+  "mirror": 0.068,
+  "pxm": 2000,
+  "mats": [
+   {
+    "alb": "/tmp/cut/tx/shoe-a.png",
+    "msk": "/tmp/cut/tx/shoe-m.png",
+    "nrm": "/tmp/cut/shoe/Models/MaterialsVariantsShoe/glTF/normal.jpg",
+    "ns": 1,
+    "rough": 0.6
+   }
+  ]
+ }
+}

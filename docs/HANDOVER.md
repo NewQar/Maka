@@ -50,7 +50,16 @@ A Malaysian streetwear brand plus a marketplace for local labels. It represents 
 
 ---
 
-## 4. The 3D fitting room as it stands now
+## 4a. Direction since 22 Dec 2026: flat mix and match first, 3D parked
+
+Awi decided 3D modelling was taking too long to get right ("doesn't fit", texture, colour, dents). He asked for a flat mix-and-match closet instead, **without spinning gears**, with the 3D model kept "as a view people can still see but not the default view".
+- **Default fitting room view:** `public/mix.js`. Hat, top, bottoms and shoes laid out as cut-outs. Arrows or swipe change one row, the lock keeps a piece, Shuffle changes the rest (it prefers outfits with about one strong colour), Save keeps up to 12 outfits in the browser, and one button adds the shop pieces to the bag. It shares `state` with the slot panels, the AI view and the 3D view.
+- **The pictures:** `public/flat/*.webp`, coloured in the browser by `public/flat.js` (`flatKey` picks the picture for a style). Each file is a 2x2 sheet: light, shine, colour mask, outline. `flat.json` holds sizes in metres. One picture serves every colour. MAKA prints, patterns and uploaded **front** artwork are painted on there too.
+- **They're used everywhere:** product cards, hero, story and the AI try-on's piece pictures. The 3D engine only starts when someone opens "3D model".
+- **To make or change a piece:** `tools/flat` (paths point at `/tmp/cut/s`; needs Awi's source files). `load.py` reads the files, `make.py` builds the variants, `render.py` makes the studio picture with Blender Cycles from `conf.json`, `pack.py` writes the webp. Straight, wide, relaxed, cargo and shorts all come from his one pants file. Caps and the bucket hat are built in `make.py`.
+- The sneaker is Khronos' "Materials Variants Shoe" (Shopify, CC BY 4.0, credited in the footer, its logos removed). "Boots" was taken out of "Mine" because there's no good picture for it.
+
+## 4. The 3D fitting room (parked, second view)
 
 **The model** is a rigged mannequin with 19 bones (hips, spine, chest, neck, head, and clav/upper/fore/hand/thigh/shin/foot for R and L). There are two figures:
 - **Tall** (1.90 m): `public/models/mannequin-rigged.glb`. Used for **Man**.
@@ -117,6 +126,8 @@ Everything runs **on your side** in Python. Awi never needs Blender.
 ---
 
 ## 7. Known issues and what's next
+
+0. Flat view ideas not built yet: a back view, adding your own clothes from a photo, and tumpal stitching on the Topi Cap (it sits under the brim, so it doesn't show).
 
 1. **The woman (Petite) is done** (22 Dec 2026): new figure, and tees, knit hoodie, pants and shorts draped again with `tools/drape/drape2.py`. The **man's** tees and CLO hoodie were redone the same way the same day; the white rings and ragged armholes are gone.
 2. **Jackets and long sleeves are done** (22 Dec 2026) from Awi's two jacket files. `tools/drape/jackets.py source` wraps each jacket in one sheet, `drape2.py prep/sim/post` drapes the sheet, and every piece rides along. The chest is left out under a jacket (`underJacket` in `wardrobe3d.js`) so no skin shows at the zip. The Hujan jacket and all shirts share the denim jacket's shape. An earlier version cut from the hoodie (`tailor.py`, `sources.py` 'shirt') is no longer used on the site. Check the licence of every downloaded 3D file before the shop opens.

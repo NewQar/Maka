@@ -2,6 +2,8 @@ import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, FIGURES, HIJAB,
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Wardrobe3D, onHold } from './wardrobe3d.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { flatPiece, setFlatImages } from './flat.js';
+import { startMix, outfitPicture } from './mix.js';
 import { SETTINGS, RIWAYAT, CHETAK, SIZES, CATEGORIES, PAGE, STREET, STYLES, OWN_COLORS, PRODUCTS as DEFAULT_PRODUCTS, BRANDS as DEFAULT_BRANDS } from './data.js';
 
 /* ---------- catalogue: from the database when the server is running, else the built-in list ---------- */
@@ -24,7 +26,8 @@ function loadImg(id) {
   if (!imgs.has(id)) imgs.set(id, new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = imgUrl(id); }).then(im => { imgs.set(id, im); return im; }));
   return Promise.resolve(imgs.get(id));
 }
-setImageResolver(id => { const v = imgs.get(id); return v instanceof HTMLImageElement ? v : null; });
+const loadedImg = id => { const v = imgs.get(id); return v instanceof HTMLImageElement ? v : null; };
+setImageResolver(loadedImg); setFlatImages(loadedImg);
 const preload = p => Promise.all([...((p && p.graphics) || []).map(g => g.img), ...((p && p.colors) || []).map(c => c[3]).filter(Boolean)].map(loadImg));
 // what to hand the 3D engine for colour ci: plain hex, or hex + pattern image
 const colorOf = (p, ci) => { const c = p.colors[ci]; return c[3] ? { hex: c[1], pattern: c[3] } : c[1]; };
@@ -47,8 +50,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 /* ---------- state ---------- */
 const initial = () => ({
-  slots: { hat: { src: 'none' }, top: { src: 'own' }, bottom: { src: 'shop', pid: 'svg-cargo', ci: 0 }, shoes: { src: 'own' } },
-  own: { hat: { color: '#1b1b1d', style: 'cap' }, top: { color: '#1b1b1d', style: 'tee' }, bottom: { color: '#1b1b1d', style: 'straight' }, shoes: { color: '#8a8d91', style: 'sneaker' } }
+  slots: { hat: { src: 'shop', pid: 'topi', ci: 0 }, top: { src: 'shop', pid: 'rebung', ci: 1 }, bottom: { src: 'shop', pid: 'ftmd-knee', ci: 0 }, shoes: { src: 'own' } },
+  own: { hat: { color: '#1b1b1d', style: 'cap' }, top: { color: '#1b1b1d', style: 'tee' }, bottom: { color: '#1b1b1d', style: 'straight' }, shoes: { color: '#ecebe6', style: 'sneaker' } }
 });
 const state = { ...initial(), skin: store.get('skin', SKIN[1][1]), fig: store.get('fig', 'man'), hijab: store.get('hijab', HIJAB[0][1]) };
 const bag = [];
@@ -149,10 +152,27 @@ async function makeShot(key) {
   if (d) { const url = photo(shotHold, 400, 500, az, el, { c: d.c, half: d.half }, true); d.w.hideBody(false); return url; }
   return photo(buildGarment(slot, p.style, colorOf(p, ci), p.fabric, p), 400, 500, az, el);
 }
+// flat cut-out pictures come first; the 3D pictures are only a fallback
+const pieceAt = (p, ci) => ({ ...pieceOf(p, ci), hex: p.colors[ci][1], label: p.name, sig: p.id + ci });
+async function flatShot(key) {
+  const look = LOOKS[key];
+  if (look) {
+    const o = {};
+    for (const [id, v] of look.items) {
+      if (id === 'own-shoes') { o.shoes = { style: 'sneaker', color: v, label: 'Sneakers' }; continue; }
+      const p = P(id); if (p) o[SLOT_OF[p.cat]] = pieceAt(p, Math.min(v, p.colors.length - 1));
+    }
+    return outfitPicture(o, 1000);
+  }
+  if (key === 'ck') return P('hujan') ? flatShot('hujan-0') : null;
+  const i = key.lastIndexOf('-'), p = P(key.slice(0, i)); if (!p) return null;
+  const q = await flatPiece(SLOT_OF[p.cat], pieceAt(p, Math.min(+key.slice(i + 1), p.colors.length - 1)));
+  return q && q.url;
+}
 const shots = new Map(), queue = [];
 let pumping = false;
 function requestShot(key, urgent) {
-  if (!shotR || shots.has(key)) return;
+  if (shots.has(key)) return;
   const at = queue.indexOf(key);
   if (at >= 0) { if (urgent) { queue.splice(at, 1); queue.unshift(key); } return; }
   urgent ? queue.unshift(key) : queue.push(key);
@@ -164,7 +184,8 @@ async function pump() {
   if (!key) { pumping = false; return; }
   try {
     await Promise.all(shotProducts(key).map(preload));
-    const url = await withShot(() => makeShot(key));
+    let url = await flatShot(key).catch(e => { console.warn(e); return null; });
+    if (!url) { if (!shotR) initShots(); url = await withShot(() => makeShot(key)); }
     if (url) { shots.set(key, url); document.querySelectorAll(`[data-shot="${key}"]`).forEach(fill); }
     else document.querySelectorAll(`[data-shot="${key}"]`).forEach(el => el.classList.remove('loading'));
   } catch (e) { console.error(key, e); }
@@ -221,8 +242,9 @@ function buildPage() {
   const annOn = !!SETTINGS.announce && !(annEnd && Date.now() > annEnd);   // an offer that has ended stops showing
   $('#ann').textContent = annOn ? SETTINGS.announce : ''; $('#ann').hidden = !annOn;
   $('#hh').innerHTML = 'Quiet streetwear, <em>rooted in Malaysia.</em>';
-  $('#hp').textContent = PAGE.hero.subtitle + ' Shop our first batch and the best local labels, then try everything on in 3D before you buy.';
-  $('#stats').innerHTML = `<div><b>${BRANDS.length}</b><span>local labels</span></div><div><b>${PRODUCTS.length}</b><span>pieces</span></div><div><b>3D</b><span>fitting room</span></div>`;
+  $('#hp').textContent = PAGE.hero.subtitle + ' Shop our first batch and the best local labels, then mix and match the whole outfit before you buy.';
+  const mixes = ['hat', 'top', 'bottom'].map(k => PRODUCTS.filter(p => SLOT_OF[p.cat] === k).reduce((a, p) => a + p.colors.length, 0)).reduce((a, n) => a * Math.max(1, n), 1);
+  $('#stats').innerHTML = `<div><b>${BRANDS.length}</b><span>local labels</span></div><div><b>${PRODUCTS.length}</b><span>pieces</span></div><div><b>${mixes.toLocaleString()}</b><span>outfits to mix</span></div>`;
   $('#lookTags').innerHTML = LOOKS.hero.items.filter(([id]) => P(id)).map(([id, ci]) => {
     const p = P(id), c = p.colors[Math.min(ci, p.colors.length - 1)];
     return `<button class="tagi" data-open="${p.id}" data-ci="${ci}"><i style="background:${c[1]}"></i><span><b>${esc(p.name)}</b><small>${esc(B(p.brand).name)}</small></span><span class="p">${money(p.price)} · ${esc(c[0])}</span></button>`;
@@ -238,12 +260,12 @@ function buildPage() {
   document.querySelectorAll('[data-rwtt]').forEach(a => { a.href = RIWAYAT.tiktok; a.hidden = !RIWAYAT.tiktok; });
   $('#labelsGrid').innerHTML = BRANDS.map(labelCard).join('');
   startKota();
-  $('#mnote').textContent = `Names and prices for the other labels come from each label's own online shop (checked ${SETTINGS.checked}). Sold-out colours can still go on the model. The 3D pieces show cut and colour; labels' own artwork only appears when they upload it.`;
+  $('#mnote').textContent = `Names and prices for the other labels come from each label's own online shop (checked ${SETTINGS.checked}). Sold-out colours can still go on the model. The pictures show cut and colour; labels' own artwork only appears when they upload it.`;
   $('#sh').textContent = PAGE.story.title;
   $('#sp').innerHTML = PAGE.story.paragraphs.map(t => `<p>${esc(t)}</p>`).join('') + '<p><a class="lnk" href="#drop">Shop the first batch →</a></p>';
   $('#news').innerHTML = PAGE.news.map(n => `<article><div class="shot" data-shot="${n.shot}"></div><time>${n.date}</time><h3>${esc(n.title)}</h3></article>`).join('');
   $('#mail').textContent = SETTINGS.email;
-  $('#copy').textContent = `© 2026 MAKA. Concept demo. The Cap City, SVG Worldwide, Pestle & Mortar Clothing, Futuremade Studio and Nerdunit are real Malaysian labels; their product names and prices are copied from their own shops (${SETTINGS.checked}) to show how listings would look. MAKA isn't partnered with them yet, and the 3D pieces are simplified stand-ins, not their designs.`;
+  $('#copy').textContent = `© 2026 MAKA. Concept demo. The Cap City, SVG Worldwide, Pestle & Mortar Clothing, Futuremade Studio and Nerdunit are real Malaysian labels; their product names and prices are copied from their own shops (${SETTINGS.checked}) to show how listings would look. MAKA isn't partnered with them yet, and the pieces shown are simplified stand-ins, not their designs. Sneaker picture made from "Materials Variants Shoe" by Shopify, CC BY 4.0, changed.`;
   $('#rwName').textContent = RIWAYAT.name; $('#rwTag').textContent = RIWAYAT.tagline;
   $('#rwFeedT').textContent = RIWAYAT.feedTitle; $('#rwFeedS').textContent = RIWAYAT.feedSub;
   $('#rwFeed').innerHTML = RIWAYAT.social.map(postCard).join('');
@@ -438,7 +460,7 @@ function applyBodyVis() {
   bodyObj.traverse(o => { if (o.name === 'foot') o.visible = !slotObjs.shoes; if (o.name === 'hairtop') o.visible = !slotObjs.hat; });
 }
 async function syncOutfit() {
-  if (!scene) return;
+  if (!scene || view !== '3d') return;
   for (const [k] of SLOTS) {
     const r = resolve(k), sig = (r ? r.sig : 'none') + '|' + state.fig;
     if (slotSig[k] === sig) continue;
@@ -464,7 +486,7 @@ function hsl(h) {
 }
 function quickRead(cols) {
   if (cols.length < 2) return 'Add at least two pieces to compare.';
-  const acc = cols.map(hsl).filter(c => c.s > 0.25 && c.l > 0.2 && c.l < 0.9);
+  const acc = cols.map(hsl).filter(c => c.s > 0.25 && c.l > 0.2 && c.l < 0.84);
   if (!acc.length) return 'Colour read: all neutrals, so these go together easily. One colour piece would lift it.';
   if (acc.length === 1) return 'Colour read: one colour against neutrals. This usually looks balanced.';
   const hs = acc.map(a => a.h), sp = Math.max(...hs) - Math.min(...hs);
@@ -507,7 +529,7 @@ function tryOn(pid, ci) {
   const p = P(pid); state.slots[SLOT_OF[p.cat]] = { src: 'shop', pid, ci: +ci };
   renderStudio(); closeAll();
   if (location.hash.slice(1) in PAGES) location.hash = 'fitting'; else document.getElementById('fitting').scrollIntoView();
-  toast(p.name + ' is on the model.');
+  toast(p.name + ' is in your outfit.');
 }
 
 /* ---------- Kota Map (loads when you scroll near it) ---------- */
@@ -531,12 +553,76 @@ function photoPieces() {
   // pieces from the shop in the Top and Bottoms slots; "Mine" means keep what the person is wearing in the photo
   return ['top', 'bottom'].map(k => state.slots[k]).filter(s => s.src === 'shop').map(s => P(s.pid)).filter(Boolean);
 }
+let view = 'mix';
+// the 3D model only loads when someone opens it
+let gl = null;
+function open3d() {
+  if (gl !== null) return gl;
+  try { initStage(); gl = true; } catch (err) {
+    console.error(err); gl = false;
+    stageEl.innerHTML = '<div class="nogl">The 3D model needs WebGL, which this browser has turned off. Mix &amp; match still works.</div>';
+  }
+  return gl;
+}
+
+/* ---------- mix and match ---------- */
+const same = (a, b) => a.src === b.src && a.pid === b.pid && a.ci === b.ci && (!a.color || a.color === b.color);
+function deckOf(k) {
+  if (k === 'shoes') return OWN_COLORS.map(([, h]) => ({ src: 'own', color: h }));
+  const shop = PRODUCTS.filter(p => SLOT_OF[p.cat] === k).flatMap(p => p.colors.map((c, ci) => ({ src: 'shop', pid: p.id, ci })));
+  return [...shop, { src: 'own' }, ...(k === 'hat' ? [{ src: 'none' }] : [])];
+}
+const nowAt = k => k === 'shoes' ? { src: 'own', color: state.own.shoes.color } : state.slots[k];
+const indexOf = k => Math.max(0, deckOf(k).findIndex(o => same(o, nowAt(k))));
+function wear(k, o) { if (o.color) state.own[k].color = o.color; state.slots[k] = o.src === 'shop' ? { src: 'shop', pid: o.pid, ci: o.ci } : { src: o.src }; }
+function resolveAt(k, o) {
+  const s = state.slots[k], c = state.own[k].color; wear(k, o); const r = resolve(k); state.slots[k] = s; state.own[k].color = c;
+  if (r && r.p) preload(r.p); return r;
+}
+const mix = startMix({ el: $('#mstage'), deckOf, indexOf, resolveAt, pick: (k, o) => { wear(k, o); renderStudio(); }, onLock: (k, on) => toast(on ? 'Kept. Shuffle won\'t change it.' : 'Shuffle can change it again.') });
+function shuffle() {
+  const strong = o => o.filter(Boolean).filter(r => { const c = hsl(r.hex || r.color); return c.s > 0.25 && c.l > 0.2 && c.l < 0.84; }).length;
+  const ks = ['hat', 'top', 'bottom', 'shoes'].filter(k => !mix.locked[k]); if (!ks.length) return toast('Every piece is kept. Unlock one to shuffle.');
+  let best = null;
+  for (let i = 0; i < 14; i++) {      // a few random outfits, keep the one whose colours sit together
+    const o = {}; for (const k of ks) { const d = deckOf(k).filter(x => x.src !== 'shop' || !soldOut(P(x.pid), x.ci)); o[k] = d[Math.random() * d.length | 0]; }
+    const n = strong(['hat', 'top', 'bottom', 'shoes'].map(k => o[k] ? resolveAt(k, o[k]) : resolve(k))), moved = ks.filter(k => !same(o[k], nowAt(k))).length, score = -Math.abs(n - 1) * 2 + moved + Math.random();
+    if (!best || score > best.score) best = { o, score };
+  }
+  for (const k of ks) wear(k, best.o[k]); renderStudio();
+}
+const shopPieces = () => ['hat', 'top', 'bottom'].map(k => state.slots[k]).filter(s => s.src === 'shop' && P(s.pid));
+const saved = () => store.get('outfits', []);
+function renderBar() {
+  const list = SLOTS.map(([k]) => [k, resolve(k)]).filter(([, r]) => r), buy = shopPieces(), can = buy.filter(s => !soldOut(P(s.pid), s.ci));
+  $('#mlist').innerHTML = list.map(([k, r]) => { const s = state.slots[k]; return r.p
+    ? `<li><button data-open="${r.p.id}" data-ci="${s.ci}"><b>${esc(r.p.name)}</b><small>${esc(B(r.p.brand).name)} · ${esc(r.p.colors[s.ci][0])}${soldOut(r.p, s.ci) ? ' · sold out' : ''}</small></button><span>${money(r.p.price)}</span></li>`
+    : `<li><div><b>${esc(r.label)}</b></div><span class="own">Yours</span></li>`; }).join('');
+  $('#mbag').disabled = !can.length; $('#mbag').textContent = can.length ? `Add ${can.length === 1 ? 'piece' : 'outfit'} to bag · ${money(Math.round(can.reduce((a, s) => a + P(s.pid).price, 0) * 100) / 100)}` : buy.length ? 'Sold out' : 'Pick a shop piece';
+  const sv = saved(); $('#msaved').hidden = !sv.length;
+  $('#msaved').innerHTML = sv.map((o, i) => `<div class="svd"><button data-wear="${i}" aria-label="Wear saved outfit ${i + 1}"><img src="${o.pic}" alt=""></button><button class="rmv" data-unsave="${i}" aria-label="Remove saved outfit ${i + 1}">✕</button></div>`).join('');
+}
+$('#mshuffle').onclick = shuffle;
+$('#mbag').onclick = () => { const can = shopPieces().filter(s => !soldOut(P(s.pid), s.ci)); for (const s of can) addToBag(s.pid, s.ci); toast(can.length === 1 ? 'Added to bag. Check the size there.' : `${can.length} pieces added. Check the sizes in your bag.`); };
+$('#msave').onclick = async () => {
+  const o = {}; for (const [k] of SLOTS) o[k] = resolve(k);
+  const it = { slots: JSON.parse(JSON.stringify(state.slots)), own: JSON.parse(JSON.stringify(state.own)), pic: await outfitPicture(o, 260) };
+  store.set('outfits', [it, ...saved()].slice(0, 12)); renderBar(); toast('Outfit saved on this device.');
+};
+$('#msaved').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const sv = saved();
+  if (b.dataset.unsave) { sv.splice(+b.dataset.unsave, 1); store.set('outfits', sv); return renderBar(); }
+  const o = sv[+b.dataset.wear]; if (!o) return;
+  state.slots = JSON.parse(JSON.stringify(o.slots)); state.own = { ...state.own, ...JSON.parse(JSON.stringify(o.own)) }; renderStudio();
+});
+$('#vMix').onclick = () => setView('mix');
 function setView(on) {
-  pt.on = on;
-  fitEl.classList.toggle('photo-mode', on);
+  view = on === true ? 'photo' : on || '3d'; on = view === 'photo'; pt.on = on;
+  fitEl.classList.toggle('photo-mode', on); fitEl.classList.toggle('mix-mode', view === 'mix');
+  $('#mstage').hidden = $('#mbar').hidden = view !== 'mix'; $('#vMix').setAttribute('aria-pressed', String(view === 'mix'));
   $('#pstage').hidden = $('#pctl').hidden = !on;
-  $('#vPhoto').setAttribute('aria-pressed', String(on)); $('#v3d').setAttribute('aria-pressed', String(!on));
-  if (on) { renderPhoto(); loadQuota(); } else dirty = true;
+  $('#vPhoto').setAttribute('aria-pressed', String(on)); $('#v3d').setAttribute('aria-pressed', String(view === '3d'));
+  if (on) { renderPhoto(); loadQuota(); } else if (view === 'mix') mix.draw(); else if (open3d()) { syncOutfit(); dirty = true; }
 }
 function renderPhoto() {
   if (!pt.who) pt.who = MODELS[0] ? MODELS[0].id : 'own';
@@ -567,9 +653,10 @@ async function shrinkPhoto(file) {
 }
 // a clean front picture of a 3D piece, used by the AI when a product has no uploaded photo
 async function garmentShot(p) {
-  if (!shotR) initShots();
   const slot = SLOT_OF[p.cat], s = state.slots[slot], ci = s && s.pid === p.id ? Math.min(s.ci || 0, p.colors.length - 1) : 0;
-  const png = await withShot(async () => {
+  await preload(p); const flat = await flatPiece(slot, pieceAt(p, ci)).catch(() => null);
+  if (!flat && !shotR) initShots();
+  const png = flat ? flat.url : await withShot(async () => {
     const d = await draped(slot, p, ci);
     if (!d) return photo(buildGarment(slot, p.style, colorOf(p, ci), p.fabric, p), 768, 960, 0, 0.04);
     const u = photo(shotHold, 768, 960, 0, 0.04, { c: d.c, half: d.half }, true); d.w.hideBody(false); return u;
@@ -663,7 +750,7 @@ async function makePhoto() {
   pt.busy = false; $('#pbusy').hidden = true; renderPhoto();
 }
 $('#vPhoto').onclick = () => setView(true);
-$('#v3d').onclick = () => setView(false);
+$('#v3d').onclick = () => setView('3d');
 $('#pgo').onclick = makePhoto;
 $('#pown').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -676,7 +763,7 @@ $('#pmodels').addEventListener('click', e => {
 });
 $('#pstage').addEventListener('click', e => { if (e.target.closest('[data-pickown]')) $('#pown').click(); });
 const _renderStudio = renderStudio;
-renderStudio = function () { _renderStudio(); if (pt.on) renderPhoto(); };
+renderStudio = function () { _renderStudio(); renderBar(); if (pt.on) renderPhoto(); else if (view === 'mix') mix.draw(); };
 
 /* ---------- events ---------- */
 const go = id => { if (location.hash.slice(1) in PAGES) location.hash = id; else document.getElementById(id).scrollIntoView(); };
@@ -719,7 +806,7 @@ $('#co').onclick = () => toast(bag.length ? 'Checkout is not connected yet.' : '
 function bagToModel() {
   if (!bag.length) { toast('Your bag is empty. Add a piece first.'); return; }
   for (const l of bag) state.slots[SLOT_OF[P(l.pid).cat]] = { src: 'shop', pid: l.pid, ci: l.ci };
-  renderStudio(); closeAll(); go('fitting'); toast('Your bag is on the model.');
+  renderStudio(); closeAll(); go('fitting'); toast('Your bag is laid out.');
 }
 $('#tryBag').onclick = bagToModel; $('#bagTry').onclick = bagToModel;
 $('#resetStudio').onclick = () => { const i = initial(); state.slots = i.slots; state.own = i.own; renderStudio(); };
@@ -747,14 +834,9 @@ addEventListener('hashchange', route);
 /* ---------- start ---------- */
 buildPage(); renderMarket(); renderBag();
 $('#adminLink').hidden = !LIVE;
-let gl = true;
-try { initShots(); initStage(); } catch (err) {
-  console.error(err); gl = false;
-  stageEl.innerHTML = '<div class="nogl">The fitting room needs WebGL, which this browser has turned off. Try another browser or device.</div>';
-  document.querySelectorAll('.shot.loading').forEach(s => s.classList.remove('loading'));
-}
-if (gl) { fill(document.querySelector('[data-shot="hero"]'), true); fillAll(); }
-if (TRYON) { $('#viewSw').hidden = false; setView(true); }
+fill(document.querySelector('[data-shot="hero"]'), true); fillAll();
+$('#vPhoto').hidden = !TRYON;
+setView('mix');
 renderStudio();
 route();
 window.__maka = { ready: () => !queue.length && !pumping };

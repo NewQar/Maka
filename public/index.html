@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MAKA · Quiet streetwear, rooted in Malaysia</title>
-<meta name="description" content="Quiet streetwear with Malaysian roots, a marketplace of local labels, and a 3D fitting room.">
+<meta name="description" content="Quiet streetwear with Malaysian roots, a marketplace of local labels, and a mix-and-match fitting room.">
 <meta name="theme-color" content="#14382b">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MAKA">
 <meta property="og:title" content="MAKA · Quiet streetwear, rooted in Malaysia">
-<meta property="og:description" content="Quiet streetwear with Malaysian roots, a marketplace of local labels, and a 3D fitting room.">
+<meta property="og:description" content="Quiet streetwear with Malaysian roots, a marketplace of local labels, and a mix-and-match fitting room.">
 <meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -196,13 +196,47 @@ section{padding:56px 0}
 .owns .chip{height:34px}
 .picker{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 6px;scrollbar-width:thin}
 .pick{flex:0 0 104px;min-width:0;scroll-snap-align:start;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:0 0 6px;text-align:left;font-size:12px;line-height:1.25;overflow:hidden}
-.pick .shot{aspect-ratio:4/5;margin-bottom:5px}
+.pick{display:flex;flex-direction:column;justify-content:flex-start}
+.pick .shot{aspect-ratio:4/5;margin-bottom:5px;flex:none}
 .pick[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .pick span{display:block;font-weight:600;padding:0 7px}
 .pick small{display:block;color:var(--mute);padding:0 7px}
 
 /* pieces not on the new 3D model yet */
 .held{position:absolute;left:12px;right:12px;bottom:44px;margin:0;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.9);color:var(--ink);font-size:13px;line-height:1.4;box-shadow:0 2px 10px rgba(0,0,0,.08);text-align:center}
+/* mix and match */
+.mstage{position:relative;overflow:hidden;border-radius:22px;background:radial-gradient(80% 62% at 50% 42%,#fdfcf9,#e6e3da);height:min(84vh,760px);touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab;color:#111412}
+.mxrow{position:absolute;inset:0;pointer-events:none}
+.mx-bottom{z-index:1}.mx-shoes{z-index:2}.mx-top{z-index:3}.mx-hat{z-index:4}
+.mxtrack{position:absolute;inset:0}
+.mxtrack img{position:absolute;max-width:none;filter:drop-shadow(0 5px 7px rgba(40,34,20,.20))}
+.mxnone{position:absolute;left:50%;transform:translateX(-50%);border:1.5px dashed rgba(17,20,18,.28);border-radius:999px;padding:5px 14px;font-size:13px;color:#5b625d;white-space:nowrap}
+.mxctl{position:absolute;left:12px;right:12px;z-index:6;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;transform:translateY(-50%);pointer-events:none}
+.mxctl button{pointer-events:auto;border:1px solid rgba(0,0,0,.09);background:rgba(255,255,255,.94);color:#111412;border-radius:999px;display:grid;place-items:center;padding:0;line-height:1}
+.mxa{width:44px;height:44px;font-size:24px}
+.mxa:hover{background:#111412;color:#fff}
+.mxl{grid-row:1;grid-column:3;justify-self:end;width:36px;height:36px;margin-right:52px}
+.mxl[aria-pressed=true]{background:var(--gold);border-color:var(--gold)}
+.mxa[data-step="1"]{grid-row:1;grid-column:3}
+.mbar{display:grid;gap:14px}
+.mbtn{display:flex;gap:8px;flex-wrap:wrap}
+.mbtn #mbag{flex:1 1 220px}
+.mlist{list-style:none;padding:0;margin:0;display:grid}
+.mlist li{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:9px 0;border-top:1px solid rgba(233,241,236,.16);font-size:14.5px}
+.mlist button{border:0;background:none;padding:0;text-align:left;color:inherit}
+.mlist button:hover b{text-decoration:underline}
+.mlist b{display:block;font-weight:600}
+.mlist small{color:rgba(233,241,236,.7);font-size:13px}
+.mlist .own{color:rgba(233,241,236,.7)}
+.msaved{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.svd{position:relative;flex:0 0 72px}
+.svd>button:first-child{width:72px;height:112px;border:0;border-radius:12px;background:#f3f1ea;padding:6px}
+.svd img{width:100%;height:100%;object-fit:contain}
+.svd .rmv{position:absolute;right:3px;top:3px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:#111412;font-size:11px;padding:0}
+.shot img[src^="blob:"]{padding:9%}
+.look .shot img{padding:22px 0 104px}
+.pick .shot img[src^="blob:"]{padding:6%}
+.mix-mode #stage,.mix-mode #turnRow,.mix-mode .mrow{display:none!important}
 /* photo try-on */
 .viewsw{background:rgba(255,255,255,.1);border-color:rgba(233,241,236,.2);justify-self:start}
 .viewsw button{color:var(--on-forest)}
@@ -383,6 +417,8 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   /* phones: only the model view stays pinned while the outfit controls scroll past underneath it */
   .stagebox{display:contents}
   .stage,.pstage{position:sticky;top:10px;z-index:5;box-shadow:0 -14px 0 12px var(--forest)}
+  .mstage{height:min(172vw,78vh)}
+  .mxctl{left:8px;right:8px}
   .stage{height:42vh}
   .turn label,.turn input,.palette{display:none}
   .stagebox{gap:8px}
@@ -563,7 +599,7 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
     </g></svg>
     <span class="k">The fitting room</span>
     <h2><span class="w"><span>Try</span></span> <span class="w"><span>it</span></span> <span class="w"><span>on</span></span> <span class="w"><span><em>first.</em></span></span></h2>
-    <p class="sub">Mix any piece with clothes you already own, on a 3D model you can turn around.</p></div>
+    <p class="sub">Mix any piece with clothes you already own, laid out flat so you can see how it goes together.</p></div>
   </section>
   <section class="sc sc5"><div>
     <div class="logo5" aria-label="MAKA"><span>M</span><span>A</span><span>K</span><span>A</span><span>.</span></div>
@@ -603,11 +639,11 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
       <p class="eyebrow">Malaysian streetwear · First batch</p>
       <h1 id="hh" style="margin-top:14px"></h1>
       <p class="lead" id="hp"></p>
-      <div class="cta"><a class="btn pri" href="#drop">Shop the drop</a><a class="btn" href="#fitting"><svg class="ic"><use href="#i-cube"/></svg>Try it on in 3D</a></div>
+      <div class="cta"><a class="btn pri" href="#drop">Shop the drop</a><a class="btn" href="#fitting">Mix &amp; match an outfit</a></div>
       <div class="stats" id="stats"></div>
     </div>
     <div class="look">
-      <div class="shot loading" data-shot="hero" role="img" aria-label="Model wearing the look listed below"></div>
+      <div class="shot loading" data-shot="hero" role="img" aria-label="The outfit listed below"></div>
       <span class="badge">Shop the look</span>
       <div class="tags" id="lookTags"></div>
     </div>
@@ -627,11 +663,17 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   </div></section>
 
   <section id="fitting" style="padding-top:8px"><div class="fit">
-    <div class="sh"><div><p class="eyebrow">Try before you buy</p><h2>The fitting room</h2><p>Put any piece on the model next to clothes you already own. Turn it around in 3D, or switch to 2D and zoom in on the fabric.</p></div>
+    <div class="sh"><div><p class="eyebrow">Try before you buy</p><h2>The fitting room</h2><p>Swipe each row to swap a piece, next to clothes you already own. Like one? Lock it and shuffle the rest.</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold sm" id="tryBag">Try on my bag</button><button class="btn ghost sm" id="resetStudio">Reset</button></div></div>
     <div class="studio">
       <div class="stagebox">
-        <div class="seg viewsw" id="viewSw" role="group" aria-label="Fitting room view" hidden><button id="vPhoto" aria-pressed="true">Real photo (AI)</button><button id="v3d" aria-pressed="false">3D model</button></div>
+        <div class="seg viewsw" id="viewSw" role="group" aria-label="Fitting room view"><button id="vMix" aria-pressed="true">Mix &amp; match</button><button id="vPhoto" aria-pressed="false" hidden>On a person (AI)</button><button id="v3d" aria-pressed="false">3D model</button></div>
+        <div class="mstage" id="mstage" role="group" aria-label="Your outfit"></div>
+        <div class="mbar" id="mbar">
+          <div class="mbtn"><button class="btn gold" id="mbag">Add outfit to bag</button><button class="btn ghost" id="mshuffle">Shuffle</button><button class="btn ghost" id="msave">Save</button></div>
+          <ul class="mlist" id="mlist"></ul>
+          <div class="msaved" id="msaved" aria-label="Saved outfits" hidden></div>
+        </div>
         <div class="pstage" id="pstage" hidden>
           <img id="pimg" alt="">
           <div class="pbusy" id="pbusy" hidden><span class="spin"></span><b id="pbusyT">Dressing the model…</b><small>This takes about 15–40 seconds.</small></div>
@@ -667,7 +709,7 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   </div></section>
 
   <section id="marketplace"><div class="wrap">
-    <div class="sh"><div><p class="eyebrow">Marketplace</p><h2>Shop local labels</h2><p>Independent Malaysian brands in one place. Every piece can go straight onto the model.</p></div></div>
+    <div class="sh"><div><p class="eyebrow">Marketplace</p><h2>Shop local labels</h2><p>Independent Malaysian brands in one place. Every piece can go straight into your outfit.</p></div></div>
     <div class="shop">
       <aside class="filters" aria-label="Filters">
         <div class="fg"><h3>Category</h3><div id="fCats"></div></div>
@@ -702,7 +744,7 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   </div></section>
 
   <section id="story"><div class="wrap story">
-    <div class="shot loading" data-shot="story" role="img" aria-label="Model from behind in the Pasar Malam Shirt"></div>
+    <div class="shot loading" data-shot="story" role="img" aria-label="An outfit with the Pasar Malam Shirt"></div>
     <div><p class="eyebrow">Story</p><h2 id="sh" style="margin-top:10px"></h2><div id="sp"></div><button class="btn pri" id="storyBtn" style="margin-top:22px">▶ Watch how we started</button></div>
   </div></section>
 
