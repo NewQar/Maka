@@ -45,7 +45,7 @@ for side, sg in (('R', 1), ('L', -1)):
     for _ in range(3): ht = (np.roll(ht, 1) + 2 * ht + np.roll(ht, -1)) / 4
     fa = (th + np.pi) / (2 * np.pi) * nb_ - 0.5; i0 = np.floor(fa).astype(int) % nb_; fr = fa - np.floor(fa)
     hloc = ht[i0] * (1 - fr) + ht[(i0 + 1) % nb_] * fr; Tm = ht.mean()
-    t = np.where(t > t0, t0 + (t - t0) * (Tm - t0) / np.maximum(hloc - t0, 1e-3), t)
+    t = np.where(t > t0, t0 + (t - t0) * (Tm - t0) / np.maximum(hloc - t0, 0.03), t)
     t_hem = np.percentile(t, 99.5); hem = idx[t > t_hem - 0.012]
     hemR = np.linalg.norm(rad[t > t_hem - 0.012], axis=1).mean()
     band = 0.03

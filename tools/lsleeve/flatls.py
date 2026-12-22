@@ -2,6 +2,8 @@
 import numpy as np, json, sys
 from PIL import Image
 from glbtool import load, acc
+import os
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 src, out = sys.argv[1], sys.argv[2]; PXM = 1000; SS = 2
 js, b = load(src); pr = js['meshes'][0]['primitives'][0]; at = pr['attributes']
 V = acc(js, b, at['POSITION']); F = acc(js, b, pr['indices']).reshape(-1, 3).astype(int)
@@ -45,7 +47,7 @@ def down(a): return a.reshape(H // SS, SS, W // SS, SS).mean((1, 3))
 H2, W2 = H // SS * SS, W // SS * SS; Lb, Sb, Ab = Lb[:H2, :W2], Sb[:H2, :W2], Ab[:H2, :W2]; H, W = H2, W2
 al = down(Ab); Lw = down(Lb * Ab) / np.maximum(al, 1e-6); Sw = down(Sb * Ab) / np.maximum(al, 1e-6)
 # match the brightness of the existing classic tee picture
-ref = np.asarray(Image.open('/home/claude/maka/public/flat/tee-classic.webp').convert('L'), float); rh, rw = ref.shape[0] // 2, ref.shape[1] // 2
+ref = np.asarray(Image.open(os.path.join(REPO, 'public', 'flat', 'tee-classic.webp')).convert('L'), float); rh, rw = ref.shape[0] // 2, ref.shape[1] // 2
 rl, ra = ref[:rh, :rw], ref[rh:, rw:]; target = np.median(rl[ra > 230])
 cur = np.median((np.clip(Lw, 0, 1) ** (1 / 2.2) * 255)[al > 0.9]); Lw = Lw * (target / cur) ** 2.2
 # carry colour a little past the outline

@@ -142,7 +142,8 @@ export async function seed() {
   if (process.env.VERCEL_ENV !== 'preview' && !(await row("SELECT v FROM meta WHERE k = 'lstee_v1'"))) {
     const { PRODUCTS } = await import('./public/data.js'); const src = PRODUCTS.find(p => p.id === 'svg-double-sleeve');
     const r = await row('SELECT data FROM products WHERE id = ?', 'svg-double-sleeve');
-    if (src && r) { const d = JSON.parse(r.data); if (d.style === 'tee') { d.style = 'lstee'; d.desc = src.desc; await run('UPDATE products SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(d), 'svg-double-sleeve'); } }
+    if (src && r) { const d = JSON.parse(r.data); if (d.style === 'tee') { d.style = 'lstee'; if (/no long-sleeve tee shape yet/.test(d.desc || '')) d.desc = src.desc;   // the admin's own wording stays
+      await run('UPDATE products SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(d), 'svg-double-sleeve'); } }
     await run("INSERT OR IGNORE INTO meta (k, v) VALUES ('lstee_v1', '1')");
   }
   // The admin account follows ADMIN_EMAIL / ADMIN_PASSWORD. Whenever ADMIN_PASSWORD changes on the host,

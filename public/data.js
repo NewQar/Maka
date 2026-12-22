@@ -76,9 +76,9 @@ export const BRANDS = [
 
 /* ---------- 4. PRODUCTS ----------
    cat: Shirts | Jackets | Pants | Hats
-   style (3D shape): tee, longsleeve, hoodie, coach, biker, straight, wide, relaxed, shorts, cap, fitted, bucket
+   style (3D shape): tee, lstee (long-sleeve tee), longsleeve, hoodie, coach, biker, straight, wide, relaxed, shorts, cap, fitted, bucket
    fabric: jersey, linen, fleece, nylon, cord, denim, twill, canvas, leather
-   colors: [name, hex, soldOut?]   was: old price   best: show in Best sellers
+   colors: [name, hex, soldOut?, pattern image id?]   patternCm: width of one pattern tile   was: old price   best: show in Best sellers
    decal: MAKA's own prints (rebung, malam, tumpal) or 'pocket'. Other labels' artwork is not drawn. */
 export const PRODUCTS = [
   { id: 'rebung', brand: 'maka', cat: 'Shirts', style: 'tee', fabric: 'jersey', decal: 'rebung', name: 'Rebung Tee', price: 129, was: 162, best: 1,

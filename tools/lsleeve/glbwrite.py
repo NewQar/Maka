@@ -9,9 +9,8 @@ def save(path, js, bin_):
         f.write(struct.pack('<II', len(b), 0x004E4942)); f.write(b)
 def set_positions(js, bin_, acc_i, V):
     a = js['accessors'][acc_i]; bv = js['bufferViews'][a['bufferView']]
-    assert a['componentType'] == 5126 and a['type'] == 'VEC3' and not bv.get('byteStride') in (None, 0, 12) is False
+    assert a['componentType'] == 5126 and a['type'] == 'VEC3'
     start = bv.get('byteOffset', 0) + a.get('byteOffset', 0); stride = bv.get('byteStride', 12) or 12
-    arr = np.frombuffer(bin_, np.uint8)  # view
     buf = bytearray(bin_)
     V32 = V.astype(np.float32)
     if stride == 12: buf[start:start + 12 * len(V)] = V32.tobytes()
