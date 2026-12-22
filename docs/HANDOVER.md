@@ -54,15 +54,15 @@ A Malaysian streetwear brand plus a marketplace for local labels. It represents 
 
 **The model** is a rigged mannequin with 19 bones (hips, spine, chest, neck, head, and clav/upper/fore/hand/thigh/shin/foot for R and L). There are two figures:
 - **Tall** (1.90 m): `public/models/mannequin-rigged.glb`. Used for **Man**.
-- **Petite** (1.75 m): `mannequin-petite.glb`. Smaller and feminine (narrower shoulders, waist and arms, softer chest, gentle bust). Used for **Woman** and for **Woman + hijab**, where the hijab is the old engine's hijab moved onto her head.
+- **Petite** (1.75 m): `mannequin-petite.glb`. A real female figure since 22 Dec 2026: the same faceless mannequin fitted onto female proportions (`tools/rig/female.py`, using MakeHuman's CC0 body shape only). Awi rejected the old one, which was the male body scaled down. Used for **Woman** and for **Woman + hijab**, where the hijab is the old engine's hijab moved onto her head.
 
 **The garments** are real CLO / Style3D garment files that were **draped with Blender's cloth simulation**, one version for each figure:
 
 | Shop style | File (Tall: `-made`, Petite: `-petite`) | Notes |
 |---|---|---|
-| tee (boxy, default) | `tee-clo-*` | CLO oversized tee. Awi prefers the real CLO garments. |
+| tee (boxy, default) | `tee-clo-*` | CLO oversized tee on Tall. On Petite it is a boxier cut of the Classic CLO tee, because the oversized file drapes ragged. |
 | tee, classic / slim / regular fit | `tee-classic-*` | |
-| hoodie | `hoodie-clo-down-*` on Tall; **knit hoodie** on Petite | The CLO hoodie draped poorly on Petite, so Petite shows the knit hoodie instead. |
+| hoodie | `hoodie-clo-down-*` on Tall; **knit hoodie** on Petite | Petite has no CLO hoodie; she wears the knit hoodie instead. |
 | knit hoodie | `hoodie-knit-*` | Awi's favourite. On Petite it's at its **original size**: the file was made for a smaller, feminine person. On Tall it's 17% bigger. Its texture is its own 2048px pattern atlas with brown aglets (`knit-detail.jpg`, `knit-normal.jpg`), and its pattern sheet is `pattern-knit-hoodie.png`. |
 | straight / wide / relaxed / denim pants | `pants-*` | |
 | shorts | `shorts-*` | The pants cut above the knee (`tools/drape/shorts.py`). |
@@ -94,7 +94,8 @@ Everything runs **on your side** in Python. Awi never needs Blender.
   ```
   `tools/data/rig.npz` (Tall) and `rig-petite.npz` hold the body, faces, skin weights and joints. `gutil.py` loads the rig named by `RIG=` (default Tall). `petite.py` rebuilds Petite from Tall.
 - **Source garment files** are on Awi's PC in `C:\Users\yusuf.alqardhawi\Downloads\MAKA 3D Assets` (Hoodie2/Hi_Hoodie.obj, Hi_T-shirt.obj, Pants/GLTF.zip, the knit hoodie zip and its textures, and the Oversizedshirt CLO files). Get them through the desktop bridge (`device_stage_files`) when the chat is linked to his PC. Otherwise ask him to attach them. The knit hoodie's cleaned source is already saved as `tools/data/hoodie-knit_s.glb`.
-- **Steps for one garment** (`tools/drape`):
+- **Newer and better: `tools/drape/drape2.py`** (`prep`, `sim`, `post`; run `sim` in the background, 3 to 5 minutes each). It lowers the arms during the simulation so armholes fold naturally, sews seams, and melts the pants' outline into the body so hems don't catch. Do `pants` first. `oversized-source.py` pulls the outer layer out of the oversized tee file. The top of a woman's garment needs a wider grade for her hips. `public/underlayer.js` hides the part of the pants a top covers.
+- **Older steps for one garment** (`tools/drape`):
   1. `prep.py <name> <abd|auto> <fwd> <shoulderFwd> <shrink>` loads the garment, sews its seams (`seams.py`), poses the arms into the sleeves (`auto` searches for the best pose), and makes a slim "start" body that sits fully inside the cloth.
      - Env vars: `FIG=petite RIG=/tmp/rig/rig-petite.npz`, `GRADE=x,y,z` (resize), `DY` (move up/down).
      - For carrying a Tall garment over to Petite: `SRC=transfer`, plus `INFL` (start a bit off the body), `HULL=1` (bridge hollows), `STRAIGHT=0` (keep the elbows bent).
@@ -116,7 +117,7 @@ Everything runs **on your side** in Python. Awi never needs Blender.
 
 ## 7. Known issues and what's next
 
-1. **Petite tees and the CLO hoodie** were carried over from Tall, so they show the chest shape a bit too much and have small crumples. A tiny dark spot on the Classic tee's back is still to check. Better: drape each one from its **original file** on Petite, as was done for the knit hoodie (`SRC=raw`, `GRADE` to size, `auto` arm pose).
+1. **The woman (Petite) is done** (22 Dec 2026): new figure, and tees, knit hoodie, pants and shorts draped again with `tools/drape/drape2.py`. Still to do: drape the **man's** tees and CLO hoodie the same way (`FIG=tall`), which should clear his ragged armholes and the white rings. Faint marks remain around the inside neck patch of her tees and along the knit hoodie's seams.
 2. **Jackets and long sleeves:** on hold until Awi provides garment files. Each one then needs draping on both figures and an entry in `topAsset` in `wardrobe3d.js`.
 3. Hats and shoes are still drawn pieces; real 3D files could replace them later.
 4. The fitting room has no cloth-sway physics (only `/motion` does). Optional.

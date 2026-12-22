@@ -205,8 +205,7 @@ const topColor = { c: '#ece8de' };
 const FIGS = { tall: { file: 'mannequin-rigged', suffix: 'made' }, petite: { file: 'mannequin-petite', suffix: 'petite' } };
 let FIG = 'tall'; const mans = {}, CUR = { top: 'tee-clo', bottom: 'pants' };
 // a garment draped with the arms in a set pose brings that pose with it (radians, per figure)
-const BASEPOSE = { tall: { 'hoodie-knit': { upperR: [-0.192, 0, -0.1047], upperL: [-0.192, 0, 0.1047], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } },
-  petite: { 'hoodie-knit': { upperR: [-0.1745, 0, -0.0698], upperL: [-0.1745, 0, 0.0698], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } } };
+const BASEPOSE = { tall: { 'hoodie-knit': { upperR: [-0.192, 0, -0.1047], upperL: [-0.192, 0, 0.1047], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } } };
 let basePose = {};
 async function setBody(name) { basePose = (BASEPOSE[FIG] || {})[name] || {}; }
 async function loadFig(f) {
@@ -226,6 +225,7 @@ async function setFig(f) {
 function tuck() { const t = SLOT.top, b = SLOT.bottom; if (b) { b.userData.full = b.userData.full || b.geometry; b.geometry = t ? tuckUnder(b.userData.full, t.geometry) : b.userData.full; } }
 async function wear(slot, name) { await wearPiece(slot, name); tuck(); }
 async function wearPiece(slot, name) {
+  if (FIG === 'petite' && /^hoodie-clo/.test(name)) name = 'hoodie-knit';   // her hoodie is the knit one
   CUR[slot] = name; if (slot === 'top') { await setBody(name); const pb = document.getElementById('patBtn'); pb.hidden = name !== 'hoodie-knit'; if (pb.hidden) { document.getElementById('pat').hidden = true; pb.setAttribute('aria-pressed', 'false'); } }
   if (SLOT[slot]) { SLOT[slot].parent && SLOT[slot].parent.remove(SLOT[slot]); SLOT[slot] = null; }
   if (name === 'none') return;

@@ -3,7 +3,10 @@ import sys; sys.path.insert(0,'/tmp/rig'); sys.path.insert(0,'/tmp/sim')
 import numpy as np, trimesh, scipy.sparse as sp
 from scipy.spatial import cKDTree
 from collections import defaultdict
-from fit2 import body_field
+try: from fit2 import body_field
+except ImportError:   # helper from an older session: dense points on the body, with their normals
+    def body_field(V,F,n):
+        m=trimesh.Trimesh(V,F,process=False); p,f=trimesh.sample.sample_surface(m,n,seed=1); return cKDTree(p),p,m.face_normals[f]
 import os; R=np.load(os.environ.get('RIG','/tmp/rig/rig.npz')); V=R['V'].astype(float); F=R['F']; J=R['J']; W=R['W']; H=R['H']; names=list(R['names']); parents=list(R['parents'])
 x,y,z=V[:,0],V[:,1],V[:,2]
 BODY=trimesh.Trimesh(V,F,process=False); BN=BODY.vertex_normals

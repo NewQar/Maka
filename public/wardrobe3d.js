@@ -11,16 +11,15 @@ import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 // head and feet of each mannequin (metres), measured from tools/rig/rig*.npz
 const FIGS = {
   man: { file: 'mannequin-rigged', suf: 'made', head: { top: 1.903, w: 0.169, dz: 0.03 }, foot: { len: 0.275, x: 0.166, z: 0.035 } },
-  woman: { file: 'mannequin-petite', suf: 'petite', head: { top: 1.751, w: 0.156, dz: 0.028 }, foot: { len: 0.253, x: 0.152, z: 0.032 } }
+  woman: { file: 'mannequin-petite', suf: 'petite', head: { top: 1.752, w: 0.145, dz: 0.0565 }, foot: { len: 0.238, x: 0.171, z: 0.035 } }
 };
 const figKey = f => (f === 'man' ? 'man' : 'woman');
-export const figHeight = f => (figKey(f) === 'man' ? 1.903 : 1.751);
+export const figHeight = f => (figKey(f) === 'man' ? 1.903 : 1.752);
 
 // a garment draped with the arms in a set pose brings that pose with it (radians)
 const BASEPOSE = {
-  man: { 'hoodie-knit': { upperR: [-0.192, 0, -0.1047], upperL: [-0.192, 0, 0.1047], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } },
-  woman: { 'hoodie-knit': { upperR: [-0.1745, 0, -0.0698], upperL: [-0.1745, 0, 0.0698], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } }
-};
+  man: { 'hoodie-knit': { upperR: [-0.192, 0, -0.1047], upperL: [-0.192, 0, 0.1047], clavR: [0, -0.2094, 0], clavL: [0, 0.2094, 0], foreR: [0.4051, 0.1018, 0.0545], foreL: [0.4051, -0.1018, -0.0545] } }
+};   // the woman's clothes are settled with her arms already down, so she needs no set pose
 
 // which draped garment stands in for a product style (null = not draped yet)
 export function topAsset(style, p, variant, fig) {
