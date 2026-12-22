@@ -217,7 +217,9 @@ const labelCard = b => {
 };
 const member = m => `<div class="mem"><div class="av">${esc(m.name.split(' ').map(w => w[0]).join(''))}</div><h4>${esc(m.name)}</h4><p>${esc(m.role)}</p></div>`;
 function buildPage() {
-  $('#ann').textContent = SETTINGS.announce;
+  const annEnd = SETTINGS.announceUntil ? new Date(SETTINGS.announceUntil + 'T23:59:59+08:00') : null;
+  const annOn = !!SETTINGS.announce && !(annEnd && Date.now() > annEnd);   // an offer that has ended stops showing
+  $('#ann').textContent = annOn ? SETTINGS.announce : ''; $('#ann').hidden = !annOn;
   $('#hh').innerHTML = 'Quiet streetwear, <em>rooted in Malaysia.</em>';
   $('#hp').textContent = PAGE.hero.subtitle + ' Shop our first batch and the best local labels, then try everything on in 3D before you buy.';
   $('#stats').innerHTML = `<div><b>${BRANDS.length}</b><span>local labels</span></div><div><b>${PRODUCTS.length}</b><span>pieces</span></div><div><b>3D</b><span>fitting room</span></div>`;
