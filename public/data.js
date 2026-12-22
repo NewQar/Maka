@@ -99,8 +99,8 @@ export const PRODUCTS = [
   { id: 'svg-wip-tee', brand: 'svg', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: 'Studios WIP Essential Tee', price: 179, best: 1,
     colors: [['Black', '#1b1b1d'], ['White', '#f1f0eb'], ['Brown', '#5a4232'], ['Pink', '#e3b8bd']],
     desc: 'Everyday tee from the SVG Worldwide Fall/Winter 2026 collection. The picture shows the cut only, without the print.', url: 'https://savageworldwide.com.my/products/studios-wip-essential-tee-black' },
-  { id: 'svg-double-sleeve', brand: 'svg', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: 'Distressed Double Sleeve Tee', price: 249,
-    colors: [['Black', '#1b1b1d'], ['Acid Wash', '#6f7072', 1, 'd12f4fdcb34680124fe7ba1a']], patternCm: 30, desc: 'Boxy heavyweight tee with layered waffle sleeves and a distressed finish. MAKA has no long-sleeve tee shape yet, so the picture shows the boxy body and colour, without the sleeves or embroidery.', url: 'https://savageworldwide.com.my/products/distressed-double-sleeve-tee-black' },
+  { id: 'svg-double-sleeve', brand: 'svg', cat: 'Shirts', style: 'lstee', fabric: 'jersey', name: 'Distressed Double Sleeve Tee', price: 249,
+    colors: [['Black', '#1b1b1d'], ['Acid Wash', '#6f7072', 1, 'd12f4fdcb34680124fe7ba1a']], patternCm: 30, desc: 'Boxy heavyweight tee with layered waffle sleeves and a distressed finish. The picture shows the long-sleeve cut and colour, without the waffle layer or embroidery.', url: 'https://savageworldwide.com.my/products/distressed-double-sleeve-tee-black' },
   { id: 'svg-weave-leather', brand: 'svg', cat: 'Jackets', style: 'coach', fabric: 'leather', name: 'Weave Leather Jacket', price: 649,
     colors: [['Black', '#151515', 0, 'c1ae7a87c4b1cd42cb2dd1ad']], patternCm: 10, desc: 'PU leather jacket with a woven texture, collar and button front, from the Fall/Winter 2026 collection. The picture shows the cut and weave, without the embroidery.', url: 'https://savageworldwide.com.my/products/weave-leather-jacket-black' },
   { id: 'svg-cargo', brand: 'svg', cat: 'Pants', style: 'wide', fabric: 'canvas', name: 'Astral Cargo Pants V2', price: 389, best: 1,
@@ -186,7 +186,7 @@ export const PAGE = {
 /* ---------- 6. FITTING ROOM: clothes a shopper already owns ---------- */
 export const STYLES = {
   hat: [['cap', 'Cap', 'twill'], ['bucket', 'Bucket hat', 'canvas']],
-  top: [['tee', 'Boxy tee', 'jersey'], ['tee-classic', 'Classic tee', 'jersey'], ['hoodie', 'Hoodie', 'fleece'], ['knit', 'Knit hoodie', 'knit'], ['longsleeve', 'Overshirt', 'linen'], ['longsleeve-denim', 'Denim jacket', 'denim'], ['biker', 'Leather jacket', 'leather']],
+  top: [['tee', 'Boxy tee', 'jersey'], ['tee-classic', 'Classic tee', 'jersey'], ['lstee', 'Long-sleeve tee', 'jersey'], ['hoodie', 'Hoodie', 'fleece'], ['knit', 'Knit hoodie', 'knit'], ['longsleeve', 'Overshirt', 'linen'], ['longsleeve-denim', 'Denim jacket', 'denim'], ['biker', 'Leather jacket', 'leather']],
   bottom: [['straight', 'Straight pants', 'twill'], ['wide', 'Wide pants', 'canvas'], ['straight-denim', 'Jeans', 'denim'], ['shorts', 'Shorts', 'twill']],
   shoes: [['sneaker', 'Sneakers', 'leather']]
 };

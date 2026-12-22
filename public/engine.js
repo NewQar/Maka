@@ -422,7 +422,7 @@ function tops(style, color, kind, product) {
   const lining = coach ? fabric((product && product.lining) || '#4a4a48', 'satin', { side: THREE.BackSide }) : null;
   // the lining is a child of each outer piece, so it moves with it (sleeve heads, collars)
   const add = geo => { const x = new THREE.Mesh(geo, m); x.castShadow = x.receiveShadow = true; g.add(x); if (lining && geo.type !== 'TorusGeometry') x.add(new THREE.Mesh(geo, lining)); return x; };
-  const hood = style === 'hoodie' || coach, ls = style === 'longsleeve';
+  const hood = style === 'hoodie' || coach, ls = style === 'longsleeve' || style === 'lstee';
   let yb = coach ? 0.8 : hood ? 0.82 : 0.845; const yt = hood ? 1.494 : 1.486;
   let rows = coach
     ? [[0.8, 0.21, 0.146], [0.84, 0.226, 0.158], [1.1, 0.224, 0.156], [1.28, 0.226, 0.156], [1.36, 0.238, 0.146], [1.40, 0.238, 0.136], [1.445, 0.206, 0.118], [1.474, 0.142, 0.098], [1.494, 0.094, 0.084]]

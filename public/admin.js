@@ -80,7 +80,7 @@ $('#addPiece').onclick = () => openEditor(null);
 
 /* ---------- editor ---------- */
 const STYLE_OPTS = {
-  Shirts: [['tee', 'T-shirt'], ['longsleeve', 'Long sleeve / shirt'], ['hoodie', 'Hoodie']],
+  Shirts: [['tee', 'T-shirt'], ['lstee', 'Long-sleeve tee'], ['longsleeve', 'Long sleeve / shirt'], ['hoodie', 'Hoodie']],
   Jackets: [['coach', 'Coach jacket'], ['hoodie', 'Hoodie / zip'], ['longsleeve', 'Overshirt'], ['biker', 'Leather biker jacket']],
   Pants: [['straight', 'Straight'], ['wide', 'Wide / cargo'], ['relaxed', 'Relaxed work pant'], ['shorts', 'Shorts']],
   Hats: [['cap', 'Curved cap'], ['fitted', 'Fitted, flat brim'], ['bucket', 'Bucket hat']]
