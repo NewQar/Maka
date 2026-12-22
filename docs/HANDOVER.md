@@ -1,0 +1,127 @@
+# MAKA: handover for the next Claude
+
+Written 22 Dec 2026 at the end of a long chat with Awi. It holds everything you need to carry on, so you don't have to read that chat.
+Read this file first. Then read `README.md` (how to run, deploy and use the admin), and only after that the code.
+
+---
+
+## 1. Who you're working with
+
+- **Awi** (Yusuf Al-Qardhawi), based in Malaysia (UTC+8). He's the founder and designer of MAKA, and Lead Designer at Chetak Studio. He sees himself as an artist at heart.
+- **How he talks:** casual, short, direct, often from his phone. Answer in **plain English, no jargon**, and keep replies short. Lead with the result and use a short list when it helps.
+- **How he judges work:** by looking at it. Always render a screenshot of your change and send it. Don't describe what you *think* it looks like. He's picky about realism: fabric that looks plastic, holes, body poking through cloth, odd folds ("looks like gills") all get rejected.
+- **He wants things done, not offered.** When the next step is clear, do it, push it live and show the result. Ask only when a wrong guess would waste a lot of work.
+
+### Standing rules
+- Never type or handle his passwords, API keys or tokens. He enters them himself, for example in Vercel's environment variables.
+- Don't copy other brands' photos or artwork. Don't use `maka1.png` (a celebrity photo).
+- Hosting is on **Vercel Hobby**, which is non-commercial. Mention this before real sales start; they'll need the Pro plan or another host.
+- The real labels listed in the shop (The Cap City, SVG Worldwide, etc.) need their permission before a public launch.
+- He doesn't have Blender and won't install it. Blender runs on *your* side (see §5).
+- Git commits end with the attribution lines your environment gives you.
+
+---
+
+## 2. What MAKA is
+
+A Malaysian streetwear brand plus a marketplace for local labels. It represents Southeast Asia, starting in Malaysia, and shows Malay, Chinese and Indian identity without shouting it.
+- **Partners:** **Chetak Studio** (print and manufacturing: Haziq and Syafiqah co-founders, Elly sales, Tom/Pijol/Din designers, Qardhawi lead designer) and **Riwayat** (media partner: Naim Rudy and Ammar Riwayat co-founders, Irman lawyer, Qardhawi; TikTok @riwayatkitaaa).
+- **Plans he has mentioned:** a first batch of about 200 pieces, an investor round, a live site with payments and shipping by March 2027, and profit in 2027.
+
+---
+
+## 3. The website
+
+| | |
+|---|---|
+| Live | https://maka-delta.vercel.app |
+| Repo | GitHub **NewQar/Maka**, branch `main`. Every push to `main` deploys to Vercel automatically. |
+| Vercel | team `team_zA6Pg4FCf2OVJkcFH89ch8t4`, project `maka`. You can check deploys with the Vercel connector. |
+| Stack | Node + Express (`server.js`), libSQL/Turso database (`db.js`), and plain HTML/JS with three.js r160 served from `public/three/` (no build step). |
+| AI photo try-on | `tryon.js` tries Gemini (free) first, then OpenRouter image models, then FASHN. Limits: 1 for guests, 3 per 5 hours with an account. The RM2/day pass has only a *preview* checkout. Env vars are listed at the top of `tryon.js`. Test with `TRYON_MOCK=1`. |
+
+### Pages and features
+- `/` is the shop (`index.html`, `app.js`, `data.js`). It has the hero "Shop the look", category tiles, the first batch, the **fitting room**, the bag, the brand story with animation, the Riwayat and Chetak team sections and the Riwayat TikTok posts. The marketplace scrolls sideways on mobile.
+- **Fitting room** (`app.js` → `wardrobe3d.js`): pick a hat, top, bottoms and shoes from "Mine" (clothes you own) or "Shop". There are 2D and 3D views, a "Real photo (AI)" view, figures Man / Woman / Woman with hijab, and skin tones.
+- `/kota` is the Kota Map (`kota.js`, `kota-geo.js`). `/budaya` is the 3D Malaysian culture page (`budaya*.js`). The intro and story animations are in `intro.*`, `fx.*` and `ourstory.js`.
+- `/admin` is the admin (`admin.html`, `admin.js`): pieces, labels, graphics (front/back/side artwork placed in cm), AI model photos and people.
+- `/motion` is the **3D lab page** (`motion.html`). It tests garments on the moving mannequin with cloth-sway physics, Still/Idle, the Tall/Petite switch and the knit hoodie's "Pattern pieces" sheet. Add `?clean=1` to hide the UI for screenshots.
+- `/lab` is older test work (`lab.html`, `tools/fit3d`).
+
+---
+
+## 4. The 3D fitting room as it stands now
+
+**The model** is a rigged mannequin with 19 bones (hips, spine, chest, neck, head, and clav/upper/fore/hand/thigh/shin/foot for R and L). There are two figures:
+- **Tall** (1.90 m): `public/models/mannequin-rigged.glb`. Used for **Man**.
+- **Petite** (1.75 m): `mannequin-petite.glb`. Smaller and feminine (narrower shoulders, waist and arms, softer chest, gentle bust). Used for **Woman** and for **Woman + hijab**, where the hijab is the old engine's hijab moved onto her head.
+
+**The garments** are real CLO / Style3D garment files that were **draped with Blender's cloth simulation**, one version for each figure:
+
+| Shop style | File (Tall: `-made`, Petite: `-petite`) | Notes |
+|---|---|---|
+| tee (boxy, default) | `tee-clo-*` | CLO oversized tee. Awi prefers the real CLO garments. |
+| tee, classic / slim / regular fit | `tee-classic-*` | |
+| hoodie | `hoodie-clo-down-*` on Tall; **knit hoodie** on Petite | The CLO hoodie draped poorly on Petite, so Petite shows the knit hoodie instead. |
+| knit hoodie | `hoodie-knit-*` | Awi's favourite. On Petite it's at its **original size**: the file was made for a smaller, feminine person. On Tall it's 17% bigger. Its texture is its own 2048px pattern atlas with brown aglets (`knit-detail.jpg`, `knit-normal.jpg`), and its pattern sheet is `pattern-knit-hoodie.png`. |
+| straight / wide / relaxed / denim pants | `pants-*` | |
+| shorts | `shorts-*` | The pants cut above the knee (`tools/drape/shorts.py`). |
+| hats, shoes | (old drawn engine) | Fitted to the mannequin's head and feet in `wardrobe3d.js` (`onHead`, `onFeet`). |
+| **long sleeve, coach jacket** | none, **on hold** | The slot stays empty and a note appears under the model. Awi agreed jackets can wait. |
+
+**Arm pose:** a garment draped with the arms in a set pose brings that pose with it (`BASEPOSE` in `wardrobe3d.js` and `motion.html`). The knit hoodie has one: arms slightly forward with straight elbows.
+
+**Still pictures:** the hero, collection and story pictures, the product cards and the AI try-on piece pictures are rendered on a *private copy* of the mannequin (`new Wardrobe3D(group, {clone:true})` in `app.js`: `makeShot`, `draped`, `garmentShot`, run one at a time through `withShot`). Pieces that aren't draped (jackets, long sleeves, hats) still use the drawn engine (`engine.js`).
+
+**Uploaded artwork:** front, back and side graphics are projected onto the draped tee with `DecalGeometry`. Sleeve prints aren't supported yet. Patterned colours (for example batik plaid) are projected flat from the front (`withPattern`).
+
+Gotchas already fixed (don't bring them back):
+- Garments must **not receive shadows**. Two-sided cloth shadowing itself shows up as blotches.
+- If a `.glb` has no normals, compute them, or it renders black.
+- Bind garments to the figure's own bones: `new THREE.Skeleton(fig.body.skeleton.bones, garment.skeleton.boneInverses)`.
+
+---
+
+## 5. How garments are made (the drape pipeline)
+
+Everything runs **on your side** in Python. Awi never needs Blender.
+- `pip install bpy trimesh scipy pillow --break-system-packages` (bpy is real Blender, v5.x, headless). Also `npm i obj2gltf gltfpack` in a scratch folder.
+- **Run the scripts from `/tmp/rig` and `/tmp/drape`, because they use those paths.** Restore them first:
+  ```bash
+  mkdir -p /tmp/rig /tmp/drape /tmp/m3d
+  cp tools/rig/*.py /tmp/rig/ && cp tools/drape/*.py tools/drape/*.sh /tmp/drape/
+  cp tools/data/rig.npz tools/data/rig-petite.npz tools/data/hoodie-knit_s.glb /tmp/rig/ && cp tools/data/mannequin.glb /tmp/m3d/
+  ```
+  `tools/data/rig.npz` (Tall) and `rig-petite.npz` hold the body, faces, skin weights and joints. `gutil.py` loads the rig named by `RIG=` (default Tall). `petite.py` rebuilds Petite from Tall.
+- **Source garment files** are on Awi's PC in `C:\Users\yusuf.alqardhawi\Downloads\MAKA 3D Assets` (Hoodie2/Hi_Hoodie.obj, Hi_T-shirt.obj, Pants/GLTF.zip, the knit hoodie zip and its textures, and the Oversizedshirt CLO files). Get them through the desktop bridge (`device_stage_files`) when the chat is linked to his PC. Otherwise ask him to attach them. The knit hoodie's cleaned source is already saved as `tools/data/hoodie-knit_s.glb`.
+- **Steps for one garment** (`tools/drape`):
+  1. `prep.py <name> <abd|auto> <fwd> <shoulderFwd> <shrink>` loads the garment, sews its seams (`seams.py`), poses the arms into the sleeves (`auto` searches for the best pose), and makes a slim "start" body that sits fully inside the cloth.
+     - Env vars: `FIG=petite RIG=/tmp/rig/rig-petite.npz`, `GRADE=x,y,z` (resize), `DY` (move up/down).
+     - For carrying a Tall garment over to Petite: `SRC=transfer`, plus `INFL` (start a bit off the body), `HULL=1` (bridge hollows), `STRAIGHT=0` (keep the elbows bent).
+  2. `python3 -I sim.py <name> <growFrames> <settleFrames>` runs the Blender cloth sim. The body grows from the slim shape into the mannequin while gravity eases in. `PIN_TOP=0.035` holds a waistband so pants don't slide off. A Tall garment carried over keeps its natural shape as the cloth's rest shape. It takes about 4–6 minutes with ~20k cloth points.
+  3. `post.py <name>` smooths out small crumples, pushes the cloth out of the body, fixes shading and skins it to the figure. It writes `public/models/<name>-made.glb` or `-petite.glb`. Use `NSELF=1` for carried-over garments.
+  - `drape-petite.sh` is the batch that made the Petite set. `shorts.py` makes the shorts.
+- **Checking:** run the site locally with `TRYON_MOCK=1 PORT=3100 node server.js` (start it with `setsid` so it survives), then screenshot with Playwright and Chromium using `--use-gl=swiftshader`. On `/motion?clean=1` you can drive it through `window.__lab` (`setFig`, `setMove`, `tone`, `camera`, `controls`). In the fitting room, click `#v3d` first, then the buttons `[data-fig]`, `[data-owns]`, `[data-ownc]`, `[data-pick][data-ci]`.
+
+---
+
+## 6. What Awi liked and rejected (so you don't repeat mistakes)
+
+- ✅ Real CLO garment files with their natural folds, over clothes generated from the body. He wants **realism**, like Blender.
+- ✅ Draping in Blender instead of reshaping the body or the garment by hand. ✅ The knit hoodie on the Petite figure. ✅ Still and Idle motions.
+- ❌ The first hoodie, and clothes generated from the mannequin ("gills", "compressed battered shirt", plastic look, texture too small). ❌ The Walk, Wave and Pose animations (removed; maybe later). ❌ A MakeHuman realistic human (rejected earlier).
+- He asked about **Sculta** (a Rust 3D tool for AI agents). It has no cloth sim, no skins and no textures, so it doesn't fit clothes. Stick with Blender (bpy).
+
+---
+
+## 7. Known issues and what's next
+
+1. **Petite tees and the CLO hoodie** were carried over from Tall, so they show the chest shape a bit too much and have small crumples. A tiny dark spot on the Classic tee's back is still to check. Better: drape each one from its **original file** on Petite, as was done for the knit hoodie (`SRC=raw`, `GRADE` to size, `auto` arm pose).
+2. **Jackets and long sleeves:** on hold until Awi provides garment files. Each one then needs draping on both figures and an entry in `topAsset` in `wardrobe3d.js`.
+3. Hats and shoes are still drawn pieces; real 3D files could replace them later.
+4. The fitting room has no cloth-sway physics (only `/motion` does). Optional.
+5. Sleeve artwork isn't placed on draped garments yet.
+6. Business side: a real payment gateway (Billplz / ToyyibPay / Stripe FPX), shipping and Vercel Pro before selling.
+7. Small leftovers he never confirmed: white rings at the CLO hoodie armholes, and the Riwayat Instagram link (his message was cut off).
+
+Old or unused files you can ignore: `mannequin-hoodie-knit.glb`, `tee-oversized-mannequin.glb`, `hoodie2-*`, `hoodie-down/up-made.glb`, `tee-oversized-made.glb`, `tools/fit3d`, `tools/rig/fitbody.py` (the old "reshape the body" approach).
