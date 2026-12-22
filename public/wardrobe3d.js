@@ -1,7 +1,7 @@
 // The fitting room's 3D model: the rigged mannequins (Tall = man, Petite = woman) and the garments draped on them
 // with Blender cloth simulation (tools/drape). Tees, hoodies, pants and shorts are real draped garments; hats and
 // shoes still come from the drawn-in-code engine and are fitted onto the mannequin's head and feet.
-// Jackets and long sleeves aren't draped yet: those slots stay empty and the page says so.
+// Shirts and jackets are cut from the hoodie's panels, with a collar, button front and pockets added (tools/drape/tailor.py).
 import { THREE, buildGarment, buildHijabOnly, graphicTexture } from './engine.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
@@ -27,6 +27,8 @@ export function topAsset(style, p, variant, fig) {
   if (style === 'tee') return p && /slim|regular|fitted/i.test(p.fit || '') ? 'tee-classic' : 'tee-clo';
   if (style === 'hoodie') return fig === 'woman' ? 'hoodie-knit' : 'hoodie-clo-down';   // the knit hoodie is the one draped well on Petite
   if (style === 'knit') return 'hoodie-knit';
+  if (style === 'longsleeve') return 'shirt';
+  if (style === 'coach') return 'coach';
   return null;
 }
 export function bottomAsset(style) {
@@ -69,12 +71,35 @@ function withPattern(m, pat) {
     sh.fragmentShader = 'uniform sampler2D patMap; uniform float patScale; varying vec3 vPos;\n' + sh.fragmentShader.replace('#include <map_fragment>',
       '#include <map_fragment>\n { vec2 pu = vec2(vPos.x, -vPos.y) * patScale; vec4 pc = texture2D(patMap, pu); diffuseColor.rgb = mix(diffuseColor.rgb, pc.rgb, pc.a); }');
   };
-  m.customProgramCacheKey = () => 'pat-' + (m.type) + (prev ? '1' : '0');
+  m.customProgramCacheKey = () => 'pat-' + (m.type) + (prev ? prev.toString().length : '0');
   return m;
 }
-const REPEAT = { 'tee-clo': 220, 'tee-classic': 110, 'hoodie-clo-down': 0.15 };
-function material(kind, color, pat, asset) {
+const REPEAT = { 'tee-clo': 220, 'tee-classic': 110, 'hoodie-clo-down': 0.15, shirt: 0.15, coach: 0.15 };
+// shirts and jackets: woven cloth with buttons in their own colour, a lining on the inside and corduroy ribs
+function woven(color, fabric, p, asset) {
+  const nylon = fabric === 'nylon' || fabric === 'satin', cord = /cord/.test(fabric || ''), kn = knitN.clone(); kn.needsUpdate = true; kn.repeat.set(REPEAT[asset], REPEAT[asset]);
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: nylon ? 0.5 : 0.94, specularIntensity: nylon ? 0.55 : 0.15, sheen: nylon ? 0.15 : 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9a9a9a),
+    normalMap: kn, normalScale: new THREE.Vector2(nylon ? 0.05 : 0.18, nylon ? 0.05 : 0.18), side: THREE.DoubleSide });
+  const own = p && /^#[0-9a-f]{6}$/i.test(p.buttonColor || '') ? p.buttonColor : null;
+  const btn = new THREE.Color(own || (asset === 'coach' ? '#b9b3a6' : '#e6e1d6')), lin = new THREE.Color((p && p.lining) || color); if (!(p && p.lining)) lin.multiplyScalar(0.8);
+  m.onBeforeCompile = sh => {
+    sh.uniforms.btnC = { value: btn }; sh.uniforms.linC = { value: lin }; sh.uniforms.cordK = { value: cord ? 1 : 0 };
+    sh.vertexShader = 'attribute float _trim; attribute float _ao; varying float vAo; varying float vTrim; varying vec2 vCm;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTrim = _trim; vAo = _ao; vCm = uv / 743.0;');
+    sh.fragmentShader = 'uniform vec3 btnC; uniform vec3 linC; uniform float cordK; varying float vAo; varying float vTrim; varying vec2 vCm;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      if (vTrim > 0.5) diffuseColor.rgb = btnC;
+      else {
+        if (!gl_FrontFacing) diffuseColor.rgb = linC;
+        float w = vCm.x / 0.0045, soft = clamp(1.0 - fwidth(w) * 1.6, 0.0, 1.0);
+        diffuseColor.rgb *= 1.0 - cordK * soft * 0.42 * pow(abs(cos(3.14159 * w)), 3.0);
+      }
+      diffuseColor.rgb *= mix(0.25, 1.0, smoothstep(0.2, 0.95, vAo));`);
+  };
+  m.customProgramCacheKey = () => 'woven';
+  return m;
+}
+function material(kind, color, pat, asset, r) {
   let m;
+  if (kind === 'woven') return withPattern(woven(color, r && r.fabric, r && r.p, asset), pat);
   if (kind === 'knit') {
     if (!knitDet) { knitDet = tl.load('/models/knit-detail.jpg'); knitDet.colorSpace = THREE.SRGBColorSpace; knitDet.anisotropy = 8; knitNorm = tl.load('/models/knit-normal.jpg'); knitNorm.anisotropy = 8; }
     m = new THREE.MeshPhysicalMaterial({ color, map: knitDet, normalMap: knitNorm, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.95, specularIntensity: 0.08,
@@ -105,10 +130,16 @@ function material(kind, color, pat, asset) {
     const kn = knitN.clone(); kn.needsUpdate = true; const rr = REPEAT[asset] || 60; kn.repeat.set(rr, rr);
     m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.92, specularIntensity: 0.12, sheen: 0.6, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9a9a9a),
       normalMap: kn, normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.DoubleSide });
+    // soft contact shadows baked into the garment file (under the arms, inside the hood, in deep folds)
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = 'attribute float _ao; varying float vAo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vAo = _ao;');
+      sh.fragmentShader = 'varying float vAo;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(0.4, 1.0, smoothstep(0.2, 0.9, vAo));');
+    };
+    m.customProgramCacheKey = () => 'clo-ao';
   }
   return withPattern(m, pat);
 }
-const KIND = { 'tee-classic': 'clo', 'tee-clo': 'clo', 'hoodie-clo-down': 'clo', 'hoodie-knit': 'knit', pants: 'pants', shorts: 'pants' };
+const KIND = { 'tee-classic': 'clo', 'tee-clo': 'clo', 'hoodie-clo-down': 'clo', shirt: 'woven', coach: 'woven', 'hoodie-knit': 'knit', pants: 'pants', shorts: 'pants' };
 
 /* ---------- mannequins ---------- */
 const loader = new GLTFLoader(), figCache = {}, garCache = {};
@@ -170,7 +201,7 @@ export class Wardrobe3D {
       const hex = typeof r.color === 'object' ? r.color.hex : r.color;
       const pat = typeof r.color === 'object' && r.color.pattern ? { tex: graphicTexture(r.color.pattern), cm: r.p && r.p.patternCm } : null;
       if (pat && pat.tex) { pat.tex.wrapS = pat.tex.wrapT = THREE.RepeatWrapping; pat.tex.needsUpdate = true; }
-      const mesh = new THREE.SkinnedMesh(src.geometry, material(KIND[name], hex, pat, name));
+      const mesh = new THREE.SkinnedMesh(src.geometry, material(KIND[name], hex, pat, name, r));
       mesh.castShadow = true; mesh.receiveShadow = false; mesh.material.shadowSide = THREE.FrontSide; mesh.frustumCulled = false;   // no self-shadow: it shows as blotches on two-sided cloth
       mesh.bind(new THREE.Skeleton(this.fig.body.skeleton.bones, src.skeleton.boneInverses), this.fig.body.bindMatrix);
       const obj = new THREE.Group(); obj.add(mesh); obj.userData.asset = name;

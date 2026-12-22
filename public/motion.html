@@ -54,7 +54,7 @@ body.clean .panel,body.clean .note,body.clean .top,body.clean #pat{display:none}
   <div class="grp" id="moves"><span>Motion</span>
     <button class="tg" data-m="still" aria-pressed="false">Still</button><button class="tg" data-m="idle" aria-pressed="true">Idle</button>
   </div>
-  <div class="grp" id="wearTop"><span>Top</span><button class="tg" data-w="none" aria-pressed="false">None</button><button class="tg" data-w="tee-clo" aria-pressed="true">Oversized tee</button><button class="tg" data-w="tee-classic" aria-pressed="false">Classic tee</button><button class="tg" data-w="hoodie" aria-pressed="false">Hoodie</button><button class="tg" id="hoodBtn" aria-pressed="false" hidden>Hood down</button><button class="tg" data-w="hoodie-knit" aria-pressed="false">Knit hoodie</button></div>
+  <div class="grp" id="wearTop"><span>Top</span><button class="tg" data-w="none" aria-pressed="false">None</button><button class="tg" data-w="tee-clo" aria-pressed="true">Oversized tee</button><button class="tg" data-w="tee-classic" aria-pressed="false">Classic tee</button><button class="tg" data-w="hoodie" aria-pressed="false">Hoodie</button><button class="tg" id="hoodBtn" aria-pressed="false" hidden>Hood down</button><button class="tg" data-w="hoodie-knit" aria-pressed="false">Knit hoodie</button><button class="tg" data-w="shirt" aria-pressed="false">Shirt</button><button class="tg" data-w="coach" aria-pressed="false">Coach jacket</button></div>
   <div class="grp" id="cols"><span>Top colour</span></div>
   <div class="grp" id="wearBottom"><span>Bottom</span><button class="tg" data-w="none" aria-pressed="false">None</button><button class="tg" data-w="pants" aria-pressed="true">Pants</button></div>
   <div class="grp" id="pcols"><span>Pants colour</span></div>
@@ -197,7 +197,7 @@ function makeFabric(kind, color) {
 }
 const loader = new GLTFLoader(); const made = {};
 const SLOT = { top: null, bottom: null }, MATS = { top: makeFabric('tee', 0xece8de), bottom: addCloth(makeFabric('pants', 0x2a2b2d), 'pants') };
-const KIND = { 'tee-classic': 'clo', 'hoodie-knit': 'knit', 'tee-clo': 'clo', 'hoodie-clo-down': 'clo', 'hoodie-clo-up': 'clo', 'tee-oversized': 'tee', 'hoodie-down': 'hoodie', 'hoodie-up': 'hoodie', 'pants': 'pants' };
+const KIND = { shirt: 'clo', coach: 'clo', 'tee-classic': 'clo', 'hoodie-knit': 'knit', 'tee-clo': 'clo', 'hoodie-clo-down': 'clo', 'hoodie-clo-up': 'clo', 'tee-oversized': 'tee', 'hoodie-down': 'hoodie', 'hoodie-up': 'hoodie', 'pants': 'pants' };
 const topColor = { c: '#ece8de' };
 // a garment is its own skinned mesh, bound to the mannequin's skeleton so it moves with him
 // two figures share the same bone names: Tall (the original) and Petite (tools/rig/petite.py).

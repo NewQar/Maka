@@ -67,11 +67,12 @@ A Malaysian streetwear brand plus a marketplace for local labels. It represents 
 | straight / wide / relaxed / denim pants | `pants-*` | |
 | shorts | `shorts-*` | The pants cut above the knee (`tools/drape/shorts.py`). |
 | hats, shoes | (old drawn engine) | Fitted to the mannequin's head and feet in `wardrobe3d.js` (`onHead`, `onFeet`). |
-| **long sleeve, coach jacket** | none, **on hold** | The slot stays empty and a note appears under the model. Awi agreed jackets can wait. |
+| long sleeve / overshirt | `shirt-*` | Cut from the CLO hoodie's panels, with collar, buttons and chest pockets added (`tools/drape/tailor.py`). |
+| coach jacket | `coach-*` | Same method, wider, with snaps, slanted pockets and the lining colour on the inside. |
 
 **Arm pose:** a garment draped with the arms in a set pose brings that pose with it (`BASEPOSE` in `wardrobe3d.js` and `motion.html`). The knit hoodie has one: arms slightly forward with straight elbows.
 
-**Still pictures:** the hero, collection and story pictures, the product cards and the AI try-on piece pictures are rendered on a *private copy* of the mannequin (`new Wardrobe3D(group, {clone:true})` in `app.js`: `makeShot`, `draped`, `garmentShot`, run one at a time through `withShot`). Pieces that aren't draped (jackets, long sleeves, hats) still use the drawn engine (`engine.js`).
+**Still pictures:** the hero, collection and story pictures, the product cards and the AI try-on piece pictures are rendered on a *private copy* of the mannequin (`new Wardrobe3D(group, {clone:true})` in `app.js`: `makeShot`, `draped`, `garmentShot`, run one at a time through `withShot`). Pieces that aren't draped (hats, shoes) still use the drawn engine (`engine.js`).
 
 **Uploaded artwork:** front, back and side graphics are projected onto the draped tee with `DecalGeometry`. Sleeve prints aren't supported yet. Patterned colours (for example batik plaid) are projected flat from the front (`withPattern`).
 
@@ -94,7 +95,7 @@ Everything runs **on your side** in Python. Awi never needs Blender.
   ```
   `tools/data/rig.npz` (Tall) and `rig-petite.npz` hold the body, faces, skin weights and joints. `gutil.py` loads the rig named by `RIG=` (default Tall). `petite.py` rebuilds Petite from Tall.
 - **Source garment files** are on Awi's PC in `C:\Users\yusuf.alqardhawi\Downloads\MAKA 3D Assets` (Hoodie2/Hi_Hoodie.obj, Hi_T-shirt.obj, Pants/GLTF.zip, the knit hoodie zip and its textures, and the Oversizedshirt CLO files). Get them through the desktop bridge (`device_stage_files`) when the chat is linked to his PC. Otherwise ask him to attach them. The knit hoodie's cleaned source is already saved as `tools/data/hoodie-knit_s.glb`.
-- **Newer and better: `tools/drape/drape2.py`** (`prep`, `sim`, `post`; run `sim` in the background, 3 to 5 minutes each). It lowers the arms during the simulation so armholes fold naturally, sews seams, and melts the pants' outline into the body so hems don't catch. Do `pants` first. `oversized-source.py` pulls the outer layer out of the oversized tee file. The top of a woman's garment needs a wider grade for her hips. `public/underlayer.js` hides the part of the pants a top covers.
+- **Newer and better: `tools/drape/drape2.py`** (`prep`, `sim`, `post`; run `sim` in the background, 3 to 5 minutes each). It lowers the arms during the simulation so armholes fold naturally, sews seams, and melts the pants' outline into the body so hems don't catch. Do `pants` first. `sources.py` and `oversized-source.py` turn Awi's files into the light meshes it needs. On Tall, save the points of `pants-made.glb` as `/tmp/drape/pants-tall2_final.npy` first. Finished files carry `_AO` (baked soft shadows) and, for shirts and jackets, `_TRIM` (1 = button). The top of a woman's garment needs a wider grade for her hips. `public/underlayer.js` hides the part of the pants a top covers.
 - **Older steps for one garment** (`tools/drape`):
   1. `prep.py <name> <abd|auto> <fwd> <shoulderFwd> <shrink>` loads the garment, sews its seams (`seams.py`), poses the arms into the sleeves (`auto` searches for the best pose), and makes a slim "start" body that sits fully inside the cloth.
      - Env vars: `FIG=petite RIG=/tmp/rig/rig-petite.npz`, `GRADE=x,y,z` (resize), `DY` (move up/down).
@@ -117,12 +118,12 @@ Everything runs **on your side** in Python. Awi never needs Blender.
 
 ## 7. Known issues and what's next
 
-1. **The woman (Petite) is done** (22 Dec 2026): new figure, and tees, knit hoodie, pants and shorts draped again with `tools/drape/drape2.py`. Still to do: drape the **man's** tees and CLO hoodie the same way (`FIG=tall`), which should clear his ragged armholes and the white rings. Faint marks remain around the inside neck patch of her tees and along the knit hoodie's seams.
-2. **Jackets and long sleeves:** on hold until Awi provides garment files. Each one then needs draping on both figures and an entry in `topAsset` in `wardrobe3d.js`.
+1. **The woman (Petite) is done** (22 Dec 2026): new figure, and tees, knit hoodie, pants and shorts draped again with `tools/drape/drape2.py`. The **man's** tees and CLO hoodie were redone the same way the same day; the white rings and ragged armholes are gone.
+2. **Jackets and long sleeves are done** (22 Dec 2026) without garment files: `sources.py` cuts the hoodie file into panels, `drape2.py` drapes them, `tailor.py` adds the details. All shirts share one cut (the oxford, raglan and corduroy differ only in colour and fabric). A real jacket file from Awi could replace them later.
 3. Hats and shoes are still drawn pieces; real 3D files could replace them later.
 4. The fitting room has no cloth-sway physics (only `/motion` does). Optional.
 5. Sleeve artwork isn't placed on draped garments yet.
 6. Business side: a real payment gateway (Billplz / ToyyibPay / Stripe FPX), shipping and Vercel Pro before selling.
-7. Small leftovers he never confirmed: white rings at the CLO hoodie armholes, and the Riwayat Instagram link (his message was cut off).
+7. Small leftover he never confirmed: the Riwayat Instagram link (his message was cut off).
 
 Old or unused files you can ignore: `mannequin-hoodie-knit.glb`, `tee-oversized-mannequin.glb`, `hoodie2-*`, `hoodie-down/up-made.glb`, `tee-oversized-made.glb`, `tools/fit3d`, `tools/rig/fitbody.py` (the old "reshape the body" approach).
