@@ -11,6 +11,8 @@ UP='/mnt/user-data/uploads/MAKA 3D Assets/'
 CFG={'tee-classic':dict(src='/tmp/rig/tee-classic_s.glb',tall=(1.2,1.08,1.18),petite=(1.0,.92,1.0)),
      'shirt':dict(src='/tmp/rig/shirt_s.glb',tall=(1.1,1.16,1.12),petite=(.98,1.03,1.02)),
      'coach':dict(src='/tmp/rig/shirt_s.glb',tall=(1.16,1.12,1.2),petite=(1.04,1.0,1.08)),
+     'jacket':dict(src='/tmp/rig/jacket_s.glb',tall=(1.13,1.12,1.18),petite=(1.0,1.0,1.06)),
+     'biker':dict(src='/tmp/rig/biker_s.glb',tall=(1.13,1.08,1.2),petite=(1.03,.93,1.12)),
      'tee-boxy':dict(src='/tmp/rig/tee-classic_s.glb',tall=(1.3,1.06,1.26),petite=(1.1,.93,1.05)),
      'tee-clo':dict(src='/tmp/rig/tee-clo_s.glb',tall=1.0,petite=(1.03,.93,.98)),
      'hoodie-knit':dict(src='/tmp/rig/hoodie-knit_s.glb',tall=1.17,petite=1.0),'hoodie-clo-down':dict(src='/tmp/rig/hoodie-clo-down_s.glb',tall=1.06),'pants':dict(src=None)}[G]
@@ -51,7 +53,7 @@ if STEP=='prep':
     def clean(F_): return F_[(F_[:,0]!=F_[:,1])&(F_[:,1]!=F_[:,2])&(F_[:,0]!=F_[:,2])]
     def uniq(F_): return F_[np.sort(np.unique(np.sort(F_,1),axis=0,return_index=True)[1])]   # inner and outer copies of a panel become one
     PW=squash(P,wm); FW=clean(wm[Fh])
-    for md in ({'tee-clo':(.0045,.007,.012),'hoodie-knit':(.0045,.009,.012)}.get(G,(.0045,))):
+    for md in ({'tee-clo':(.0045,.007,.012),'hoodie-knit':(.0045,.009,.012)}.get(G,() if G in ('jacket','biker') else (.0045,))):
         pr=seam_pairs(PW,FW,md)
         if len(pr):
             _,l=connected_components(ss.coo_matrix((np.ones(len(pr)),(pr[:,0],pr[:,1])),shape=(len(PW),)*2),directed=False); wm=l[wm]; PW=squash(P,wm); FW=clean(wm[Fh]); print('sewn',md,len(pr))
@@ -85,7 +87,7 @@ if STEP=='prep':
             for q in pts:
                 r=Pm-q; al=r@u; k=r[(np.abs(al)<.015)]; k=k[np.linalg.norm(k,axis=1)<.13]; e.append(np.linalg.norm(k.mean(0)) if len(k)>12 else .1)
             return np.mean(e)
-        LEN=(.95,True) if 'hoodie' in G or G in('shirt','coach') else (.8,False); Pm=PW; ABD,FWD=[],[]
+        LEN=(.95,True) if 'hoodie' in G or G in('shirt','coach','jacket','biker') else (.8,False); Pm=PW; ABD,FWD=[],[]
         for S in 'RL':
             best=min((off(ab,fw,S),ab,fw) for ab in range(-16,66,3) for fw in range(-40,31,4)); best=min((off(ab,fw,S),ab,fw) for ab in range(best[1]-3,best[1]+4) for fw in range(best[2]-4,best[2]+5,2)); ABD.append(best[1]); FWD.append(best[2]); print('arm pose',S,best)
     if G=='tee-clo':      # its file has hard creases from another body baked in: iron them out first, and straighten the raw edges
@@ -93,8 +95,19 @@ if STEP=='prep':
         Ma,da=nbr(edges(FW)[0]); Mb,db=nbr(b); eb=db>0
         def av_(Y): return np.where(eb[:,None],(Mb@Y)/np.maximum(db,1)[:,None],(Ma@Y)/np.maximum(da,1)[:,None])
         for _ in range(60): PW=PW+.6*(av_(PW)-PW); PW=PW-.62*(av_(PW)-PW)
-    if G in ('shirt','coach'): ABD[1],FWD[1]=ABD[0],FWD[0]      # cut symmetrical
+    if G in ('shirt','coach','jacket','biker'): ABD[1],FWD[1]=ABD[0],FWD[0]      # cut symmetrical
+    if G=='jacket': ABD,FWD=[33,33],[-17,-17]      # measured: its sleeves are cut at 46 degrees
     if G=='hoodie-knit' and FIG=='petite': ABD,FWD=[-3,-4],[-14,-14]      # measured: the middle of the cuffs (the search is pulled in by the body panel)
+    P0,PW0=P.copy(),PW.copy()
+    if G in ('jacket','biker'):      # shorten the sleeves to her or his arms before anything is draped
+        Wq=pose(V[:1],ABD,FWD)[1]
+        for S,sg in (('R',1),('L',-1)):
+            a_=Wq['upper'+S][:3,3]; h_=Wq['hand'+S][:3,3]; L_=np.linalg.norm(h_-a_); u_=(h_-a_)/L_
+            def short(Q):
+                t_=(Q-a_)@u_; on=(Q[:,0]*sg>abs(a_[0])*.9)&(np.linalg.norm(Q-a_-t_[:,None]*u_,axis=1)<.16)&(t_>0); return t_,on
+            t_,on=short(PW); tm=np.percentile(t_[on],99.7); goal=L_+.015; print('sleeve',S,'cm too long',round((tm-goal)*100,1)); k0=.12
+            for Q in (PW,P):
+                t_,on=short(Q); tn=np.where(t_>k0,k0+(t_-k0)*(goal-k0)/(tm-k0),t_); Q[on]+=(u_*(tn-t_)[:,None])[on]
     # slim start body inside the cloth
     kids={n:[c for c,p in zip(names,parents) if p==n] for n in names}; dom=np.array(names)[J[np.arange(len(J)),W.argmax(1)]]; CEN=V.copy()
     for n in names:
@@ -139,7 +152,7 @@ if STEP=='prep':
         for _ in range(25): gr=np.maximum(gr*0,.5*gr+.5*((A@gr[:,None])/dg)[:,0])*torso
         VC=V+np.c_[np.cos(ang(V)),0*ang(V),np.sin(ang(V))]*gr[:,None]; hw_=np.isin(dom,['handR','handL']); VC=np.where(hw_[:,None],CEN+(V-CEN)*.5,VC); print('pants melted in, max cm',round(gr.max()*100,1))
     K=[pose(CEN+(V-CEN)*fac[:,None],ABD,FWD)[0],pose(VC,ABD,FWD)[0]]+[pose(VC,ABD,FWD,q)[0] for q in (.8,.6,.4,.2,0.)]
-    np.savez(T+'.npz',P=P,Fh=Fh,UV=UV,wm=wm,PW=PW,FW=FW,K=np.array(K),BF=F,**{'X'+k:v for k,v in X_.items()})
+    np.savez(T+'.npz',P=P,Fh=Fh,UV=UV,wm=wm,PW=PW,FW=FW,K=np.array(K),BF=F,P0=P0,PW0=PW0,**{'X'+k:v for k,v in X_.items()})
 if STEP=='sim':
     import bpy,time; d=np.load(T+'.npz'); toB=lambda a:np.c_[a[:,0],-a[:,2],a[:,1]]; bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; END=GROW+LOWER+SETTLE; sc.frame_start=1; sc.frame_end=END
     def mk(n,V,F):
@@ -170,6 +183,10 @@ if STEP=='post':
     from glbw import write_skinned
     d=np.load(T+'.npz'); X=np.load(T+'_out.npy').astype(float); FW,Fh,wm=d['FW'],d['Fh'],d['wm']
     A=trimesh.Trimesh(X,FW,process=False).edges_sparse.astype(float); A=((A+A.T)>0).astype(float); dg=np.maximum(np.asarray(A.sum(1)).ravel(),1)[:,None]; av=lambda Y:(A@Y)/dg
+    if G in ('jacket','biker'):      # heavy cloth: keep the jacket's own shape and only the broad part of the movement
+        D_=X-d['PW']
+        for _ in range(45 if G=='biker' else 14): D_=.5*D_+.5*av(D_)
+        X=d['PW']+D_
     for _ in range(int(os.environ.get('SMOOTH','3'))): X=X+.5*(av(X)-X); X=X-.52*(av(X)-X)*.9
     ue_,ce_=edges(FW); be_=ue_[ce_==1]; Mb=ss.coo_matrix((np.ones(len(be_)*2),(np.r_[be_[:,0],be_[:,1]],np.r_[be_[:,1],be_[:,0]])),shape=(len(X),)*2).tocsr(); nb_=np.asarray(Mb.sum(1)).ravel()
     if G!='pants':
@@ -219,7 +236,10 @@ if STEP=='post':
         e3=np.vstack([FW[:,[0,1,2]],FW[:,[1,2,0]],FW[:,[2,0,1]]]); k_=np.sort(e3[:,:2],1); _,iv,ct=np.unique(k_,axis=0,return_inverse=True,return_counts=True); be=e3[ct[iv.ravel()]==1]; mid=(X[be[:,0]]+X[be[:,1]])/2; ed=X[be[:,1]]-X[be[:,0]]; out=mid-X[be[:,2]]; out-=ed*(np.einsum('ij,ij->i',out,ed)/np.maximum(np.einsum('ij,ij->i',ed,ed),1e-12))[:,None]; out/=np.maximum(np.linalg.norm(out,axis=1,keepdims=True),1e-9)
         hit=(cKDTree(X).query(mid+out*.010)[0]<.009)&big_[be[:,0]]; be,out=be[hit],out[hit]; vs=np.unique(be[:,:2]); vo=np.zeros((len(X),3)); np.add.at(vo,be[:,0],out); np.add.at(vo,be[:,1],out); vo/=np.maximum(np.linalg.norm(vo,axis=1,keepdims=True),1e-9)
         first=np.zeros(len(X),int); first[wm]=np.arange(len(wm)); m_=len(XO); rk=-np.ones(len(X),int); rk[vs]=np.arange(len(vs)); XO=np.vstack([XO,X[vs]-IN[vs]*.0015,X[vs]+vo[vs]*.007-IN[vs]*.0045]); NO=np.vstack([NO,N[vs],N[vs]]); wo=np.r_[wm,vs,vs]; UV=np.vstack([UV,UV[first[vs]],UV[first[vs]]+.002]); a_,b_=rk[be[:,0]]+m_,rk[be[:,1]]+m_; s_=len(vs); Fh=np.vstack([Fh,np.c_[a_,b_,b_+s_],np.c_[a_,b_+s_,a_+s_]]); print('seam strips',len(be))
-    if G!='pants':      # tiny slits left between stitches: fill them (real openings have far longer edges)
+    if G in ('jacket','biker'):      # the sheet has done its work: hand over to the real jacket
+        from jackets import ride
+        XO,Fh,NO,UV,Wb,tr_=ride(d,X,FW,Wb,G,V,F); wo=np.arange(len(XO)); EX={} if G=='biker' else {'_TRIM':tr_}
+    elif G!='pants':      # tiny slits left between stitches: fill them (real openings have far longer edges)
         u,c=edges(FW); nb={}
         for a_,b_ in u[c==1]: nb.setdefault(a_,set()).add(b_); nb.setdefault(b_,set()).add(a_)
         cyc=[]

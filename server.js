@@ -197,7 +197,7 @@ app.get('/img/:id', A(async (req, res) => {
 
 /* ---------- validation ---------- */
 const CATS = ['Shirts', 'Jackets', 'Pants', 'Hats'];
-const STYLES = { Shirts: ['tee', 'longsleeve', 'hoodie'], Jackets: ['coach', 'hoodie', 'longsleeve'], Pants: ['straight', 'wide', 'relaxed', 'shorts'], Hats: ['cap', 'fitted', 'bucket'] };
+const STYLES = { Shirts: ['tee', 'longsleeve', 'hoodie'], Jackets: ['coach', 'hoodie', 'longsleeve', 'biker'], Pants: ['straight', 'wide', 'relaxed', 'shorts'], Hats: ['cap', 'fitted', 'bucket'] };
 const FABRICS = ['jersey', 'linen', 'fleece', 'nylon', 'cord', 'denim', 'twill', 'canvas'];
 const FITS = ['slim', 'regular', 'relaxed', 'oversized'];
 const PLACES = ['front', 'back', 'left-sleeve', 'right-sleeve', 'left-side', 'right-side', 'left-leg', 'right-leg', 'left', 'right'];

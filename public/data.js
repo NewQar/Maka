@@ -76,7 +76,7 @@ export const BRANDS = [
 
 /* ---------- 4. PRODUCTS ----------
    cat: Shirts | Jackets | Pants | Hats
-   style (3D shape): tee, longsleeve, hoodie, coach, straight, wide, relaxed, shorts, cap, fitted, bucket
+   style (3D shape): tee, longsleeve, hoodie, coach, biker, straight, wide, relaxed, shorts, cap, fitted, bucket
    fabric: jersey, linen, fleece, nylon, cord, denim, twill, canvas
    colors: [name, hex, soldOut?]   was: old price   best: show in Best sellers
    decal: MAKA's own prints (rebung, malam, tumpal) or 'pocket'. Other labels' artwork is not drawn. */
@@ -180,7 +180,7 @@ export const PAGE = {
 /* ---------- 6. FITTING ROOM: clothes a shopper already owns ---------- */
 export const STYLES = {
   hat: [['cap', 'Cap', 'twill'], ['bucket', 'Bucket hat', 'canvas']],
-  top: [['tee', 'Boxy tee', 'jersey'], ['tee-classic', 'Classic tee', 'jersey'], ['hoodie', 'Hoodie', 'fleece'], ['knit', 'Knit hoodie', 'knit'], ['longsleeve', 'Long sleeve', 'linen']],
+  top: [['tee', 'Boxy tee', 'jersey'], ['tee-classic', 'Classic tee', 'jersey'], ['hoodie', 'Hoodie', 'fleece'], ['knit', 'Knit hoodie', 'knit'], ['longsleeve', 'Overshirt', 'linen'], ['longsleeve-denim', 'Denim jacket', 'denim'], ['biker', 'Leather jacket', 'leather']],
   bottom: [['straight', 'Straight pants', 'twill'], ['wide', 'Wide pants', 'canvas'], ['straight-denim', 'Jeans', 'denim'], ['shorts', 'Shorts', 'twill']],
   shoes: [['sneaker', 'Sneakers', 'leather'], ['boot', 'Boots', 'suede']]
 };

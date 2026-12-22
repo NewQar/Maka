@@ -1,10 +1,11 @@
 // The fitting room's 3D model: the rigged mannequins (Tall = man, Petite = woman) and the garments draped on them
 // with Blender cloth simulation (tools/drape). Tees, hoodies, pants and shorts are real draped garments; hats and
 // shoes still come from the drawn-in-code engine and are fitted onto the mannequin's head and feet.
-// Shirts and jackets are cut from the hoodie's panels, with a collar, button front and pockets added (tools/drape/tailor.py).
+// Shirts and jackets are Awi's own jacket files, draped whole with their buttons and zips (tools/drape/jackets.py).
 import { THREE, buildGarment, buildHijabOnly, graphicTexture } from './engine.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+import { makeLeather, leatherReady } from './leather.js';
 import { tuckUnder } from './underlayer.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -27,8 +28,8 @@ export function topAsset(style, p, variant, fig) {
   if (style === 'tee') return p && /slim|regular|fitted/i.test(p.fit || '') ? 'tee-classic' : 'tee-clo';
   if (style === 'hoodie') return fig === 'woman' ? 'hoodie-knit' : 'hoodie-clo-down';   // the knit hoodie is the one draped well on Petite
   if (style === 'knit') return 'hoodie-knit';
-  if (style === 'longsleeve') return 'shirt';
-  if (style === 'coach') return 'coach';
+  if (style === 'longsleeve' || style === 'coach') return 'jacket';
+  if (style === 'biker') return 'biker';
   return null;
 }
 export function bottomAsset(style) {
@@ -74,14 +75,14 @@ function withPattern(m, pat) {
   m.customProgramCacheKey = () => 'pat-' + (m.type) + (prev ? prev.toString().length : '0');
   return m;
 }
-const REPEAT = { 'tee-clo': 220, 'tee-classic': 110, 'hoodie-clo-down': 0.15, shirt: 0.15, coach: 0.15 };
+const REPEAT = { 'tee-clo': 220, 'tee-classic': 110, 'hoodie-clo-down': 0.15, jacket: 0.15 };
 // shirts and jackets: woven cloth with buttons in their own colour, a lining on the inside and corduroy ribs
 function woven(color, fabric, p, asset) {
   const nylon = fabric === 'nylon' || fabric === 'satin', cord = /cord/.test(fabric || ''), kn = knitN.clone(); kn.needsUpdate = true; kn.repeat.set(REPEAT[asset], REPEAT[asset]);
   const m = new THREE.MeshPhysicalMaterial({ color, roughness: nylon ? 0.5 : 0.94, specularIntensity: nylon ? 0.55 : 0.15, sheen: nylon ? 0.15 : 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9a9a9a),
-    normalMap: kn, normalScale: new THREE.Vector2(nylon ? 0.05 : 0.18, nylon ? 0.05 : 0.18), side: THREE.DoubleSide });
+    normalMap: kn, normalScale: new THREE.Vector2(nylon ? 0.05 : 0.22, nylon ? 0.05 : 0.22), side: THREE.DoubleSide });
   const own = p && /^#[0-9a-f]{6}$/i.test(p.buttonColor || '') ? p.buttonColor : null;
-  const btn = new THREE.Color(own || (asset === 'coach' ? '#b9b3a6' : '#e6e1d6')), lin = new THREE.Color((p && p.lining) || color); if (!(p && p.lining)) lin.multiplyScalar(0.8);
+  const btn = new THREE.Color(own || (nylon || fabric === 'denim' ? '#b9b3a6' : '#e6e1d6')), lin = new THREE.Color((p && p.lining) || color); if (!(p && p.lining)) lin.multiplyScalar(0.8);
   m.onBeforeCompile = sh => {
     sh.uniforms.btnC = { value: btn }; sh.uniforms.linC = { value: lin }; sh.uniforms.cordK = { value: cord ? 1 : 0 };
     sh.vertexShader = 'attribute float _trim; attribute float _ao; varying float vAo; varying float vTrim; varying vec2 vCm;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTrim = _trim; vAo = _ao; vCm = uv / 743.0;');
@@ -99,6 +100,7 @@ function woven(color, fabric, p, asset) {
 }
 function material(kind, color, pat, asset, r) {
   let m;
+  if (kind === 'leather') return makeLeather(color);
   if (kind === 'woven') return withPattern(woven(color, r && r.fabric, r && r.p, asset), pat);
   if (kind === 'knit') {
     if (!knitDet) { knitDet = tl.load('/models/knit-detail.jpg'); knitDet.colorSpace = THREE.SRGBColorSpace; knitDet.anisotropy = 8; knitNorm = tl.load('/models/knit-normal.jpg'); knitNorm.anisotropy = 8; }
@@ -139,7 +141,7 @@ function material(kind, color, pat, asset, r) {
   }
   return withPattern(m, pat);
 }
-const KIND = { 'tee-classic': 'clo', 'tee-clo': 'clo', 'hoodie-clo-down': 'clo', shirt: 'woven', coach: 'woven', 'hoodie-knit': 'knit', pants: 'pants', shorts: 'pants' };
+const KIND = { 'tee-classic': 'clo', 'tee-clo': 'clo', 'hoodie-clo-down': 'clo', jacket: 'woven', biker: 'leather', 'hoodie-knit': 'knit', pants: 'pants', shorts: 'pants' };
 
 /* ---------- mannequins ---------- */
 const loader = new GLTFLoader(), figCache = {}, garCache = {};
@@ -159,6 +161,7 @@ function geomOf(name, f) {
 }
 
 // The stage: one mannequin with its garments. build() swaps everything in one go so nothing half-dressed shows.
+const WHOLE = new WeakMap(), CUTS = new WeakMap();   // the full body shape, and the versions with the chest left out
 export class Wardrobe3D {
   // opts.clone: a private copy of the mannequin (for still pictures), so the live stage is untouched
   constructor(parent, opts = {}) {
@@ -197,7 +200,7 @@ export class Wardrobe3D {
     if (k === 'top' || k === 'bottom') {
       const name = k === 'top' ? topAsset(r.style, r.p, r.variant, f) : bottomAsset(r.style);
       if (!name) { this.clear(k); this.applyPose(); return { ok: false, held: true }; }
-      const src = await geomOf(name, f); if (this.want[k] !== sig || this.figName !== f) return { ok: false, stale: true };
+      const src = await geomOf(name, f); if (KIND[name] === 'leather') await leatherReady(); if (this.want[k] !== sig || this.figName !== f) return { ok: false, stale: true };
       const hex = typeof r.color === 'object' ? r.color.hex : r.color;
       const pat = typeof r.color === 'object' && r.color.pattern ? { tex: graphicTexture(r.color.pattern), cm: r.p && r.p.patternCm } : null;
       if (pat && pat.tex) { pat.tex.wrapS = pat.tex.wrapT = THREE.RepeatWrapping; pat.tex.needsUpdate = true; }
@@ -234,8 +237,22 @@ export class Wardrobe3D {
     const t = this.slots.top, b = this.slots.bottom; if (!b || !b.full) return;
     b.mesh.geometry = t && t.full ? tuckUnder(b.full, t.full) : b.full;
   }
+  // under a zipped or buttoned jacket the chest is left out, so no skin shows through the front opening
+  underJacket() {
+    const b = this.fig && this.fig.body; if (!b) return;
+    const a = this.slots.top && this.slots.top.obj.userData.asset, man = this.figName === 'man', full = WHOLE.get(b) || (WHOLE.set(b, b.geometry), b.geometry);
+    const top = a === 'biker' ? (man ? 1.5 : 1.385) : a === 'jacket' ? (man ? 1.36 : 1.25) : 0;
+    if (!top) { b.geometry = full; return; }
+    let cut = CUTS.get(full); if (!cut) CUTS.set(full, cut = {});
+    if (!cut[a]) {
+      const P = full.attributes.position, I = full.index.array, out = [], lo = man ? 1.0 : 0.95, inn = i => Math.abs(P.getX(i)) < 0.13 && P.getY(i) > lo && P.getY(i) < top;
+      for (let i = 0; i < I.length; i += 3) if (!(inn(I[i]) && inn(I[i + 1]) && inn(I[i + 2]))) out.push(I[i], I[i + 1], I[i + 2]);
+      const g = new THREE.BufferGeometry(); for (const k in full.attributes) g.setAttribute(k, full.attributes[k]); g.setIndex(out); cut[a] = g;
+    }
+    b.geometry = cut[a];
+  }
   applyPose() {
-    this.tuck();
+    this.tuck(); this.underJacket();
     const top = this.slots.top && this.slots.top.obj.userData.asset, pose = (BASEPOSE[this.figName] || {})[top] || {};
     for (const n in this.fig.bone) { const r = pose[n] || [0, 0, 0]; this.fig.bone[n].rotation.set(r[0], r[1], r[2]); }
     this.group.updateMatrixWorld(true);
