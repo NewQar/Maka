@@ -5,6 +5,7 @@
 import { THREE, buildGarment, buildHijabOnly, graphicTexture } from './engine.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+import { tuckUnder } from './underlayer.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 
 // head and feet of each mannequin (metres), measured from tools/rig/rig*.npz
@@ -174,7 +175,7 @@ export class Wardrobe3D {
       mesh.castShadow = true; mesh.receiveShadow = false; mesh.material.shadowSide = THREE.FrontSide; mesh.frustumCulled = false;   // no self-shadow: it shows as blotches on two-sided cloth
       mesh.bind(new THREE.Skeleton(this.fig.body.skeleton.bones, src.skeleton.boneInverses), this.fig.body.bindMatrix);
       const obj = new THREE.Group(); obj.add(mesh); obj.userData.asset = name;
-      this.clear(k); this.slots[k] = { obj, mesh, dispose: () => { mesh.material.dispose(); } };
+      this.clear(k); this.slots[k] = { obj, mesh, full: src.geometry, dispose: () => { mesh.material.dispose(); } };
       this.group.add(obj); this.applyPose();
       if (r.p && r.p.graphics && r.p.graphics.length) this.addGraphics(k, mesh, r.p.graphics);
       return { ok: true };
@@ -198,7 +199,13 @@ export class Wardrobe3D {
     for (const ch of [...g.children]) { box.setFromObject(ch); box.getCenter(ctr); const side = Math.sign(ctr.x) || 1; ch.position.x += side * (F.x - Math.abs(ctr.x)) / s; }
     return wrap;
   }
+  // pants stop just above the top's hem, so they can't poke through it
+  tuck() {
+    const t = this.slots.top, b = this.slots.bottom; if (!b || !b.full) return;
+    b.mesh.geometry = t && t.full ? tuckUnder(b.full, t.full) : b.full;
+  }
   applyPose() {
+    this.tuck();
     const top = this.slots.top && this.slots.top.obj.userData.asset, pose = (BASEPOSE[this.figName] || {})[top] || {};
     for (const n in this.fig.bone) { const r = pose[n] || [0, 0, 0]; this.fig.bone[n].rotation.set(r[0], r[1], r[2]); }
     this.group.updateMatrixWorld(true);

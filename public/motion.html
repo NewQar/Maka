@@ -67,6 +67,7 @@ body.clean .panel,body.clean .note,body.clean .top,body.clean #pat{display:none}
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { tuckUnder } from './underlayer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const canvas = document.getElementById('c');
@@ -222,7 +223,9 @@ async function setFig(f) {
   FIG = f; man = o.man; bone = o.bone; body = o.body; helper = o.helper; helper.visible = show; stage.add(man);
   await Promise.all([wear('top', CUR.top), wear('bottom', CUR.bottom)]);
 }
-async function wear(slot, name) {
+function tuck() { const t = SLOT.top, b = SLOT.bottom; if (b) { b.userData.full = b.userData.full || b.geometry; b.geometry = t ? tuckUnder(b.userData.full, t.geometry) : b.userData.full; } }
+async function wear(slot, name) { await wearPiece(slot, name); tuck(); }
+async function wearPiece(slot, name) {
   CUR[slot] = name; if (slot === 'top') { await setBody(name); const pb = document.getElementById('patBtn'); pb.hidden = name !== 'hoodie-knit'; if (pb.hidden) { document.getElementById('pat').hidden = true; pb.setAttribute('aria-pressed', 'false'); } }
   if (SLOT[slot]) { SLOT[slot].parent && SLOT[slot].parent.remove(SLOT[slot]); SLOT[slot] = null; }
   if (name === 'none') return;
@@ -233,7 +236,7 @@ async function wear(slot, name) {
     mesh.castShadow = true; mesh.receiveShadow = slot !== 'top'; mesh.frustumCulled = false;   // tops don't shadow themselves (looked like dirt)
     if (!mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
     mesh.bind(new THREE.Skeleton(body.skeleton.bones, mesh.skeleton.boneInverses), body.bindMatrix);
-    if (slot === 'top') { mesh.material = addCloth(makeFabric(KIND[name], topColor.c), 'top'); mesh.material.polygonOffset = true; mesh.material.polygonOffsetFactor = -2; mesh.material.polygonOffsetUnits = -4; mesh.renderOrder = 2; } else { mesh.material = MATS.bottom; mesh.renderOrder = 1; }
+    if (slot === 'top') { mesh.material = addCloth(makeFabric(KIND[name], topColor.c), 'top'); mesh.renderOrder = 2; } else { mesh.material = MATS.bottom; mesh.renderOrder = 1; }
     made[key] = mesh;
   }
   if (CUR[slot] !== name) return;
