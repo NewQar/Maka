@@ -85,7 +85,7 @@ const STYLE_OPTS = {
   Pants: [['straight', 'Straight'], ['wide', 'Wide / cargo'], ['relaxed', 'Relaxed work pant'], ['shorts', 'Shorts']],
   Hats: [['cap', 'Curved cap'], ['fitted', 'Fitted, flat brim'], ['bucket', 'Bucket hat']]
 };
-const FABRICS = [['jersey', 'Cotton jersey (tees)'], ['linen', 'Linen / oxford'], ['fleece', 'Fleece (hoodies)'], ['nylon', 'Nylon (jackets)'], ['cord', 'Corduroy'], ['denim', 'Denim'], ['twill', 'Twill / chino'], ['canvas', 'Canvas / cargo']];
+const FABRICS = [['jersey', 'Cotton jersey (tees)'], ['linen', 'Linen / oxford'], ['fleece', 'Fleece (hoodies)'], ['nylon', 'Nylon (jackets)'], ['cord', 'Corduroy'], ['denim', 'Denim'], ['twill', 'Twill / chino'], ['canvas', 'Canvas / cargo'], ['leather', 'Leather (jackets)']];
 const FITS = [['slim', 'Slim', 'Close to the body'], ['regular', 'Regular', 'Classic tee fit'], ['relaxed', 'Relaxed', 'Roomy, boxy'], ['oversized', 'Oversized', 'Big and dropped']];
 const PLACES_BY = {
   top: [['front', 'Front'], ['back', 'Back'], ['left-sleeve', 'Left sleeve'], ['right-sleeve', 'Right sleeve'], ['left-side', 'Left side'], ['right-side', 'Right side']],

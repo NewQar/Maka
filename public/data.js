@@ -77,7 +77,7 @@ export const BRANDS = [
 /* ---------- 4. PRODUCTS ----------
    cat: Shirts | Jackets | Pants | Hats
    style (3D shape): tee, longsleeve, hoodie, coach, biker, straight, wide, relaxed, shorts, cap, fitted, bucket
-   fabric: jersey, linen, fleece, nylon, cord, denim, twill, canvas
+   fabric: jersey, linen, fleece, nylon, cord, denim, twill, canvas, leather
    colors: [name, hex, soldOut?]   was: old price   best: show in Best sellers
    decal: MAKA's own prints (rebung, malam, tumpal) or 'pocket'. Other labels' artwork is not drawn. */
 export const PRODUCTS = [
