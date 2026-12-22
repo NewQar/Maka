@@ -5,6 +5,7 @@ import { createClient } from '@libsql/client';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { PATTERNS } from './patterns.js';
 
 const env = process.env;
 let url = env.TURSO_DATABASE_URL || env.TURSO_URL || env.LIBSQL_URL;
@@ -71,13 +72,15 @@ export async function createUser({ email, name = '', password, role = 'editor' }
 }
 
 /* ---------- first run: load the starting catalogue from public/data.js ---------- */
+// data.js colours are [name, hex, soldOut?, pattern image id?]
+const toColor = ([name, hex, so, pattern]) => ({ name, hex, soldOut: !!so, ...(pattern ? { pattern } : {}) });
 export async function seed() {
   await setup();
   if (!Number((await row('SELECT COUNT(*) AS n FROM products')).n)) {
     const data = await import('./public/data.js');
     const stmts = data.PRODUCTS.map((p, i) => {
       const { id, ...rest } = p;
-      rest.colors = p.colors.map(([name, hex, so]) => ({ name, hex, soldOut: !!so }));
+      rest.colors = p.colors.map(toColor);
       return { sql: 'INSERT INTO products (id, data, sort, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)', args: [id, JSON.stringify(rest), i] };
     }).concat(data.BRANDS.map((b, i) => {
       const { id, ...rest } = b;
@@ -104,12 +107,35 @@ export async function seed() {
     const stmts = OLD.map(id => ({ sql: 'DELETE FROM products WHERE id = ?', args: [id] }));
     const base = Number((await row('SELECT COALESCE(MAX(sort), 0) AS s FROM products')).s) + 1;
     PRODUCTS.filter(p => p.brand !== 'maka').forEach((p, i) => {
-      const { id, ...rest } = p; rest.colors = p.colors.map(([name, hex, so]) => ({ name, hex, soldOut: !!so }));
+      const { id, ...rest } = p; rest.colors = p.colors.map(toColor);
       stmts.push({ sql: 'INSERT OR REPLACE INTO products (id, data, sort, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)', args: [id, JSON.stringify(rest), base + i] });
     });
     stmts.push({ sql: "INSERT OR IGNORE INTO meta (k, v) VALUES ('labels_dec26', '1')", args: [] });
     await client.batch(stmts, 'write');
     console.log('Refreshed the other labels\' pieces (Dec 2026).');
+  }
+  // the fabric patterns that the label pieces use (pinstripe, seersucker, ...), added once and never duplicated
+  const want = Object.values(PATTERNS);
+  const have = Number((await row(`SELECT COUNT(*) AS n FROM images WHERE id IN (${want.map(() => '?').join(',')})`, ...want.map(t => t.id))).n);
+  if (have < want.length) await client.batch(want.map(t => ({ sql: 'INSERT OR IGNORE INTO images (id, mime, bytes, width, height) VALUES (?, ?, ?, 256, 256)', args: [t.id, t.mime, Buffer.from(t.b64, 'base64')] })), 'write');
+  // one-time (Dec 2026): draw the label pieces closer to the real ones (cut, fabric pattern, colour).
+  // Only the look changes (shape, colours, pattern size, note). Everything else an admin set stays, and a piece
+  // removed in the admin stays removed. Live site only, like the step above.
+  if (process.env.VERCEL_ENV !== 'preview' && !(await row("SELECT v FROM meta WHERE k = 'labels_look_v1'"))) {
+    const { PRODUCTS } = await import('./public/data.js'); const stmts = [];
+    for (const p of PRODUCTS.filter(p => p.brand !== 'maka')) {
+      const r = await row('SELECT data FROM products WHERE id = ?', p.id); if (!r) continue;
+      const d = JSON.parse(r.data);
+      d.style = p.style; d.desc = p.desc; if (p.patternCm) d.patternCm = p.patternCm;
+      // keep the admin's own colours and sold-out marks; add the pattern to the ones that match by name
+      d.colors = (d.colors && d.colors.length ? d.colors : p.colors.map(toColor)).map(c => {
+        const src = p.colors.find(x => x[0] === c.name); return src && src[3] && !c.pattern ? { ...c, pattern: src[3] } : c;
+      });
+      stmts.push({ sql: 'UPDATE products SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', args: [JSON.stringify(d), p.id] });
+    }
+    stmts.push({ sql: "INSERT OR IGNORE INTO meta (k, v) VALUES ('labels_look_v1', '1')", args: [] });
+    await client.batch(stmts, 'write');
+    console.log('Updated how the other labels\' pieces look (Dec 2026).');
   }
   // The admin account follows ADMIN_EMAIL / ADMIN_PASSWORD. Whenever ADMIN_PASSWORD changes on the host,
   // the account is created or its password reset to match. A password changed inside the admin stays

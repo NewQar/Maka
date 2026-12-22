@@ -93,16 +93,16 @@ export const PRODUCTS = [
   /* Other labels: real pieces from each label's own online shop (names, prices and sold-out colours checked 22 Dec 2026).
      url = that piece's page on the label's shop. The pictures on MAKA are our own 3D stand-ins, not the labels' photos. */
   { id: 'tcc-klf', brand: 'tcc', cat: 'Hats', style: 'fitted', fabric: 'twill', name: "TCC 'KL Legacy' Fitted Cap", price: 215, best: 1,
-    colors: [['White Pinstripe', '#ecebe4'], ['Black Pinstripe', '#232325'], ['Black', '#1b1b1d'], ['Red', '#9e2a26', 1], ['Navy', '#1f2a44', 1], ['Green', '#1f4d36', 1]],
-    desc: "Structured fitted cap from The Cap City's KL Legacy line.", url: 'https://thecapcity.com/products/kl-legacy-fitted-cap-c-rd-ub-gr' },
+    colors: [['White Pinstripe', '#ecebe4', 0, '64b18ebd7f3016bd2e000550'], ['Black Pinstripe', '#232325', 0, '0cc8f11f7748056078d7bfd6'], ['Black', '#1b1b1d'], ['Red', '#9e2a26', 1], ['Navy', '#1f2a44', 1], ['Green', '#1f4d36', 1]], patternCm: 10,
+    desc: "Structured fitted cap from The Cap City's KL Legacy line. The picture shows the cut and pinstripe, without the logo.", url: 'https://thecapcity.com/products/kl-legacy-fitted-cap-c-rd-ub-gr' },
 
   { id: 'svg-wip-tee', brand: 'svg', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: 'Studios WIP Essential Tee', price: 179, best: 1,
     colors: [['Black', '#1b1b1d'], ['White', '#f1f0eb'], ['Brown', '#5a4232'], ['Pink', '#e3b8bd']],
     desc: 'Everyday tee from the SVG Worldwide Fall/Winter 2026 collection. The picture shows the cut only, without the print.', url: 'https://savageworldwide.com.my/products/studios-wip-essential-tee-black' },
-  { id: 'svg-double-sleeve', brand: 'svg', cat: 'Shirts', style: 'longsleeve', fabric: 'jersey', name: 'Distressed Double Sleeve Tee', price: 249,
-    colors: [['Black', '#1b1b1d'], ['Acid Wash', '#6f7072', 1]], desc: 'Layered-sleeve tee with a distressed finish.', url: 'https://savageworldwide.com.my/products/distressed-double-sleeve-tee-black' },
-  { id: 'svg-weave-leather', brand: 'svg', cat: 'Jackets', style: 'biker', fabric: 'leather', name: 'Weave Leather Jacket', price: 649,
-    colors: [['Black', '#151515']], desc: 'Leather jacket from the Fall/Winter 2026 collection.', url: 'https://savageworldwide.com.my/products/weave-leather-jacket-black' },
+  { id: 'svg-double-sleeve', brand: 'svg', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: 'Distressed Double Sleeve Tee', price: 249,
+    colors: [['Black', '#1b1b1d'], ['Acid Wash', '#6f7072', 1, 'd12f4fdcb34680124fe7ba1a']], patternCm: 30, desc: 'Boxy heavyweight tee with layered waffle sleeves and a distressed finish. MAKA has no long-sleeve tee shape yet, so the picture shows the boxy body and colour, without the sleeves or embroidery.', url: 'https://savageworldwide.com.my/products/distressed-double-sleeve-tee-black' },
+  { id: 'svg-weave-leather', brand: 'svg', cat: 'Jackets', style: 'coach', fabric: 'leather', name: 'Weave Leather Jacket', price: 649,
+    colors: [['Black', '#151515', 0, 'c1ae7a87c4b1cd42cb2dd1ad']], patternCm: 10, desc: 'PU leather jacket with a woven texture, collar and button front, from the Fall/Winter 2026 collection. The picture shows the cut and weave, without the embroidery.', url: 'https://savageworldwide.com.my/products/weave-leather-jacket-black' },
   { id: 'svg-cargo', brand: 'svg', cat: 'Pants', style: 'wide', fabric: 'canvas', name: 'Astral Cargo Pants V2', price: 389, best: 1,
     colors: [['Black', '#1f1f21']], desc: 'Roomy cargo pants with side pockets.', url: 'https://savageworldwide.com.my/products/astral-cargo-pants-v2-black' },
 
@@ -122,11 +122,11 @@ export const PRODUCTS = [
   { id: 'ftmd-knee', brand: 'ftmd', cat: 'Pants', style: 'relaxed', fabric: 'canvas', name: 'Relaxed Double Knee Pants', price: 399, best: 1,
     colors: [['Black', '#1f1f21'], ['Brown', '#5a4030']], desc: 'Relaxed work pants with a reinforced double knee.', url: 'https://futuremadestudio.com/products/relaxed-double-knee-pants-black' },
   { id: 'ftmd-redyed', brand: 'ftmd', cat: 'Pants', style: 'straight', fabric: 'canvas', name: 'Re-Dyed Canvas Pants', price: 399,
-    colors: [['Dark Teal', '#22413f'], ['Dark Violet', '#3b2f45']], desc: 'Canvas pants dyed a second time for a deep, uneven colour.', url: 'https://futuremadestudio.com/products/re-dyed-canvas-pants-dark-teal' },
+    colors: [['Dark Teal', '#22413f', 0, '9852d1a2f7b5af4cd5ea7b42'], ['Dark Violet', '#3b2f45', 0, '8d576832d573604dc8b9fe6e']], patternCm: 40, desc: 'Canvas pants dyed a second time for a deep, uneven colour.', url: 'https://futuremadestudio.com/products/re-dyed-canvas-pants-dark-teal' },
   { id: 'ftmd-seersucker-shirt', brand: 'ftmd', cat: 'Shirts', style: 'longsleeve', fabric: 'linen', name: 'Seersucker Pocket Shirt', price: 349,
-    colors: [['Green', '#6f7d5c']], desc: 'Light seersucker shirt with a chest pocket.', url: 'https://futuremadestudio.com/products/seersucker-pocket-shirt-green' },
+    colors: [['Green', '#6f7d5c', 0, '630c62f971324bd1d54712ef']], patternCm: 5, desc: 'Light seersucker shirt with a chest pocket.', url: 'https://futuremadestudio.com/products/seersucker-pocket-shirt-green' },
   { id: 'ftmd-seersucker-shorts', brand: 'ftmd', cat: 'Pants', style: 'shorts', fabric: 'linen', name: 'Seersucker Summer Shorts', price: 329,
-    colors: [['Green', '#6f7d5c']], desc: 'Matching seersucker shorts.', url: 'https://futuremadestudio.com/products/seersucker-summer-shorts-green' },
+    colors: [['Green', '#6f7d5c', 0, '630c62f971324bd1d54712ef']], patternCm: 5, desc: 'Matching seersucker shorts.', url: 'https://futuremadestudio.com/products/seersucker-summer-shorts-green' },
   { id: 'ftmd-earth-tee', brand: 'ftmd', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: 'Earth Heavyweight Tee', price: 189,
     colors: [['Ash Green', '#8e9883']], desc: 'Heavyweight cotton tee.', url: 'https://futuremadestudio.com/products/earth-heavyweight-tee-ash-green' },
 
