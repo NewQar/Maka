@@ -1,7 +1,7 @@
 # generic, tileable fabric patterns (no brand artwork): pinstripe, seersucker, acid wash, re-dyed, basket weave
-import numpy as np, io, base64, json
+import numpy as np, base64, json
 from PIL import Image, ImageFilter
-N = 256; rng = np.random.default_rng(7)
+N = 256
 hexrgb = lambda h: np.array([int(h[i:i+2], 16) for i in (1, 3, 5)], float)
 def tile_noise(scale, seed):
     # periodic noise from a filtered random spectrum, so it tiles with no seams; scale = rough blob count across
