@@ -78,7 +78,7 @@ function withPattern(m, pat) {
 const REPEAT = { 'tee-clo': 220, 'tee-classic': 110, 'hoodie-clo-down': 0.15, jacket: 0.15 };
 // shirts and jackets: woven cloth with buttons in their own colour, a lining on the inside and corduroy ribs
 function woven(color, fabric, p, asset) {
-  const nylon = fabric === 'nylon' || fabric === 'satin', cord = /cord/.test(fabric || ''), kn = knitN.clone(); kn.needsUpdate = true; kn.repeat.set(REPEAT[asset], REPEAT[asset]);
+  const nylon = fabric === 'nylon' || fabric === 'satin' || fabric === 'leather', cord = /cord/.test(fabric || ''), kn = knitN.clone(); kn.needsUpdate = true; kn.repeat.set(REPEAT[asset], REPEAT[asset]);
   const m = new THREE.MeshPhysicalMaterial({ color, roughness: nylon ? 0.5 : 0.94, specularIntensity: nylon ? 0.55 : 0.15, sheen: nylon ? 0.15 : 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x9a9a9a),
     normalMap: kn, normalScale: new THREE.Vector2(nylon ? 0.05 : 0.22, nylon ? 0.05 : 0.22), side: THREE.DoubleSide });
   const own = p && /^#[0-9a-f]{6}$/i.test(p.buttonColor || '') ? p.buttonColor : null;
