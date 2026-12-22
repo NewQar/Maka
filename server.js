@@ -25,7 +25,9 @@ const A = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(er
 function cookies(req) {
   const out = {};
   for (const part of (req.headers.cookie || '').split(';')) {
-    const i = part.indexOf('='); if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    const i = part.indexOf('='); if (i <= 0) continue;
+    // a broken cookie (bad % code) must not take the whole site down: skip it
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch { }
   }
   return out;
 }
@@ -364,6 +366,8 @@ const pub = path.join(process.cwd(), 'public');
 app.get(['/admin', '/admin/'], (req, res) => res.redirect(302, '/admin.html'));
 app.use(express.static(pub, { extensions: ['html'], maxAge: '1h' }));
 app.use('/api', (req, res) => bad(res, 'Not found.', 404));
+// anything else that isn't a page: a friendly "not found" page instead of Express's bare text
+app.use((req, res) => res.status(404).sendFile(path.join(pub, '404.html'), err => { if (err && !res.headersSent) res.type('text').send('Page not found.'); }));
 
 await seed();
 // On Vercel the app runs as a function; everywhere else it listens on a port.

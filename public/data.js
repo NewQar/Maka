@@ -9,6 +9,7 @@ export const SETTINGS = {
   currency: 'RM',
   email: 'hello@maka.example',
   announce: 'Launch offer: 20% off the MAKA first batch until 30 November.',
+  announceUntil: '2026-11-30',   // the bar hides itself after this day (Malaysia time). Leave '' to always show it.
   checked: 'Nov 2026'
 };
 
