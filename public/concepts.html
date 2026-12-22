@@ -195,34 +195,73 @@ function canvasTex(c, colour) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.flipY = false;
   if (colour) t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-/* one height function per weave makes two tiling maps: a normal map that catches the light, and a soft shade on the colour */
-function weave(height, strength, depth) {
-  const n = 256, h = new Float32Array(n * n);
+/* each cloth is painted in code. One tile is 25 cm of fabric: `rise` is the relief that catches the light,
+   `tone` is how each thread, slub or fleck is lighter or darker than the dye */
+const N = 512, TILE = 0.25;
+function makeCloth(kind) {
   let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const row = [], col = []; for (let i = 0; i < n; i++) { row.push(rnd()); col.push(rnd()); }
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) h[y * n + x] = height(x, y, row, col, rnd);
-  let lo = 1e9, hi = -1e9; for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-  const make = fill => {
-    const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), im = g.createImageData(n, n);
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4; fill(im.data, i, x, y); im.data[i + 3] = 255; }
-    g.putImageData(im, 0, 0); return canvasTex(c, false);
+  const rise = new Float32Array(N * N), tone = new Float32Array(N * N), at = (x, y) => (((y % N) + N) % N) * N + (((x % N) + N) % N);
+  const list = n => Array.from({ length: n }, rnd);
+  /* soft patches that still tile: the uneven dye that cloth has from arm's length */
+  const patches = cells => {
+    const g = list(cells * cells), v = (i, j) => g[(j % cells) * cells + (i % cells)], k = cells / N;
+    return (x, y) => { const i = Math.floor(x * k), j = Math.floor(y * k); let u = x * k - i, w = y * k - j; u = u * u * (3 - 2 * u); w = w * w * (3 - 2 * w);
+      return (v(i, j) * (1 - u) + v(i + 1, j) * u) * (1 - w) + (v(i, j + 1) * (1 - u) + v(i + 1, j + 1) * u) * w - 0.5; };
   };
-  const normal = make((d, i, x, y) => {
-    const dx = (h[y * n + (x + 1) % n] - h[y * n + (x + n - 1) % n]) * strength, dy = (h[((y + 1) % n) * n + x] - h[((y + n - 1) % n) * n + x]) * strength;
-    const l = Math.hypot(dx, dy, 1); d[i] = 127.5 - 127.5 * dx / l; d[i + 1] = 127.5 - 127.5 * dy / l; d[i + 2] = 127.5 + 127.5 / l;
-  });
-  const shade = make((d, i, x, y) => { d[i] = d[i + 1] = d[i + 2] = 255 * (1 - depth * (1 - (h[y * n + x] - lo) / (hi - lo))); });
-  return { normal, shade };
+  const big = patches(5), small = patches(22);
+  const dash = (x, y, w, h, t, r = 0) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = at(x + i, y + j), e = Math.sin(Math.PI * ((w > h ? i / w : j / h) * 0.86 + 0.07)); tone[k] += t * e; rise[k] += r * e; } };
+  if (kind === 'twill') {
+    const rib = list(64);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const k = y * N + x, d = x + y, h = 0.5 + 0.5 * Math.sin(d * Math.PI / 4);
+      rise[k] = h; tone[k] = (h - 0.5) * 0.17 + (rib[Math.floor(d / 8) % 64] - 0.5) * 0.07 + big(x, y) * 0.09 + small(x, y) * 0.04 + (rnd() - 0.5) * 0.09;
+    }
+  } else if (kind === 'linen') {
+    const row = list(N / 6 | 0), col = list(N / 6 | 0);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const k = y * N + x, i = Math.floor(x / 6) % row.length, j = Math.floor(y / 6) % row.length, over = (i + j) & 1;
+      const h = Math.sin(Math.PI * (((over ? y : x) % 6) + 0.5) / 6);
+      rise[k] = h * (0.5 + (over ? row[j] : col[i]));
+      tone[k] = (h - 0.6) * 0.12 + (row[j] - 0.5) * 0.09 + (col[i] - 0.5) * 0.09 + big(x, y) * 0.07 + small(x, y) * 0.05 + (rnd() - 0.5) * 0.08;
+    }
+    /* slubs: the thick uneven yarns that make linen look like linen */
+    for (let n = 0; n < 420; n++) { const t = (rnd() < 0.55 ? -1 : 1) * (0.05 + rnd() * 0.08), len = 14 + rnd() * rnd() * 110, x = rnd() * N | 0, y = (rnd() * N / 6 | 0) * 6 + 1;
+      if (n % 3) dash(x, y, len | 0, 4, t, 0.5); else dash(y, x, 4, len | 0, t, 0.5); }
+    for (let n = 0; n < 900; n++) dash(rnd() * N | 0, rnd() * N | 0, 3, 3, -0.09 - rnd() * 0.12);
+  } else if (kind === 'jersey') {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const k = y * N + x, c = x % 6, v = (y + (c < 3 ? c : 5 - c) * 2) % 6, h = Math.sin(Math.PI * ((c % 3) + 0.5) / 3) * (0.55 + 0.45 * Math.sin(Math.PI * (v + 0.5) / 6));
+      rise[k] = h; tone[k] = (h - 0.55) * 0.12 + big(x, y) * 0.07 + small(x, y) * 0.05 + (rnd() - 0.5) * 0.07;
+    }
+    /* heather: fibres of another shade spun into the yarn */
+    for (let n = 0; n < 3400; n++) dash((rnd() * N / 3 | 0) * 3, rnd() * N | 0, 2, 4 + rnd() * 9 | 0, rnd() < 0.7 ? 0.05 + rnd() * 0.11 : -0.08 - rnd() * 0.1);
+  } else { /* rib: the knitted columns on a neckband */
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const k = y * N + x, h = Math.pow(Math.sin(Math.PI * ((x % 10) + 0.5) / 10), 0.6);
+      rise[k] = h * 1.6 + 0.15 * Math.sin((y % 5) * Math.PI / 2.5); tone[k] = (h - 0.7) * 0.3 + (rnd() - 0.5) * 0.1;
+    }
+  }
+  const pixels = fill => {
+    const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N);
+    for (let k = 0, i = 0; k < N * N; k++, i += 4) { fill(im.data, i, k); im.data[i + 3] = 255; }
+    g.putImageData(im, 0, 0); return c;
+  };
+  const tiled = (c, colour) => { const t = canvasTex(c, colour); t.repeat.set(1 / TILE, 1 / TILE); return t; };
+  const normal = tiled(pixels((d, i, k) => {
+    const x = k % N, y = k / N | 0, dx = (rise[at(x + 1, y)] - rise[at(x - 1, y)]) * 0.8, dy = (rise[at(x, y + 1)] - rise[at(x, y - 1)]) * 0.8, l = Math.hypot(dx, dy, 1);
+    d[i] = 127.5 - 127.5 * dx / l; d[i + 1] = 127.5 - 127.5 * dy / l; d[i + 2] = 127.5 + 127.5 / l;
+  }), false);
+  const dyed = {};
+  /* light threads lift towards white and shadows fall towards black, so the weave shows on dark cloth as well as pale */
+  const colour = hex => dyed[hex] || (dyed[hex] = tiled(pixels((d, i, k) => {
+    const t = Math.max(-0.5, Math.min(0.5, tone[k]));
+    for (let j = 0; j < 3; j++) { const v = parseInt(hex.slice(1 + j * 2, 3 + j * 2), 16); d[i + j] = t > 0 ? v + (255 - v) * t * 0.75 : v * (1 + t); }
+  }), true));
+  return { normal, colour };
 }
-const thread = (p) => Math.sin(Math.PI * ((p % 4) + 0.5) / 4);
-const twill = weave((x, y, r, k, rnd) => Math.sin((x + y) * Math.PI / 4) * 0.5 + (rnd() - 0.5) * 0.35, 0.9, 0.2);
-/* linen: threads cross over and under, and some are thicker than others */
-const linen = weave((x, y, row, col, rnd) => (((x >> 2) + (y >> 2)) & 1 ? thread(y) * (0.45 + row[y >> 2]) : thread(x) * (0.45 + col[x >> 2])) + (rnd() - 0.5) * 0.35, 0.8, 0.24);
-/* jersey: little columns of knit */
-const jersey = weave((x, y, r, k, rnd) => Math.abs(Math.sin((x % 8 < 4 ? y + x : y - x) * Math.PI / 8)) * thread(x) + (rnd() - 0.5) * 0.5, 0.8, 0.16);
-/* cloth UVs are in metres, so repeat = tiles per metre */
-for (const [w, r] of [[twill, 14], [linen, 13], [jersey, 17]]) { w.normal.repeat.set(r, r); w.shade.repeat.set(r, r); }
-const WEAVE = { twill: [twill, 0.55], linen: [linen, 0.6], jersey: [jersey, 0.4] };
+const cloths = {}, DEPTH = { twill: 0.7, linen: 0.8, jersey: 0.6, rib: 0.9 };
+const fabricOf = kind => cloths[kind] || (cloths[kind] = makeCloth(kind));
 
 const prints = {};
 function art(kind, col) {
@@ -256,9 +295,9 @@ function cuffTex(base, gold) {
 
 /* ---------- materials ---------- */
 const cloth = (colour, weave, extra = {}) => {
-  const [w, k] = WEAVE[weave];
-  return inside(new THREE.MeshPhysicalMaterial({ color: new THREE.Color(colour).multiplyScalar(1.08), map: w.shade, roughness: 0.93, specularIntensity: 0.12, sheen: 0.28, sheenRoughness: 0.55,
-    sheenColor: new THREE.Color(colour).lerp(new THREE.Color(0xffffff), 0.35), normalMap: w.normal, normalScale: new THREE.Vector2(k, k), side: THREE.DoubleSide, ...extra }));
+  const f = fabricOf(weave), k = DEPTH[weave];
+  return inside(new THREE.MeshPhysicalMaterial({ map: f.colour(colour), roughness: 0.93, specularIntensity: 0.12, sheen: 0.2, sheenRoughness: 0.55,
+    sheenColor: new THREE.Color(colour).lerp(new THREE.Color(0xffffff), 0.35), normalMap: f.normal, normalScale: new THREE.Vector2(k, k), side: THREE.DoubleSide, ...extra }));
 };
 /* seen from inside (through the neck, cuffs or hem) the cloth sits in shade */
 function inside(m) {
@@ -278,12 +317,12 @@ function materials(look, c) {
   if (c.placket) m.placket = cloth(c.placket, w);
   if (c.seam) m.seam = flat(c.seam, 0.9);
   if (c.stitch) m.stitch = flat(c.stitch, 0.7);
-  if (c.rib) m.rib = cloth(c.rib, 'jersey');
+  if (c.rib) m.rib = cloth(c.rib, 'rib');
   if (c.brick) m.brick = flat(c.brick, 0.42, { clearcoat: 0.3 });
   m.cord = flat('#d9c9a0', 0.55, { sheen: 0.5, sheenColor: new THREE.Color('#fff2cc') });
   if (c.thread) m.songket = decal(rebung(c.thread), { roughness: 0.45, metalness: 0.25 });
   if (c.print) for (const [k, file] of [['print', 'wordart'], ['mark', 'mark']]) { const t = art(file, c.print); m[k] = decal(t, { emissive: 0xffffff, emissiveMap: t, emissiveIntensity: c.print === 'cream' ? 0.2 : 0 }); }
-  if (c.tuck) { m.tuck = cloth(c.tuck, 'jersey'); m.tuckrib = cloth(c.tuck, 'jersey'); }
+  if (c.tuck) { m.tuck = cloth(c.tuck, 'jersey'); m.tuckrib = cloth(c.tuck, 'rib'); }
   m.pants = cloth(c.pants, 'twill');
   m.pdark = cloth('#181b1f', 'twill');
   m.fold = cloth('#2e333b', 'twill');
@@ -301,6 +340,35 @@ let current = null, group = null;
 const state = { look: 'overshirt', colour: 0 };
 function fetchLook(k) { return cache[k] || (cache[k] = loader.loadAsync('models/concepts/' + k + '.glb').then(g => g.scene)); }
 
+/* the tee's neckband came without texture coordinates: wrap them round the neck, in metres */
+function wrapNeck() {
+  const ribs = []; group.traverse(o => { if (o.isMesh && o.name.startsWith('rib')) ribs.push(o); });
+  if (!ribs.length) return;
+  const b = new THREE.Box3(); for (const o of ribs) b.expandByObject(o);
+  const c = b.getCenter(new THREE.Vector3()), r = (b.max.x - b.min.x) / 2;
+  for (const o of ribs) {
+    const P = o.geometry.getAttribute('position'), uv = new Float32Array(P.count * 2);
+    for (let i = 0; i < P.count; i++) { uv[i * 2] = Math.atan2(P.getX(i) - c.x, P.getZ(i) - c.z) * r; uv[i * 2 + 1] = P.getY(i); }
+    o.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
+}
+/* the overshirt's own coordinates wander, which bends its twill into zigzags: lay the cloth on flat from
+   the front, back or side instead, whichever each triangle faces */
+function layFlat() {
+  group.traverse(o => {
+    if (!o.isMesh || o.userData.flat || !/^(top|band|placket)/.test(o.name)) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+    const P = g.getAttribute('position'), N = g.getAttribute('normal'), uv = new Float32Array(P.count * 2);
+    for (let i = 0; i < P.count; i += 3) {
+      const nx = Math.abs(N.getX(i) + N.getX(i + 1) + N.getX(i + 2)), ny = Math.abs(N.getY(i) + N.getY(i + 1) + N.getY(i + 2)), nz = Math.abs(N.getZ(i) + N.getZ(i + 1) + N.getZ(i + 2));
+      for (let j = i; j < i + 3; j++) {
+        const top = ny > nx * 1.4 && ny > nz * 1.4, side = !top && nx > nz;
+        uv[j * 2] = side ? P.getZ(j) : P.getX(j); uv[j * 2 + 1] = top ? P.getZ(j) : P.getY(j);
+      }
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); o.geometry = g; o.userData.flat = true;
+  });
+}
 function paint() {
   const look = LOOKS[state.look], m = materials(look, look.colours[state.colour]);
   group.traverse(o => {
@@ -320,7 +388,7 @@ async function show(k, then) {
   try {
     const s = await fetchLook(k);
     if (current !== k) return;
-    group = s; scene.add(group); paint(); measure(); floor.visible = true; loadEl.hidden = true;
+    group = s; scene.add(group); wrapNeck(); if (k === 'overshirt') layFlat(); paint(); measure(); floor.visible = true; loadEl.hidden = true;
     const start = LOOKS[k].start === 'back' ? 'Back' : 'Front';
     if (then === 'Fabric' || LOOKS[k].details[then]) look_(then, true); else full(VIEWS[then] !== undefined ? then : start, true);
   } catch (e) {
