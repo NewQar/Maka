@@ -155,7 +155,7 @@ const NORMAL = `
     normal = normalize(n + (fw[0] * w.x + fw[1] * w.y) * faceDirection); }`;
 // soft shade in folds, under arms and hems. Pale cloth bounces light inside a fold, dark cloth doesn't.
 const AO = `
-  { float ao = clamp(vAo, 0., 1.); ao = gl_FrontFacing ? .16 + .84 * ao : .5 + .5 * ao; vec3 al = diffuseColor.rgb, A = 2.0404*al - .3324, Bq = -4.7951*al + .6417, Cq = 2.7552*al + .6903; vec3 m = max(vec3(ao), ((ao*A + Bq)*ao + Cq)*ao);
+  { float ao = clamp(vAo, 0., 1.); ao = gl_FrontFacing ? .28 + .72 * ao : .72 + .28 * ao; vec3 al = diffuseColor.rgb, A = 2.0404*al - .3324, Bq = -4.7951*al + .6417, Cq = 2.7552*al + .6903; vec3 m = max(vec3(ao), ((ao*A + Bq)*ao + Cq)*ao);
     reflectedLight.indirectDiffuse *= m; reflectedLight.directDiffuse *= mix(vec3(1.), m, mix(.45, .15, uStill)); float so = clamp(pow(ao, 1.6), 0., 1.); reflectedLight.indirectSpecular *= so; reflectedLight.directSpecular *= mix(1., so, .5);
     #ifdef USE_SHEEN
       sheenSpecularIndirect *= so; sheenSpecularDirect *= mix(1., so, .5);
@@ -166,7 +166,7 @@ const AO = `
    ao, trim (has a button mask), inside, trimColor, pattern {tex, cm}, prints [{tex, m}] */
 export async function cloth(o) {
   const F = FABRIC[o.fabric] || FABRIC.jersey, [weave, macro] = await Promise.all([tile(F.file), tile('macro')]);
-  const base = new THREE.Color(o.color || '#888888').multiplyScalar(o.shade || 1), lum = base.r * .3 + base.g * .59 + base.b * .11, inside = new THREE.Color(o.inside || o.color || '#888888'); if (!o.inside) inside.multiplyScalar(.78);
+  const base = new THREE.Color(o.color || '#888888').multiplyScalar(o.shade || 1), lum = base.r * .3 + base.g * .59 + base.b * .11, inside = new THREE.Color(o.inside || o.color || '#888888'); if (!o.inside) inside.multiplyScalar(.9);
   const m = new THREE.MeshPhysicalMaterial({ color: base, roughness: o.rough ?? F.rough, metalness: F.metal || 0, specularIntensity: F.spec ?? .32, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   // the fuzz on cotton takes the cloth's own colour, so black stays black and white doesn't glow
   const sh = o.sheen ?? F.sheen; if (sh > .01) { m.sheen = Math.min(1, sh); m.sheenRoughness = F.sheenRough || .5; m.sheenColor = base.clone().lerp(new THREE.Color(1, 1, 1), .25).multiplyScalar(.25 + .55 * Math.sqrt(lum)); }

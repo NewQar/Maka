@@ -8,7 +8,7 @@ import { cloth, skin, map, tile, FABRIC } from './fabrics.js';
 import { makaPrints, makaPattern, makaBand } from './prints3d.js';
 import { adopt } from './studio.js';
 import { makeLeather, leatherReady } from './leather.js';
-import { trim, ease, calm, topTube, legTubes, hideBody, underTop, underLegs } from './underlayer.js';
+import { trim, ease, calm, topTube, legTubes, hideBody, underTop, underLegs, openNape, tuckEnd } from './underlayer.js';
 
 // head and feet of each mannequin (metres), measured from tools/rig/rig*.npz
 const FIGS = {
@@ -213,8 +213,9 @@ export class Wardrobe3D {
     if (S.bottom) { const B = [...S.bottom.meshes].sort((a, b) => (b.name === 'cloth') - (a.name === 'cloth')), E = posed ? B.map(m => m.userData.full) : ease(B.map(m => m.userData.full), top);
       B.forEach((m, i) => { m.geometry = posed ? E[i] : underTop(E[i], T); }); }
     for (const m of S.shoes ? S.shoes.meshes : []) m.geometry = underLegs(m.userData.full, B);
+    for (const m of S.top ? S.top.meshes : []) m.geometry = this.hijab && this.over && S.top.g.name === 'hoodie' ? openNape(m.userData.full) : m.userData.full;
     // the scarf goes under a hat, and inside a hood or collar
-    if (this.hijab) for (const m of this.hijab.meshes) { let v = m.userData.full; if (hat.length) v = trim(v, hat.map(h => grown(h, S.hat.obj)), { margin: 0.012, reach: 0.05 }); if (this.over && top.length) v = trim(v, top, { margin: 0.008, reach: 0.05 }); m.geometry = v; }
+    if (this.hijab) for (const m of this.hijab.meshes) { let v = m.userData.full; if (hat.length) v = trim(v, hat.map(h => grown(h, S.hat.obj)), { margin: 0.012, reach: 0.05 }); if (this.over && S.top && S.top.g.name === 'hoodie') v = tuckEnd(v); else if (this.over && top.length) v = trim(v, top, { margin: 0.008, reach: 0.05 }); m.geometry = v; }
     let g = F.full; const lift = (S.shoes && S.shoes.g.json.lift) || 0, cv = S.shoes && S.shoes.g.json.covers;
     if (!posed) g = trim(g, [...top, ...bot, ...hat, ...sho, ...veil], { margin: 0.045, also: hideBody(F.full, T, B), tag: 'z' }); else g = trim(g, bot, { margin: 0.045, also: hideBody(F.full, null, B), tag: 'z' });
     if (cv && cv.bodyBelowY) g = below(g, cv.bodyBelowY);

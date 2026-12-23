@@ -96,6 +96,10 @@ const cutBy = (g, tag, f, need = 3) => { let per = done.get(g); if (!per) done.s
   for (let t = 0; t < I.length; t += 3) if (hid[I[t]] + hid[I[t + 1]] + hid[I[t + 2]] < need) out.push(I[t], I[t + 1], I[t + 2]); const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(out); n.userData = { ...g.userData, full: g.index }; per.set(tag, n); return n; };
 // trousers are cut only well above the top's hem; shoes only where they are up inside a trouser leg
 export const underTop = (g, T, margin = 0.045) => T ? cutBy(g, 'top' + T.key + margin, (x, y, z) => y > T.hem[round(x, z)] + margin) : g;
+// the inside of a hood that stands up against the nape: left out when a scarf is worn, so no dark lining shows behind the neck
+export const openNape = g => cutBy(g, 'nape', (x, y, z) => y > (z < -0.004 ? 1.455 : 1.478) && z < 0.075 && Math.hypot(x, (z - 0.02) * 0.92) < 0.1, 1);
+// and the tucked end of that scarf stops inside the collar at the sides and back
+export const tuckEnd = g => cutBy(g, 'tuck', (x, y, z) => y < 1.46 && z < 0.062, 1);
 export const underLegs = (g, B) => B && B.low < 0.2 ? cutBy(g, 'leg' + B.key, (x, y, z) => inTube(B.legs[x > 0 ? 0 : 1], x, y, z), 2) : g;
 
 /* Pants that are a little too wide for the top's hem would stand outside it. This eases them in: near the waist,

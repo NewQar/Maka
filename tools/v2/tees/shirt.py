@@ -2,10 +2,10 @@
 import sys,time; sys.path.append('/home/claude/maka/tools/v2/layers')
 from build import *; import build as B_; from view import snap,body,SKIN; from make import FIG,SPEC
 from matplotlib.tri import Triangulation
-import collar as K
-S={'tall':dict(W=.332,Wh=.328,L=.762,Xs=.284,sd=.052,ad=.250,Xn=.098,df=.08,db=.020,caph=.150,ls=.368,wo=.285,cuff=True,cl=.222,cw=.060,v=dict(xe=.036,dc=.076,dv=.162,xv=-.0165),pk=dict(x=.092,y=.232,w=.124,h=.136,f=.048)),
- 'petite':dict(W=.306,Wh=.310,L=.690,Xs=.253,sd=.046,ad=.224,Xn=.089,df=.07,db=.018,caph=.136,ls=.342,wo=.250,cuff=True,cl=.190,cw=.055,v=dict(xe=.032,dc=.068,dv=.147,xv=-.0165),pk=dict(x=.083,y=.212,w=.108,h=.120,f=.043))}
-PW=.033; K.NU=91
+import shirtcollar as K
+S={'tall':dict(W=.332,Wh=.328,L=.762,Xs=.284,sd=.052,ad=.250,Xn=.083,df=.08,db=.014,caph=.150,ls=.368,wo=.285,cuff=True,cl=.222,cw=.060,v=dict(xe=.030,dc=.074,dv=.162,xv=-.0165),pk=dict(x=.092,y=.232,w=.124,h=.136,f=.048)),
+ 'petite':dict(W=.306,Wh=.310,L=.690,Xs=.253,sd=.046,ad=.224,Xn=.076,df=.07,db=.012,caph=.136,ls=.342,wo=.250,cuff=True,cl=.190,cw=.055,v=dict(xe=.027,dc=.066,dv=.147,xv=-.0165),pk=dict(x=.083,y=.212,w=.108,h=.120,f=.043))}
+PW=.033
 def make(fig):
     s=dict(S[fig],dens=dict(hem=1.6,sleeve=1.)); g=draft(s); P=g['P']; T=FIG[fig]
     for q in'RL': p=P['sl'+q]; ring=g['sim'][g['off']['sl'+q]+p.seg['hem']][:-1]; ribbon(g,ring,np.full(len(ring),s['cl']/len(ring)),s['cw'],5,1.0,'cuff'+q)
@@ -45,6 +45,7 @@ def undertee(fig,rig,x,NS,full,lo,h,yV):
     for n in('cloth','rib'):
         p=T[n]; P=p['POSITION'].astype(float); f=p['F']; Nn=fl(p['NORMAL'])
         if n=='cloth': zc=T['rib']['POSITION'][:,2].mean(); ok=(P[:,1]>yV-.045)&(np.abs(P[:,0])<.105)&(P[:,2]>zc)&(Nn[:,2]>-.1); f=f[ok[f].all(1)]
+        ok=(np.abs(P[:,0])<.066)&(P[:,2]>T['rib']['POSITION'][:,2].mean()+.012); f=f[ok[f].all(1)]   # only what the open collar can show
         q=np.unique(f); mp=np.zeros(len(P),int); mp[q]=np.arange(len(q)); V.append(P[q]);N.append(Nn[q]);F.append(mp[f]+k);U.append(p['TEXCOORD_0'][q]);J.append(p['JOINTS_0'][q].astype(np.uint16));W.append(fl(p['WEIGHTS_0'][q]));k+=len(q)
     V=np.vstack(V); t=cKDTree(x); gr=np.stack(np.gradient(nd.gaussian_filter(full,1.5),h),-1); nb=cKDTree(V).query(V,k=60)[1]   # neighbours take in both faces of the rib, so the band moves as one piece and keeps its thickness
     for _ in range(12):
@@ -85,13 +86,16 @@ def finish(g,x,fig):
     # collar
     a=sim[off['front']+pf.seg['neckR']][::-1]; b=sim[off['back']+P['back'].seg['neck']][::-1]; c=sim[off['front']+pf.seg['neckL']][::-1]; nk_=np.r_[a,b[1:],c[1:]]; ou=np.unique(np.r_[fs.S,sim[off['back']:off['back']+len(P['back'].P)]]); ou=ou[(x[ou,1]>x[nk_,1].min()-.16)]; near=cKDTree(x[ou]); 
     # the two sides are drafted as one: an even collar on the average of both, resting on whichever side stands higher
-    np_=x[nk_]; q=np.linspace(0,1,161); d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(np_,axis=0),axis=1))]; np_=np.stack([np.interp(q*d[-1],d,np_[:,k]) for k in range(3)],1); mx=np.array([-1,1,1.]); x0_=np_[[0,-1],0].mean(); sh_=np.array([x0_,0,0]); ns_=((np_-sh_)+((np_-sh_)*mx)[::-1])/2+sh_; gr_=K.build(ns_,x[ou],NS[ou],gap=.0042)
+    np_=x[nk_]; q=np.linspace(0,1,161); d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(np_,axis=0),axis=1))]; np_=np.stack([np.interp(q*d[-1],d,np_[:,k]) for k in range(3)],1); mx=np.array([-1,1,1.]); x0_=np_[[0,-1],0].mean(); sh_=np.array([x0_,0,0]); ns_=((np_-sh_)+((np_-sh_)*mx)[::-1])/2+sh_; K.LEAN[:]=[.46,.14] if fig=='tall' else [.30,.22]; gr_=K.build(ns_,x[ou],NS[ou],gap=.0042)
     from scipy.ndimage import gaussian_filter1d as g1
     lr=[i for i,(k,_) in enumerate(K.rows()) if k=='l']; tk=cKDTree(x[ou])
     for _ in range(4):
         X=gr_[lr].reshape(-1,3); d_,j_=tk.query(X,k=5); wt=1/np.maximum(d_,1e-4)**2; wt/=wt.sum(1,keepdims=True); n_=(NS[ou][j_]*wt[...,None]).sum(1); h_=(((X[:,None]-x[ou][j_])*NS[ou][j_]).sum(2)*wt).sum(1).reshape(len(lr),K.NU); lift=np.maximum(.0036-h_,0); lift=np.maximum(lift,g1(g1(lift,3,axis=1,mode='nearest'),1.5,axis=0,mode='nearest')); lift[0]*=.3; lift=g1(lift,1.5,axis=1,mode='nearest'); gr_[lr]+=lift[...,None]*n_.reshape(len(lr),K.NU,3)
+    
+    for _ in range(6):   # never into the neck
+        X=gr_.reshape(-1,3); q=((X-lo)/h).T; b=mc(full,q,order=1,mode='nearest'); n_=np.stack([mc(gr[...,c],q,order=1,mode='nearest') for c in range(3)],1); n_/=np.maximum(np.linalg.norm(n_,axis=1,keepdims=True),1e-9); r=np.clip(.0040-b,0,.004).reshape(gr_.shape[:2]); r=np.maximum(r,g1(r,3,axis=1,mode='nearest')); gr_=gr_+r[...,None]*n_.reshape(gr_.shape)
     cp,cn_,cf,ci=K.solid(gr_); UVc,_=K.flat(); wS=nk_[cKDTree(x[nk_]).query(gr_[0])[1]]; cl.add(cp,cn_,UVc[ci]+[.4,.9],at_.uv('col',UVc[ci]),cf,wS[ci%K.NU])
-    dn=mc(full,((cp-lo)/h).T,order=1,mode='nearest'); print('collar to neck min mm %.1f'%(dn.min()*1e3))
+    q_=gr_[[2,4,8]]; dd=mc(full,((q_.reshape(-1,3)-lo)/h).T,order=1,mode='nearest').reshape(3,-1); print('stand to neck mm (front end, side, back): mid',(dd[0][[0,20,45]]*1e3).round(1),'top',(dd[1][[0,20,45]]*1e3).round(1)); dn=mc(full,((cp-lo)/h).T,order=1,mode='nearest'); print('collar to neck min mm %.1f'%(dn.min()*1e3))
     # buttons
     by=np.linspace(yV-.012,.095 if fig=='tall' else .085,6); bx=v['xv']+PW/2; X,N,Si=fs(np.c_[np.full(6,bx),by]); BT=[(X[i]+N[i]*.0014,N[i],Si[i]) for i in range(6)]
     for nme,r in g['ribs'].items(): ids=r['ids']; M=ids.shape[1]; j=int(round(M*(.66 if nme[-1]=='R' else .34)))%M; fr=vnorm(x,r['F']); n=fr[ids[2:4,j]].mean(0); n/=np.linalg.norm(n); BT.append((x[ids[2:4,j]].mean(0)+n*.0016,n,ids[0,j]))
