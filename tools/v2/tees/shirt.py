@@ -46,10 +46,10 @@ def undertee(fig,rig,x,NS,full,lo,h,yV):
         p=T[n]; P=p['POSITION'].astype(float); f=p['F']; Nn=fl(p['NORMAL'])
         if n=='cloth': zc=T['rib']['POSITION'][:,2].mean(); ok=(P[:,1]>yV-.045)&(np.abs(P[:,0])<.105)&(P[:,2]>zc)&(Nn[:,2]>-.1); f=f[ok[f].all(1)]
         q=np.unique(f); mp=np.zeros(len(P),int); mp[q]=np.arange(len(q)); V.append(P[q]);N.append(Nn[q]);F.append(mp[f]+k);U.append(p['TEXCOORD_0'][q]);J.append(p['JOINTS_0'][q].astype(np.uint16));W.append(fl(p['WEIGHTS_0'][q]));k+=len(q)
-    V=np.vstack(V); t=cKDTree(x); gr=np.stack(np.gradient(nd.gaussian_filter(full,1.),h),-1)
-    for _ in range(6):
-        d,i=t.query(V,k=5); w=1/np.maximum(d,1e-3)**2; w/=w.sum(1,keepdims=True); n=(NS[i]*w[...,None]).sum(1); e=(((V[:,None]-x[i])*NS[i]).sum(2)*w).sum(1); m=np.where(d[:,0]<.03,np.clip(e+.0042,0,.006),0); V=V-n*m[:,None]
-        q=((V-lo)/h).T; b=mc(full,q,order=1,mode='nearest'); g_=np.stack([mc(gr[...,c],q,order=1,mode='nearest') for c in range(3)],1); g_/=np.maximum(np.linalg.norm(g_,axis=1,keepdims=True),1e-9); V=V+g_*np.clip(.0016-b,0,.006)[:,None]
+    V=np.vstack(V); t=cKDTree(x); gr=np.stack(np.gradient(nd.gaussian_filter(full,1.5),h),-1); nb=cKDTree(V).query(V,k=60)[1]   # neighbours take in both faces of the rib, so the band moves as one piece and keeps its thickness
+    for _ in range(12):
+        d,i=t.query(V,k=5); w=1/np.maximum(d,1e-3)**2; w/=w.sum(1,keepdims=True); n=(NS[i]*w[...,None]).sum(1); e=(((V[:,None]-x[i])*NS[i]).sum(2)*w).sum(1); m=np.where(d[:,0]<.03,np.clip(e+.0040,0,.006),0); D=-n*m[:,None]
+        q=((V-lo)/h).T; b=mc(full,q,order=1,mode='nearest'); g_=np.stack([mc(gr[...,c],q,order=1,mode='nearest') for c in range(3)],1); g_/=np.maximum(np.linalg.norm(g_,axis=1,keepdims=True),1e-9); r=np.clip(.0012-b,0,.006); r=r[nb].max(1); D=D*(r==0)[:,None]*.5+g_*r[:,None]; D=D[nb].mean(1); V=V+D[nb].mean(1)
     return dict(name='inner',V=V,N=np.vstack(N),F=np.vstack(F),UV0=np.vstack(U),J=np.vstack(J),W=np.vstack(W),UV1=np.zeros((len(V),2)))
 def finish(g,x,fig):
     name='jacket'; s=g['spec']; rig=makaglb.load_rig(fig); P,off,sim=g['P'],g['off'],g['sim']; x=x.astype(float); v=s['v']; L=s['L']
