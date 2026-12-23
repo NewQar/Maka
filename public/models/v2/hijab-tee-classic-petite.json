@@ -1,0 +1,13 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "nylon",
+   "tint": true,
+   "rough": 0.8,
+   "sheen": 0.28,
+   "bump": 0.6,
+   "grain": 0.35
+  }
+ },
+ "notes": "tudung, drape version (tools/v2/stage/hijab.py)"
+}

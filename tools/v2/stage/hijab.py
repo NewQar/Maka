@@ -27,12 +27,28 @@ P=[p0]
 for t in np.linspace(0,1,48)[1:]: q=unit(sl(sl(u0,uM,t),sl(uM,uE,t),t)); g=min(1,t*6); P.append((C+q*A)*g+(p0+(q-u0)*A)*(1-g))
 P=np.array(P); e=P[-1]; re=np.hypot(e[:,0],e[:,2]-cz); te=np.arctan2(e[:,0],e[:,2]-cz); c_=np.cos(ta); s_=np.abs(np.sin(ta))
 hem=(np.where(c_>0,1.268+.178*s_**2.6,1.300+.146*s_**2.6)+.010*np.sin(ta+.6)) if DR else np.full(NC,1.432)+.022*s_    # front and back low, short on the shoulders
-rng=np.random.default_rng(4); L=[]
+L=[]
+if DR:   # over a tee: follow the tee itself (seen from a point inside the chest, so shoulders, chest and back are all covered evenly)
+    VV=[V[V[:,1]<1.50]]; idx=np.full(len(V),-1); idx[V[:,1]<1.50]=np.arange((V[:,1]<1.50).sum()); FF=[idx[F][(idx[F]>=0).all(1)]]; o=len(VV[0])
+    for t in TOPS:
+        for d in read(t): VV.append(d['POSITION'].astype(float)); FF.append(d['F'].astype(int)+o); o+=len(VV[-1])
+    tb=BVHTree.FromPolygons(np.vstack(VV).tolist(),np.vstack(FF).tolist()); O=np.array([0,1.36,cz]); BE=np.radians(np.linspace(-48,62,56)); RH=np.zeros((56,NA))
+    for i,b in enumerate(BE):
+        for j,t in enumerate(a_): q=np.array([np.sin(t)*np.cos(b),np.sin(b),np.cos(t)*np.cos(b)]); h=tb.ray_cast(Vector((O+q*.7).tolist()),Vector((-q).tolist()))[0]; RH[i,j]=np.linalg.norm(np.array(h)-O) if h is not None else .1
+    RH=np.maximum(gaussian_filter(RH,(1.2,1.6),mode=('nearest','wrap')),RH*.995); RH=gaussian_filter(RH,(.8,1.2),mode=('nearest','wrap')); rho=lambda t,b:mc(RH,[np.clip((b-BE[0])/(BE[1]-BE[0]),0,55),(t/(2*np.pi)%1)*NA],order=1,mode='grid-wrap')
+    yn=1.484; rn=env(te,np.full(NC,yn))+.004; bn=np.arctan2(yn-O[1],rn)
+    # where it ends: a soft rounded front to the upper chest, a shallower one on the back, never out over the arms
+    bg=np.linspace(0,1,160)[:,None]*(np.radians(-46)-bn)+bn; tt=np.repeat(te[None],160,0); rr=rho(tt,bg); px=np.abs(rr*np.cos(bg)*np.sin(tt)); py=O[1]+rr*np.sin(bg); fr=np.cos(te)>0; dep=np.where(fr,.205+.012*np.sin(te*1.3+.5),.165); far=(px/np.where(fr,.150,.142))**2.4+np.maximum((1.475-py)/dep,0)**2.4
+    bh=bg[np.where((far>1).any(0),(far>1).argmax(0),159),np.arange(NC)]; bh=gaussian_filter(bh,5,mode='wrap')
 for t in np.linspace(0,1,64)[1:]:
+    if DR:
+        if t<.22: u=t/.22; y=e[:,1]*(1-u)+yn*u; r=re*(1-sm(0,1,u))+rn*sm(0,1,u); L.append(np.c_[r*np.sin(te),y,cz+r*np.cos(te)])
+        else: u=(t-.22)/.78; b=bn*(1-u)+bh*u; r=(rho(te,b)+.005)*sm(0,.30,u)+np.hypot(rn,yn-O[1])*(1-sm(0,.30,u)); L.append(np.c_[r*np.cos(b)*np.sin(te),O[1]+r*np.sin(b),cz+r*np.cos(b)*np.cos(te)])
+        continue
     y=e[:,1]*(1-t)+hem*t; a=te+(ta-te)*sm(0,.4,t)*0+0; r=env(te,y)+(.004+.004*sm(1.44,1.36,y) if DR else .003); m=sm(0,.055,e[:,1]-y); L.append(np.c_[(re*(1-m)+r*m)*np.sin(te),y,cz+(re*(1-m)+r*m)*np.cos(te)])
 P=np.concatenate([P,np.array(L)]); Q=np.zeros((NR,NC,3)); S=np.zeros((NR,NC))
 for c in range(NC): l=np.r_[0,np.cumsum(np.linalg.norm(np.diff(P[:,c],axis=0),axis=1))]; s=np.linspace(0,l[-1],NR); S[:,c]=s; Q[:,c]=np.stack([np.interp(s,l,P[:,c,k]) for k in range(3)],1)
-for _ in range(6): H=Q.copy(); H[1:-1]=(Q[:-2]+Q[2:]+np.roll(Q,1,1)[1:-1]+np.roll(Q,-1,1)[1:-1])/4; Q[3:-1]=H[3:-1]
+for _ in range(16 if DR else 6): H=Q.copy(); H[1:-1]=(Q[:-2]+Q[2:]+np.roll(Q,1,1)[1:-1]+np.roll(Q,-1,1)[1:-1])/4; Q[3:-1]=H[3:-1]
 # folds. Each one starts at the pin under the chin (front) or at the nape (back) and opens on the way down.
 T=np.arctan2(Q[...,0],Q[...,2]-cz); Y=Q[...,1]; bump=lambda d,w:np.exp(-np.abs(d/w)**1.7); wrap=lambda a:np.arctan2(np.sin(a),np.cos(a)); D=np.zeros((NR,NC)); down=sm(1.515,1.33,Y)
 for a0,a1,w,h in [(-.10,-1.02,.105,.011),(-.05,-.62,.10,.015),(-.02,-.27,.085,.013),(.03,.10,.095,.017),(.07,.47,.10,.013),(.10,.86,.11,.015),(.16,1.25,.11,.009)]: D+=h*bump(wrap(T-(a0+(a1-a0)*down**.75)),w*(.45+.75*down))*sm(1.535,1.45,Y)*(.85 if DR else .75)
@@ -50,6 +66,13 @@ def clear(G,m=.005):
     return G
 def grid_n(G): du=np.roll(G,-1,1)-np.roll(G,1,1); dv=np.gradient(G,axis=0); return unit(np.cross(du,dv))
 Q=clear(Q); N=grid_n(Q); N*=np.sign(((Q-Q.mean((0,1)))*N).sum(2).mean()); G=clear(Q+N*D[...,None],.004 if DR else .003)
+if DR:   # and never inside the tee: 4 mm of air everywhere, eased in so nothing shows
+    for _ in range(3):
+        X=G.reshape(-1,3); q=unit(X-O); p=np.zeros(len(X))
+        for i in np.where(X[:,1]<1.475)[0]:
+            h=tb.ray_cast(Vector((O+q[i]*.7).tolist()),Vector((-q[i]).tolist()))[0]
+            if h is not None: p[i]=max(0,np.linalg.norm(np.array(h)-O)+.004-np.linalg.norm(X[i]-O))
+        p=p.reshape(NR,NC); p=np.maximum(p,gaussian_filter(p,3,mode=('nearest','wrap'))); G=G+q.reshape(G.shape)*p[...,None]
 if os.environ.get('SETTLE','0')=='1' and DR:
     import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; z=lambda a:np.c_[a[:,0],-a[:,2],a[:,1]].tolist(); g=G[::2,::3]; nr,nc=g.shape[:2]
     def ob(n,V,F): m=bpy.data.meshes.new(n); m.from_pydata(z(V),[],F.tolist()); o=bpy.data.objects.new(n,m); sc.collection.objects.link(o); return o

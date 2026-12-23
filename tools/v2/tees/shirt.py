@@ -2,11 +2,10 @@
 import sys,time; sys.path.append('/home/claude/maka/tools/v2/layers')
 from build import *; import build as B_; from view import snap,body,SKIN; from make import FIG,SPEC
 from matplotlib.tri import Triangulation
-import collar as K, innertee as INN
+import collar as K
 S={'tall':dict(W=.332,Wh=.328,L=.762,Xs=.284,sd=.052,ad=.250,Xn=.098,df=.08,db=.020,caph=.150,ls=.368,wo=.285,cuff=True,cl=.222,cw=.060,v=dict(xe=.036,dc=.076,dv=.162,xv=-.0165),pk=dict(x=.092,y=.232,w=.124,h=.136,f=.048)),
  'petite':dict(W=.306,Wh=.310,L=.690,Xs=.253,sd=.046,ad=.224,Xn=.089,df=.07,db=.018,caph=.136,ls=.342,wo=.250,cuff=True,cl=.190,cw=.055,v=dict(xe=.032,dc=.068,dv=.147,xv=-.0165),pk=dict(x=.083,y=.212,w=.108,h=.120,f=.043))}
 PW=.033; K.NU=91
-INN.PAR['tall'].update(r=(.083,.086),top=(1.552,1.60)); INN.PAR['petite'].update(r=(.075,.064),top=(1.437,1.485))
 def make(fig):
     s=dict(S[fig],dens=dict(hem=1.6,sleeve=1.)); g=draft(s); P=g['P']; T=FIG[fig]
     for q in'RL': p=P['sl'+q]; ring=g['sim'][g['off']['sl'+q]+p.seg['hem']][:-1]; ribbon(g,ring,np.full(len(ring),s['cl']/len(ring)),s['cw'],5,1.0,'cuff'+q)
@@ -39,6 +38,19 @@ def grid(x0,x1,y0,y1,h=.011): nu,nv=max(3,int((x1-x0)/h)+1),max(3,int((y1-y0)/h)
 def along(Q,X,Y,reach):
     """arc length and distance to a polyline for texels closer than reach"""
     a=arc(Q); n=max(2,int(a[-1]/.0004)); s=np.linspace(0,a[-1],n); D=at(Q,s); d,i=cKDTree(D).query(np.c_[X.ravel(),Y.ravel()],distance_upper_bound=reach); u=s[np.minimum(i,n-1)]; return u.reshape(X.shape),np.where(np.isfinite(d),d,9.).reshape(X.shape)
+def undertee(fig,rig,x,NS,full,lo,h,yV):
+    """the neck of our own crew tee (tee-clo), tucked just inside the shirt"""
+    from scipy.ndimage import map_coordinates as mc
+    T={p['name']:p for p in makaglb.read(OUT+f'tee-clo-{fig}.glb')}; fl=lambda a:a.astype(float)/(np.iinfo(a.dtype).max if a.dtype.kind in'iu' else 1); V=[];N=[];F=[];U=[];J=[];W=[];k=0
+    for n in('cloth','rib'):
+        p=T[n]; P=p['POSITION'].astype(float); f=p['F']; Nn=fl(p['NORMAL'])
+        if n=='cloth': zc=T['rib']['POSITION'][:,2].mean(); ok=(P[:,1]>yV-.045)&(np.abs(P[:,0])<.105)&(P[:,2]>zc)&(Nn[:,2]>-.1); f=f[ok[f].all(1)]
+        q=np.unique(f); mp=np.zeros(len(P),int); mp[q]=np.arange(len(q)); V.append(P[q]);N.append(Nn[q]);F.append(mp[f]+k);U.append(p['TEXCOORD_0'][q]);J.append(p['JOINTS_0'][q].astype(np.uint16));W.append(fl(p['WEIGHTS_0'][q]));k+=len(q)
+    V=np.vstack(V); t=cKDTree(x); gr=np.stack(np.gradient(nd.gaussian_filter(full,1.),h),-1)
+    for _ in range(6):
+        d,i=t.query(V,k=5); w=1/np.maximum(d,1e-3)**2; w/=w.sum(1,keepdims=True); n=(NS[i]*w[...,None]).sum(1); e=(((V[:,None]-x[i])*NS[i]).sum(2)*w).sum(1); m=np.where(d[:,0]<.03,np.clip(e+.0042,0,.006),0); V=V-n*m[:,None]
+        q=((V-lo)/h).T; b=mc(full,q,order=1,mode='nearest'); g_=np.stack([mc(gr[...,c],q,order=1,mode='nearest') for c in range(3)],1); g_/=np.maximum(np.linalg.norm(g_,axis=1,keepdims=True),1e-9); V=V+g_*np.clip(.0016-b,0,.006)[:,None]
+    return dict(name='inner',V=V,N=np.vstack(N),F=np.vstack(F),UV0=np.vstack(U),J=np.vstack(J),W=np.vstack(W),UV1=np.zeros((len(V),2)))
 def finish(g,x,fig):
     name='jacket'; s=g['spec']; rig=makaglb.load_rig(fig); P,off,sim=g['P'],g['off'],g['sim']; x=x.astype(float); v=s['v']; L=s['L']
     from scipy.ndimage import map_coordinates as mc
@@ -71,11 +83,10 @@ def finish(g,x,fig):
         prof=[(Xr[0]+lv*.0016-N0*.0004,N0*.3+lv,-.0014),(Xr[0]+lv*.0012+N0*.0011,N0+lv*.5,-.0008),(Xr[0]-lv*.0006+Nm*.0017,Nm,.0006)]+[(Xr[j]+Nr[j]*t/2,Nr[j],w*j/(J-1)) for j in range(1,J-1)]+[(Xr[-1]+Nr[-1]*t/2-up*.0012,Nr[-1],w-.0010),(Xr[-1]+Nr[-1]*t*.36,Nr[-1]*.75+up*.65,w),(Xr[-1]+up*.0005,up,w+.0008),(Xr[-1]-Nr[-1]*t*.36,-Nr[-1]*.75+up*.65,w+.0016),(Xr[-1]-Nr[-1]*t/2-up*.0012,-Nr[-1],w+.0020)]+[(Xr[j]-Nr[j]*t/2,-Nr[j],w+.0020+.0003*(J-1-j)) for j in range(J-2,-1,-1)]
         a=len(prof); vv=np.array([z[2] for z in prof]); I=np.arange(a*(M+1)).reshape(a,M+1); A,B,C,D=I[:-1,:-1].ravel(),I[:-1,1:].ravel(),I[1:,:-1].ravel(),I[1:,1:].ravel(); uu=u if nme[-1]=='R' else u[-1]-u; cl.add(np.vstack([z[0][cyc] for z in prof]),np.vstack([z[1][cyc] for z in prof]),np.c_[np.tile(u,a),np.repeat(vv,M+1)],at_.uv('cuf',np.c_[np.tile(uu,a),np.repeat(vv,M+1)]),np.r_[np.c_[A,D,B],np.c_[A,C,D]],np.tile(ids[0][cyc],a))
     # collar
-    a=sim[off['front']+pf.seg['neckR']][::-1]; b=sim[off['back']+P['back'].seg['neck']][::-1]; c=sim[off['front']+pf.seg['neckL']]; nk_=np.r_[a,b[1:],c[1:]]; ou=np.unique(np.r_[fs.S,sim[off['back']:off['back']+len(P['back'].P)]]); ou=ou[(x[ou,1]>x[nk_,1].min()-.16)]; near=cKDTree(x[ou]); 
+    a=sim[off['front']+pf.seg['neckR']][::-1]; b=sim[off['back']+P['back'].seg['neck']][::-1]; c=sim[off['front']+pf.seg['neckL']][::-1]; nk_=np.r_[a,b[1:],c[1:]]; ou=np.unique(np.r_[fs.S,sim[off['back']:off['back']+len(P['back'].P)]]); ou=ou[(x[ou,1]>x[nk_,1].min()-.16)]; near=cKDTree(x[ou]); 
     # the two sides are drafted as one: an even collar on the average of both, resting on whichever side stands higher
     np_=x[nk_]; q=np.linspace(0,1,161); d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(np_,axis=0),axis=1))]; np_=np.stack([np.interp(q*d[-1],d,np_[:,k]) for k in range(3)],1); mx=np.array([-1,1,1.]); x0_=np_[[0,-1],0].mean(); sh_=np.array([x0_,0,0]); ns_=((np_-sh_)+((np_-sh_)*mx)[::-1])/2+sh_; gr_=K.build(ns_,x[ou],NS[ou],gap=.0042)
     from scipy.ndimage import gaussian_filter1d as g1
-    fl=((gr_-sh_)*mx)[:,::-1]+sh_; w_=np.clip((np.linspace(-1,1,K.NU)*np.sign(gr_[0,-1,0]-gr_[0,0,0])+.12)/.24,0,1); w_=(w_*w_*(3-2*w_))[None,:,None]; gr_=gr_*w_+fl*(1-w_)   # both points are the cleaner wearer's-left one
     lr=[i for i,(k,_) in enumerate(K.rows()) if k=='l']; tk=cKDTree(x[ou])
     for _ in range(4):
         X=gr_[lr].reshape(-1,3); d_,j_=tk.query(X,k=5); wt=1/np.maximum(d_,1e-4)**2; wt/=wt.sum(1,keepdims=True); n_=(NS[ou][j_]*wt[...,None]).sum(1); h_=(((X[:,None]-x[ou][j_])*NS[ou][j_]).sum(2)*wt).sum(1).reshape(len(lr),K.NU); lift=np.maximum(.0036-h_,0); lift=np.maximum(lift,g1(g1(lift,3,axis=1,mode='nearest'),1.5,axis=0,mode='nearest')); lift[0]*=.3; lift=g1(lift,1.5,axis=1,mode='nearest'); gr_[lr]+=lift[...,None]*n_.reshape(len(lr),K.NU,3)
@@ -87,7 +98,7 @@ def finish(g,x,fig):
     rd=.0062; ph=np.linspace(0,2*np.pi,25); pr=[(1.,-.0006,1.,0.),(1.,.0012,1.,.1),(.93,.0020,.6,.8),(.80,.0021,-.1,1.),(.68,.0015,-.3,1.),(.0,.0014,0.,1.)]
     for c,n,si in BT:
         e=np.cross([0,1.,0],n); e/=np.linalg.norm(e); w_=np.cross(n,e); dr=np.cos(ph)[:,None]*e+np.sin(ph)[:,None]*w_; VV=np.vstack([c+dr*rd*a+n*z for a,z,_,_ in pr]); NN=np.vstack([dr*q1+n*q2 for _,_,q1,q2 in pr]); UU=np.vstack([np.c_[np.cos(ph),np.sin(ph)]*rd*a for a,*_ in pr]); I=np.arange(len(pr)*25).reshape(len(pr),25); A,B,C,D=I[:-1,:-1].ravel(),I[:-1,1:].ravel(),I[1:,:-1].ravel(),I[1:,1:].ravel(); tr.add(VV,NN,UU,at_.uv('btn',UU),np.r_[np.c_[A,B,D],np.c_[A,D,C]],np.full(len(VV),si))
-    parts=[cl.out(),li.out(),tr.out()]; inn=INN.tee(fig,rig)
+    parts=[cl.out(),li.out(),tr.out()]; io=np.unique(np.concatenate([sim[off[k]:off[k]+len(P[k].P)] for k in('front','back')])); by_=x[sim[off['front']+pf.seg['vR'][-1]],1]; inn=undertee(fig,rig,x[io],NS[io],full,lo,h,by_)
     # ---- maps
     rects={'front':[],'back':[]}; hw=pk['w']/2; R=lambda a,b,c,d:np.array([[a,c],[b,c],[b,d],[a,d],[a,c]]); 
     for sd in(1,-1): rects['front']+=[R(sd*pk['x']-hw,sd*pk['x']+hw,ptop-pk['h'],ptop+.010)]
@@ -100,7 +111,7 @@ def finish(g,x,fig):
             for i,(n,Q) in enumerate(segs.items()):
                 u,d=along(Q,X,Y,.03); fell=n[:3] in('arm','sid') if k=='back' else n[:3]=='arm' ; H+=.00013*np.exp(-(d/.010)**2)*(noise1(u,.0075,seed*9+i)+.8*noise1(u,.019,seed*9+i+50))
                 if n[0]!='v': H+=-.0006*np.exp(-(d/.0012)**2)+.00020/(1+np.exp(np.clip((d-.0085)/.0006,-50,50))); t*=1-.30*np.exp(-(d/.0010)**2)-.05*np.exp(-(d/.006)**2)
-                if n[0]=='v' or fell or (k=='front' and n[:2]=='sh'): h1,t1=st1(u,d,.0052 if n[0]=='v' else .0068); H+=h1;t*=t1
+                if n[0]=='v' or fell or (k=='front' and n[:2]=='sh'): h1,t1=st1(u,np.where((n[0]!='v')|(Y>yV+.006),d,9.),.0052 if n[0]=='v' else .0068); H+=h1;t*=t1
             for q in rects.get(k,[]): _,d=along(q,X,Y,.012); t*=1-.20*np.exp(-(d/.0022)**2)
             if k=='back':
                 d=Y-yk; H+=-.0007*np.exp(-(d/.0011)**2)+.00025/(1+np.exp(np.clip(-d/.0006,-50,50)))+.00012*np.exp(-(d/.010)**2)*(noise1(X,.0075,91)+.8*noise1(X,.02,92)); t*=1-.32*np.exp(-(d/.0010)**2)-.05*np.exp(-(d/.006)**2); h1,t1=st1(X,Y,yk+.0022); h2,t2=st1(X,Y,yk+.0080,.4); H+=h1+h2;t*=t1*t2
@@ -137,7 +148,7 @@ def finish(g,x,fig):
     for _ in range(40): W=.5*W+.5*(A@W)*D[:,None]
     J,w=topJ(W); 
     for p in parts: p['J'],p['W']=J[p['S']],w[p['S']]
-    inn['J'],inn['W']=topJ(inn['W']); inn['UV1']=np.zeros((len(inn['V']),2)); parts.append(inn); ao(parts,rig); parts[0]['AO']=np.maximum(parts[0]['AO'],.22)
+    parts.append(inn); ao(parts,rig); parts[0]['AO']=np.maximum(parts[0]['AO'],.22)
     size=makaglb.write(OUT+f'{name}-{fig}.glb',parts,rig); mp=dict(detail=f'{name}-{fig}-detail.webp',nrm=f'{name}-{fig}-nrm.webp')
     json.dump({'parts':{'cloth':dict(fabric='twill',tint=True,rough=.9,sheen=.1,maps=mp),'lining':dict(fabric='twill',tint=True,rough=.95,sheen=.05,maps={}),'trim':dict(fabric='plastic',tint=False,color='#d3ccbd',rough=.4,sheen=0,maps=mp),'inner':dict(fabric='jersey',tint=False,color='#efebe2',rough=.92,sheen=.1,maps={})},'covers':{'body':[['torso','arms']]},'notes':'Overshirt drafted from the lstee pattern (tools/v2/tees/shirt.py). Buttoned, wearer left over right, top button open, off-white tee neckline inside: wear alone. Fabric may be set per product (twill, nylon, linen).'},open(OUT+f'{name}-{fig}.json','w'),indent=1)
     print(name,fig,'%.2f MB'%(size/1e6),{p['name']:len(p['F']) for p in parts},'maps kB',sz); return parts

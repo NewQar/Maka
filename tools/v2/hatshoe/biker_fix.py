@@ -11,17 +11,21 @@ def cuff(P,rig,s):
     names=[str(n) for n in rig['names']]; H=dict(zip(names,rig['H'])); B,BF=rig['V'].astype(float),rig['F'].astype(int); arm=[names.index(b+s) for b in('fore','hand')]
     dom=lambda J,W:np.isin(J[np.arange(len(J)),W.argmax(1)].astype(int),arm)
     a=H['fore'+s]-H['hand'+s]; a/=np.linalg.norm(a); sg=np.sign(H['hand'+s][0])
-    S=np.vstack([p['POSITION'][dom(p['JOINTS_0'],p['WEIGHTS_0'])] for p in P if p['name'] in('cloth','panel')]).astype(float); S=S[S[:,0]*sg>.12]; ba=dom(rig['J'],rig['W']); bf=BF[ba[BF].all(1)]; R=RayMeshIntersector(trimesh.Trimesh(B,bf,process=False))
+    S=np.vstack([p['POSITION'][dom(p['JOINTS_0'],p['WEIGHTS_0'])] for p in P if p['name'] in('cloth','panel')]).astype(float); S=S[S[:,0]*sg>.12]; S=np.vstack([S]+[trimesh.sample.sample_surface(trimesh.Trimesh(p['POSITION'],p['F'][(dom(p['JOINTS_0'],p['WEIGHTS_0'])&(p['POSITION'][:,0]*sg>.12))[p['F']].all(1)],process=False),60000,seed=1)[0] for p in P if p['name'] in('cloth','panel')]); ba=dom(rig['J'],rig['W']); bf=BF[ba[BF].all(1)]; R=RayMeshIntersector(trimesh.Trimesh(B,bf,process=False))
     o=H['hand'+s].copy(); h=(S-o)@a; o=o+a*(h.min()+.012)
     for _ in range(3): h=(S-o)@a; q=S[abs(h)<.008]; d=q-o; d=d-np.outer(d@a,a); o=o+(d.max(0)+d.min(0))/2
     x=np.array([0,0,1.]); x-=a*(x@a); x/=np.linalg.norm(x); y=np.cross(a,x); d=S-o; h=d@a; phi=np.arctan2(d@y,d@x); r=np.hypot(d@x,d@y); NB=60; c=(np.arange(NB)+.5)/NB*TAU-np.pi
-    he=np.array([h[abs((phi-t+np.pi)%TAU-np.pi)<.13].min() for t in c]); he=gaussian_filter(he,3,mode='wrap'); near=lambda t,e:(abs((phi-t+np.pi)%TAU-np.pi)<.16)&(h<e+.010)&(h>e-.004); Rs=np.array([np.percentile(r[near(t,e)],60) if near(t,e).any() else np.nan for t,e in zip(c,he)]); Rs=np.where(np.isnan(Rs),np.nanmean(Rs),Rs); Rs=gaussian_filter(Rs,2,mode='wrap')
+    he=np.array([h[abs((phi-t+np.pi)%TAU-np.pi)<.13].min() for t in c]); 
+    M=np.c_[np.ones(NB),np.cos(c),np.sin(c)]; w=np.ones(NB)
+    for _ in range(12): k=np.linalg.lstsq(M*w[:,None],he*w,rcond=None)[0]; e_=he-M@k; w=1/(1+(e_/.003)**2)
+    print('  hem leaves its plane by mm',(abs(e_).max()*1e3).round(1)); he=.65*(M@k)+.35*gaussian_filter(np.minimum(he,M@k+.002),4,mode='wrap')
+    near=lambda t,e:(abs((phi-t+np.pi)%TAU-np.pi)<.16)&(h<e+.010)&(h>e-.004); Rs=np.array([np.percentile(r[near(t,e)],60) if near(t,e).any() else np.nan for t,e in zip(c,he)]); Rs=np.where(np.isnan(Rs),np.nanmean(Rs),Rs); Rs=gaussian_filter(Rs,2,mode='wrap')
     RIB=46; n=RIB*4; t=np.linspace(-np.pi,np.pi,n+1); f=lambda A:np.interp(t,np.r_[c[-1]-TAU,c,c[0]+TAU],np.r_[A[-1],A,A[0]]); e,rs=f(he),f(Rs); D=np.cos(t)[:,None]*x+np.sin(t)[:,None]*y; L=.025
     def body(hh):
         O=o+a*hh[:,None]; l,i,_=R.intersects_location(O,D,multiple_hits=False); z=np.full(len(t),np.nan); z[i]=np.linalg.norm(l-O[i],axis=1); z=np.where(np.isnan(z),np.nanmedian(z),z); return gaussian_filter(z,3,mode='wrap')
     ribs=.00045*np.cos(t*RIB); rows=[]; ao_=[]; vv=[]
-    for q in np.r_[-.014,-.006,-.0005,.0012,.004,.008,.012,.016,.020,L-.0014]:
-        b=body(e-q)+.0035; k=ss(.0,.015,q); rr=np.minimum(rs-.0022,rs)*(1-k)+b*k; rr=np.maximum(rr,b)+.0008*np.sin(np.pi*np.clip(q/L,0,1)); rows.append((rr+ribs*(1-.6*ss(L-.006,L,q)),e-q)); ao_.append(.35 if q<0 else .55+.45*ss(0,.006,q)); vv.append(q)
+    for q in np.r_[-.005,-.0025,.0,.0012,.004,.008,.012,.016,.020,L-.0014]:
+        b=body(e-q)+.0035; k=ss(.0,.015,q); rr=(rs-.0032-.25*max(-q,0))*(1-k)+b*k; rr=np.maximum(rr,b)+.0008*np.sin(np.pi*np.clip(q/L,0,1)); rows.append((rr+ribs*(1-.6*ss(L-.006,L,q)),e-q)); ao_.append(.35 if q<0 else .55+.45*ss(0,.006,q)); vv.append(q)
     rb,hb=rows[-1]; rb=rb-ribs*.4
     for g in np.linspace(0,np.pi,6)[1:]: rows.append((rb-.0013*(1-np.cos(g)),hb-.0013*np.sin(g))); ao_.append(1-.45*g/np.pi); vv.append(vv[-1]+.0008)
     for q in(.006,.014): rows.append((np.maximum(rb-.0026,body(hb+q)+.0006),hb+q)); ao_.append(.35); vv.append(vv[-1]+.006)
@@ -46,8 +50,8 @@ def waist(P,rig,fig):
     for i in range(NB): k=~np.isnan(R[i]); R[i]=np.interp(T,T[k],R[i][k])
     R=gaussian_filter(R,(1.2,.6),mode=('wrap','nearest')); r0=gaussian_filter(R[:,2],3.0,mode='wrap')       # the line just above the band's seam
     # what must stay inside: the figure and its trousers
-    lim=np.zeros(NB); B=rig['V']; pants=[p['POSITION'] for p in makaglb.read(OUT+f'pants-{fig}.glb') if p['name']=='cloth']; X=np.vstack([B[(abs(B[:,0])<.2)]]+pants); X=X[(X[:,1]>bot.min()-.005)&(X[:,1]<top.max())&(abs(X[:,0])<.2)]; xt=th(X); xr=np.hypot(X[:,0],X[:,2]-c0[1]); xu=(I(top,xt)-X[:,1])/(I(top,xt)-I(bot,xt)); lim=np.array([[xr[k].max() if (k:=(wd(xt,t)<.09)&(abs(xu-v)<.16)).any() else 0 for v in T] for t in c]); lim=gaussian_filter(lim,(1.5,.7),mode=('wrap','nearest'))+.003
-    tv=np.clip(T,0,1); tgt=r0[:,None]+(-.0075*tv+.0040*np.sin(np.pi*tv))[None]; tgt=np.maximum(tgt,lim); dl=np.where(T[None]<=-.12,0,(tgt-R))*ss(-.15,.12,T)[None]; dl=np.clip(dl,-.04,.003); dl=gaussian_filter(dl,(1.5,.5),mode=('wrap','nearest')); g=RegularGridInterpolator((np.r_[c[0]-TAU/NB,c,c[-1]+TAU/NB],T),np.concatenate([dl[-1:],dl,dl[:1]]),bounds_error=False,fill_value=None); print('  waist bottom moved mm: mean',(dl[:,-1].mean()*1e3).round(1),'most',(dl[:,-1].min()*1e3).round(1),'limit bites',(tgt<=lim).mean().round(2))
+    lim=np.zeros(NB); B=rig['V']; X=np.vstack([B[(abs(B[:,0])<.2)]]); X=X[(X[:,1]>bot.min()-.005)&(X[:,1]<top.max())&(abs(X[:,0])<.2)]; xt=th(X); xr=np.hypot(X[:,0],X[:,2]-c0[1]); xu=(I(top,xt)-X[:,1])/(I(top,xt)-I(bot,xt)); lim=np.array([[xr[k].max() if (k:=(wd(xt,t)<.09)&(abs(xu-v)<.16)).any() else 0 for v in T] for t in c]); lim=gaussian_filter(lim,(1.5,.7),mode=('wrap','nearest'))+.0045
+    tv=np.clip(T,0,1); rbt=gaussian_filter(np.maximum(r0-.0085,lim[:,-1]),2,mode='wrap')[:,None]; up=rbt>r0[:,None]; tgt=r0[:,None]+(rbt-r0[:,None])*np.where(up,ss(-.12,.42,T)[None],ss(.1,1,T)[None])+.0025*np.sin(np.pi*tv)[None]-.0022*ss(.72,1,T)[None]*up; dl=np.where(T[None]<=-.12,0,(tgt-R))*ss(-.15,.12,T)[None]; dl=np.clip(dl,-.04,.012); dl=gaussian_filter(dl,(1.5,.5),mode=('wrap','nearest')); g=RegularGridInterpolator((np.r_[c[0]-TAU/NB,c,c[-1]+TAU/NB],T),np.concatenate([dl[-1:],dl,dl[:1]]),bounds_error=False,fill_value=None); print('  waist bottom moved mm: mean',(dl[:,-1].mean()*1e3).round(1),'most',(dl[:,-1].min()*1e3).round(1),'limit bites',(tgt<=lim).mean().round(2))
     for p,k in zip(P,tors):
         X=p['POSITION'].astype(float); t=th(X); v=(I(top,t)-X[:,1])/(I(top,t)-I(bot,t)); k=k&(v>-.15); 
         if not k.any(): continue

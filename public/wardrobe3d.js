@@ -49,7 +49,7 @@ export function candidates(slot, r) {
     const a = topAsset(style, p, variant, 'man');
     return [r.asset, p && p.asset, ...(denim ? ['jacket-denim', 'denim-jacket'] : []), ...(style === 'longsleeve' && !denim ? ['overshirt', 'shirt'] : []), ...(style === 'coach' ? ['coach', 'jacket-coach'] : []), ...(style === 'hoodie' ? ['hoodie'] : []), ...(style === 'tee' ? [] : own), a, ...(CLO[a] || [])].filter(Boolean);
   }
-  if (slot === 'hijab') return r.over ? ['hijab-over', 'hijab'] : ['hijab'];
+  if (slot === 'hijab') return r.over ? ['hijab-over'] : ['hijab-' + r.top, 'hijab-tee-clo'];   // each tee has its own drape
   if (slot === 'hat') return [r.asset, p && p.asset, ...(p && p.decal === 'tumpal' ? ['cap-tumpal'] : []), ...own, ...(style === 'bucket' ? [] : ['cap'])].filter(Boolean);
   return [...own, 'sneaker'];
 }
@@ -136,9 +136,9 @@ export class Wardrobe3D {
   async dress({ fig, hijab, pieces }) {
     const my = ++this.seq, f = figKey(fig), same = this.fig && this.fig.name === f, held = {}, next = {};
     const F = same ? this.fig : await this.makeFig(f);
-    const hj = fig === 'hijab' ? hijab || '#cdb9a0' : null; const topR = pieces.top ? pieces.top.r : null, over = pieces.top ? /hoodie|knit|longsleeve|coach|biker/.test((topR && topR.style) || '') : !!this.over;
-    const keep = same && this.hijabHex === hj && this.over === over; let scarf = keep ? this.hijab : null;
-    const veil = hj && !keep ? this.veil(hj, F, over).then(o => { scarf = o; }) : null;
+    const hj = fig === 'hijab' ? hijab || '#cdb9a0' : null; const topR = pieces.top ? pieces.top.r : null, over = pieces.top ? /hoodie|knit|longsleeve|coach|biker/.test((topR && topR.style) || '') : !!this.over, tee = topR ? topAsset(topR.style, topR.p, topR.variant || topR.asset, f) : 'tee-clo';
+    const keep = same && this.hijabHex === hj && this.over === over && this.veilTop === tee; let scarf = keep ? this.hijab : null;
+    const veil = hj && !keep ? this.veil(hj, F, over, tee).then(o => { scarf = o; }) : null;
     await Promise.all(Object.entries(pieces).map(async ([k, { r, sig }]) => {
       if (same && this.sig[k] === sig && sig != null) { next[k] = this.slots[k] || null; held[k] = this.held && this.held[k]; return; }
       if (!r) { next[k] = null; return; }
@@ -150,7 +150,7 @@ export class Wardrobe3D {
     for (const k in next) { const old = this.slots[k]; if (old && old !== next[k]) { this.root.remove(old.obj); old.dispose(); } this.slots[k] = next[k]; if (next[k] && next[k] !== old) this.root.add(next[k].obj); this.sig[k] = pieces[k].sig; }
     if (!same) for (const k in this.slots) if (!(k in next) && this.slots[k]) this.clear(k);
     this.held = held;
-    if (this.hijab !== scarf) { if (this.hijab) { this.root.remove(this.hijab.obj); this.hijab.dispose(); } this.hijab = scarf; if (scarf) this.root.add(scarf.obj); } this.hijabHex = hj; this.over = over;
+    if (this.hijab !== scarf) { if (this.hijab) { this.root.remove(this.hijab.obj); this.hijab.dispose(); } this.hijab = scarf; if (scarf) this.root.add(scarf.obj); } this.hijabHex = hj; this.over = over; this.veilTop = tee;
     this.settle(); return { ok: true, held };
   }
   // the older one-by-one calls, for still pictures
@@ -174,8 +174,8 @@ export class Wardrobe3D {
     return { obj, meshes, mesh: meshes.find(m => m.name === 'cloth') || meshes[0], g, pose, dispose: () => mats.forEach(m => m.dispose()) };
   }
   // the hijab: draped cloth from a file, or the drawn one if the file is missing
-  async veil(hex, F, over) {   // over: the fuller drape that goes over a hood
-    const o = await this.make('hijab', { style: 'hijab', over, color: hex }, F, false); if (o) return o;
+  async veil(hex, F, over, top) {   // over: the fuller drape that goes over a hood
+    const o = await this.make('hijab', { style: 'hijab', over, top, color: hex }, F, false); if (o) return o;
     const mat = await cloth({ fabric: 'linen', color: hex, scale: 0.33, bump: 0.5, sheen: 0.35 }), was = this.figName; this.figName = F.name;
     const obj = adopt(this.onHead(buildHijabOnly(hex), 1.664 * 0.95, -0.012 * 0.95, 0.158 * 0.95)); this.figName = was; obj.traverse(x => { if (x.isMesh) x.material = mat; });
     return { obj, meshes: [], g: { json: {} }, dispose: () => { obj.traverse(x => x.geometry && x.geometry.dispose()); mat.dispose(); } };
