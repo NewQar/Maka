@@ -48,20 +48,20 @@ def fade_map(leg,ds,rips,seed):
 
 def rip(E,X,Y,w,h,ds,seed):
     """worn-through slit: ragged outline, sagging white weft with see-through gaps, soft white fringe. returns hole polygon (cm)"""
-    R=np.random.default_rng(seed); E.rng=np.random.default_rng(seed+1); n=140; t=np.linspace(-1,1,n); O=np.array([X,Y]); sk=R.uniform(-.25,.25)
+    R=np.random.default_rng(seed); E.rng=np.random.default_rng(seed+1); n=140; t=np.linspace(-1,1,n); O=np.array([X,Y]); sk=R.uniform(-.13,.13)
     def nn(k,a): 
         v=np.interp(np.linspace(0,1,n),np.linspace(0,1,k),R.normal(0,1,k)); return a*np.convolve(np.pad(v,4,'edge'),np.ones(9)/9,'valid')
-    env=np.clip(1-np.abs(t)**R.uniform(2.6,3.6),0,1)**.62; top=-h/2*env*(1+sk*t)+(nn(5,.075*h)+nn(12,.045*h)+nn(40,.05))*env**.5; bot=h/2*env*(1-sk*t*.8)+(nn(5,.075*h)+nn(12,.045*h)+nn(40,.05))*env**.5; bot=np.maximum(bot,top+.02); tilt=R.uniform(-.05,.05)*t*w/2; top+=tilt; bot+=tilt
+    env=np.clip(1-np.abs(t)**R.uniform(9,15),0,1)**.5; top=-h/2*env*(1+sk*t)+(nn(5,.075*h)+nn(12,.045*h)+nn(40,.05))*env**.5; bot=h/2*env*(1-sk*t*.8)+(nn(5,.075*h)+nn(12,.045*h)+nn(40,.05))*env**.5; bot=np.maximum(bot,top+.02); tilt=R.uniform(-.05,.05)*t*w/2; top+=tilt; bot+=tilt
     xs=t*w/2; poly=np.r_[np.c_[xs,top],np.c_[xs[::-1],bot[::-1]]]+O
     cream,shade=[hexc(c) for c in ds['weft']]; y0,y1=top.min()+.05,bot.max()-.05
     ys=[]; y=y0
     while y<y1:  # weft survives in bundles with open gaps between them
-        k=int(R.integers(5,15)); st=R.uniform(.019,.030); ys+= [(y+i*st,len(ys)) for i in range(k)]; y+=k*st+R.choice([.02,.06,.13,.24],p=[.42,.30,.20,.08])
+        k=int(R.integers(5,15)); st=R.uniform(.019,.030); ys+= [(y+i*st,len(ys)) for i in range(k)]; y+=k*st+R.choice([.02,.06,.13,.24],p=[.64,.27,.08,.01])
     knots=R.normal(0,1,24); sagk=lambda y:np.interp((y-y0)/(y1-y0),np.linspace(0,1,24),knots)
     for (yv0,gid) in ys:
         ins=np.where((top<yv0)&(bot>yv0))[0]
         if len(ins)<4: continue
-        xa,xb=xs[ins[0]]-R.uniform(.05,.22),xs[ins[-1]]+R.uniform(.05,.22); L=xb-xa; ns=6; q=np.linspace(0,1,2*ns+1); g=np.random.default_rng(seed*97+gid).normal(0,1,3); bow=(.035*L+.10*h*(yv0-y0)/(y1-y0)+.05*sagk(yv0)+.09*g[0])*4*q*(1-q)
+        xa,xb=xs[ins[0]]-R.uniform(.05,.22),xs[ins[-1]]+R.uniform(.05,.22); L=xb-xa; ns=6; q=np.linspace(0,1,2*ns+1); g=np.random.default_rng(seed*97+gid).normal(0,1,3); bow=(.010*L+.03*h*(yv0-y0)/(y1-y0)+.03*sagk(yv0)+.06*g[0])*4*q*(1-q)
         yy=yv0+bow+(.05*g[1]*np.sin(q*6+g[2]*3)+.02*np.sin(q*15+R.random()*6)+R.normal(0,.012))*np.sin(np.pi*q); yy=np.minimum(yy,np.interp(xa+L*q,xs,bot)+.12); xx=xa+L*q
         a,b,mid=np.c_[xx[0:-2:2],yy[0:-2:2]],np.c_[xx[2::2],yy[2::2]],np.c_[xx[1::2],yy[1::2]]; ctrl=2*mid-(a+b)/2; c=lerp(shade,cream,np.clip(R.beta(2.4,1.1),0,1)); lay=R.random()
         E.add(a+O,b+O,c,r=R.uniform(.016,.025),z=-.60+.42*lay,mid=ctrl+O,kind=1,cj=.012,sheen=.12,order=1)
@@ -70,7 +70,7 @@ def rip(E,X,Y,w,h,ds,seed):
     ind,mid_=[hexc(c) for c in ds['fringe']]; wht=lerp(cream,np.ones(3),.3)
     for edge,sg in((top,1),(bot,-1)):
         k=int(w/.022); u=R.uniform(-.985,.985,k); ex=u*w/2; ey=np.interp(u,t,edge); dens=np.interp(u,np.linspace(-1,1,9),R.uniform(.35,1.35,9)); L=np.where(R.random(k)<.30,R.uniform(.30,.85,k),R.uniform(.10,.36,k))*dens*min(1,h/2.6)
-        d=np.c_[R.normal(0,.40,k)+.25*np.sin(ex*2.3+seed),sg*np.ones(k)]*L[:,None]; out=np.c_[0*u,-sg*R.uniform(.10,.45,k)]; p=np.c_[ex,ey]+O; q=R.random(k); c=np.where((q<.70)[:,None],wht,np.where((q<.90)[:,None],mid_,ind)); E.add(p+out,p+d,c,r=R.uniform(.008,.015,k),r1=.006,z=.10,z1=.40,arch=.25,bow=R.normal(0,.36,k),kind=2,sheen=.10,cj=.03,order=4+R.random())
+        d=np.c_[R.normal(0,.40,k)+.25*np.sin(ex*2.3+seed),sg*np.ones(k)]*L[:,None]; out=np.c_[0*u,-sg*R.uniform(.10,.45,k)]; p=np.c_[ex,ey]+O; q=R.random(k); c=np.where((q<.42)[:,None],wht,np.where((q<.74)[:,None],mid_,ind)); E.add(p+out,p+d,c,r=R.uniform(.008,.015,k),r1=.006,z=.10,z1=.40,arch=.25,bow=R.normal(0,.36,k),kind=2,sheen=.10,cj=.03,order=4+R.random())
         k=int(w/.022); u=R.uniform(-1,1,k); p=np.c_[u*w/2,np.interp(u,t,edge)+sg*R.normal(0,.10,k)]+O; a=R.uniform(0,6.28,k); d=np.c_[np.cos(a),np.sin(a)*.8]*R.uniform(.10,.40,(k,1)); E.add(p,p+d,lerp(wht,mid_,R.random((k,1))**3),r=.0068,z=.3,arch=.3,bow=R.normal(0,.60,k),kind=2,sheen=.08,cj=.02,order=6)
     return poly
 

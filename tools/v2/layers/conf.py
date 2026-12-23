@@ -11,7 +11,7 @@ LINE=dict(denim=[(.215,.10),(.222,.44),(.215,.50),(.215,.62),(.22,.70)],biker=[(
 def torso(S,T,sx,sy,sz,fz=None,ztilt=0.):
     S=np.array(S,float); T=np.array(T,float)
     def f(V):
-        y=V[:,1]-S[1]; o=np.empty_like(V); o[:,0]=T[0]+(V[:,0]-S[0])*(sx(V[:,1]) if callable(sx) else sx); o[:,1]=T[1]+y*(sy if not callable(sy) else 1)+(0 if not callable(sy) else sy(y)); o[:,2]=T[2]+(V[:,2]-S[2])*(sz(V[:,1]) if callable(sz) else sz)+ztilt*(o[:,1]-T[1]); return o
+        y=V[:,1]-S[1]; o=np.empty_like(V); o[:,0]=T[0]+(V[:,0]-S[0])*(sx(V[:,1]) if callable(sx) else sx); o[:,1]=T[1]+y*(sy if not callable(sy) else 0)+(0 if not callable(sy) else sy(y)); o[:,2]=T[2]+(V[:,2]-S[2])*(sz(V[:,1]) if callable(sz) else sz)+ztilt*(o[:,1]-T[1]); return o
     return f
 FIT={
  ('denim','tall'):dict(torso=torso((0,.565,.0),(0,1.505,-.002),1.09,1.10,1.06),rs=lambda t:np.interp(t,[0,.3,.8,.92,1],[1.08,1.06,1.0,.86,.84])),

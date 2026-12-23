@@ -26,10 +26,24 @@
   "trim": {
    "fabric": "metal",
    "tint": false,
-   "color": "#8d8b88",
+   "color": "#c4c0b8",
    "rough": 0.35,
    "sheen": 0,
-   "maps": {}
+   "maps": {
+    "detail": "biker-detail.webp",
+    "nrm": "biker-nrm.webp"
+   }
+  },
+  "rib": {
+   "fabric": "jersey",
+   "tint": false,
+   "color": "#1b1a1b",
+   "rough": 0.92,
+   "sheen": 0.05,
+   "maps": {
+    "detail": "biker-detail.webp",
+    "nrm": "biker-nrm.webp"
+   }
   }
  },
  "covers": {
