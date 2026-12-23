@@ -55,5 +55,10 @@
  "covers": {
   "body": []
  },
- "notes": "UV0 metres; on the crown u=0 is the front centre line, v=0 the bottom edge, continuous round the band. Part `under` is the underside of the brim (same UV0 as the brim top: u=0 centre, v=0 at the crown) for tumpal and similar. top/under share UV1."
+ "notes": "UV0 metres; on the crown u=0 is the front centre line, v=0 the bottom edge, continuous round the band. Part `under` is the underside of the brim (same UV0 as the brim top: u=0 centre, v=0 at the crown) for tumpal and similar. top/under share UV1.",
+ "hijab": {
+  "scale": 1.12,
+  "dy": 0.004,
+  "dz": 0
+ }
 }

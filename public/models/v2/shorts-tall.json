@@ -12,6 +12,7 @@
   },
   "trim": {
    "fabric": "plastic",
+   "weave": false,
    "tint": true,
    "shade": 0.72,
    "rough": 0.42,
@@ -24,5 +25,5 @@
    "thighs"
   ]
  },
- "notes": "UV1 is one atlas shared by both figures; left/right named from the wearer. Weave comes from the tiled twill on UV0 (metres)."
+ "notes": "UV1 is one atlas shared by both figures. Weave = tiled fabric on UV0 (metres); wash, seams and stitches are in detail/nrm."
 }

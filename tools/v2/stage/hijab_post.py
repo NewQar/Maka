@@ -4,6 +4,10 @@ from makaglb import load_rig,write
 from mathutils.bvhtree import BVHTree; from mathutils import Vector; from scipy.spatial import cKDTree
 OUT=globals().get('OUT','/home/claude/maka/public/models/v2/hijab-petite.glb'); d=np.load('/home/claude/work/stage/hijab-sim.npz'); X=d['X']; S=d['S']; NR,NC=S.shape; rig=load_rig('petite'); V=rig['V'].astype(float); F=rig['F'].astype(int)
 G=X.reshape(NR,NC,3)
+if NC<200:   # the simulation runs on a light sheet; the finished cloth is twice as fine (smooth curves through the same points)
+    from scipy.ndimage import zoom
+    g=np.concatenate([G[:,-4:],G,G[:,:5]],1); from scipy.interpolate import RectBivariateSpline as RB
+    fr=np.linspace(0,NR-1,2*NR-1); fc=np.arange(0,NC,.5)+4; G=np.stack([RB(np.arange(NR),np.arange(g.shape[1]),g[...,k],s=NR*NC*(.0016**2))(fr,fc) for k in range(3)],2); sg_=np.concatenate([S,S[:,:1]],1); S=RB(np.arange(NR),np.arange(NC+1),sg_)(fr,fc-4); NR,NC=S.shape
 for i in range(4):  # light smoothing along the grid, edges kept
     H=G.copy(); H[1:-1]=(G[:-2]+G[2:]+np.roll(G,1,1)[1:-1]+np.roll(G,-1,1)[1:-1])/4; G=G*.55+H*.45 if i%2==0 else G*1.0+(G-H)*.0
 G[0]=(np.roll(G[0],1,0)+2*G[0]+np.roll(G[0],-1,0))/4; G[-1]=(np.roll(G[-1],1,0)+2*G[-1]+np.roll(G[-1],-1,0))/4
@@ -43,4 +47,4 @@ _,i=cKDTree(V).query(P,k=6); W=np.zeros((len(P),19));
 for k in range(6): np.add.at(W,(np.arange(len(P))[:,None].repeat(4,1),rig['J'][i[:,k]]),rig['W'][i[:,k]]/6)
 J=np.argsort(-W,1)[:,:4]; WW=np.take_along_axis(W,J,1)
 sd=cKDTree(V).query(P)[0]; print('verts',len(P),'tris',len(T),'nearest body mm min',sd.min()*1000,'size MB',write(OUT,[dict(name='cloth',V=P,F=T,N=PN,UV0=UV,J=J,W=WW,AO=AO)],rig)/1e6)
-json.dump({"parts":{"cloth":{"fabric":"linen","tint":True,"rough":.82,"sheen":.35,"bump":.5}},"notes":"instant hijab, draped over the petite figure (tools/v2/stage/hijab.py)"},open(OUT.replace('.glb','.json'),'w'),indent=1)
+json.dump({"parts":{"cloth":{"fabric":"jersey","tint":True,"rough":.86,"sheen":.22,"bump":.35,"grain":.2}},"notes":"instant hijab, draped over the petite figure (tools/v2/stage/hijab.py)"},open(OUT.replace('.glb','.json'),'w'),indent=1)

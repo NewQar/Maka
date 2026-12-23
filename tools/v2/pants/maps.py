@@ -118,62 +118,61 @@ def tinted(style,W=2048):
     small=lambda a:cv2.resize(a,(W,int(round(W*AH/AW))),interpolation=cv2.INTER_AREA); g=slopes(l['H'],C.k)*1.25; g=np.dstack([small(g[...,0]),small(g[...,1])]); n=pack_nrm(g); dt=(np.clip(small(d.astype(np.float32)),0,1)*255+.5).astype(np.uint8)
     cv2.imwrite(OUT+f'{style}-detail.webp',cv2.cvtColor(dt,cv2.COLOR_GRAY2BGR),[cv2.IMWRITE_WEBP_QUALITY,86]); cv2.imwrite(OUT+f'{style}-nrm.webp',n,[cv2.IMWRITE_WEBP_QUALITY,88]); print([os.path.getsize(OUT+f'{style}-{x}.webp')//1024 for x in('detail','nrm')],'KB')
 def lin(a): return ((np.asarray(a,np.float32)/np.float32(255))**np.float32(2.2)).astype(np.float32)
-def jeansmaps(name,design,plain,W=4096,WN=3072,thread=(196,146,86),relief=1.7):
-    C,l=layers('jeans',W); X,put=l['X'],l['put']; h,w=l['H'].shape; rng=l['rng']; yy,xx=np.mgrid[0:h,0:w].astype(np.float32); ax,ay=(xx+.5)/C.k,(yy+.5)/C.k; img=np.zeros((h,w,3),np.float32); G=np.zeros((h,w,2),np.float32); rough=np.full((h,w),.88,np.float32)
-    A=ART+design+'/'; _,_,off,top=layout('jeans'); vh=X['f'][0,0,1]; vw=X['f'][R,-1,1]; k=(vw-vh)/1.04; bounds=[]
-    # ---- base: swatch everywhere (band, loops, pockets), then leg panels
-    sw=cv2.imread(A+'swatch-color.png')[:,:,:3]; sn=cv2.imread(A+'swatch-normal.png')[:,:,:3]; mpx=np.stack([ax*4000,ay*4000],-1).astype(np.float32)%800; sf=C.k/4000.; pre=lambda im:cv2.GaussianBlur(im,(0,0),.42/sf/1.6) if sf<.9 else im
-    img[:]=cv2.remap(pre(sw),mpx,None,cv2.INTER_LINEAR,borderMode=cv2.BORDER_WRAP); t=cv2.remap(pre(sn),mpx,None,cv2.INTER_LINEAR,borderMode=cv2.BORDER_WRAP).astype(np.float32)[:,:,::-1]/127.5-1; G[...,0]=-t[...,0]/np.maximum(t[...,2],.3); G[...,1]=t[...,1]/np.maximum(t[...,2],.3)
-    emb=np.zeros((h,w),np.float32); lum=np.zeros((h,w),np.float32); ks=[(-1,'f'),(1,'f'),(-1,'b'),(1,'b')]; ex=[]
-    for q in ks: U=put(*q,X[q[1]]); ex.append((U[...,0].min(),U[...,0].max()))
-    cuts=[0]+[int((ex[i][1]+ex[i+1][0])/2*C.k) for i in range(3)]+[w]; ybot=int((STRIP-.006)*C.k)
+DES={'tecoma':dict(thread=(205,158,100),pale=(222,229,234),trim='#a3663c',leather=(62,98,146)),
+ 'bungaraya':dict(thread=(150,140,126),pale=(168,166,164),trim='#8b8378',leather=(34,36,42)),
+ 'melur':dict(thread=(196,146,82),pale=(136,156,196),trim='#a3663c',leather=(58,92,138))}
+def jeansmaps(name,design,W=4096,WN=3072,relief=2.0):
+    """design = art folder; name 'jeans' = plain, tintable: wash as a grey multiply + sewing"""
+    plain=name=='jeans'; Q=DES[design]; C,l=layers('jeans',W); X,put,D=l['X'],l['put'],l['D']; h,w=l['H'].shape; rng=l['rng']; img=np.zeros((h,w,3),np.uint8); Ha=np.zeros((h,w),np.float32); emb=np.zeros((h,w),np.float32); lum=np.zeros((h,w),np.float32); rough=np.full((h,w),.88,np.float32)
+    A=ART+design+'/'; _,_,off,top=layout('jeans'); vh=X['b'][0,0,1]; vw=X['f'][R,-1,1]; k=(vw-vh)/1.04; sf=C.k/4000.; ar=lambda im:cv2.resize(im,None,fx=sf,fy=sf,interpolation=cv2.INTER_AREA)
+    wr=lambda im,m1,m2:cv2.remap(im,m1,m2,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
+    sw=ar(cv2.imread(A+'swatch-color.png')[:,:,:3]); ny,nx=h//sw.shape[0]+2,w//sw.shape[1]+2; img[:]=np.tile(sw,(ny,nx,1))[:h,:w]
+    ks=[(-1,'f'),(1,'f'),(-1,'b'),(1,'b')]; ex=[(put(*q,X[q[1]])[...,0].min(),put(*q,X[q[1]])[...,0].max()) for q in ks]; cuts=[0]+[int((ex[i][1]+ex[i+1][0])/2*C.k) for i in range(3)]+[w]; ybot=int((STRIP-.006)*C.k); S_=sf*4000/100      # art px per cm after shrinking
+    def canvas(q,u,v):
+        s,wh=q; ed=X[wh][:,-1]; uo=np.interp(v,ed[:,1],ed[:,0]).astype(np.float32); ur=.262 if wh=='f' else X['b'][RC,-1,0]; ss=(ur-u+(uo-ur)*np.exp(-np.clip(uo-u,0,1)/.07))/k*100; cy=106-(v-vh)/k*100; nm=('front-' if wh=='f' else 'back-')+('L' if s>0 else 'R'); ss=np.clip(ss,0,41.9); cx=ss if nm in('front-R','back-L') else 42-ss; return (cx*S_-.5).astype(np.float32),(cy*S_-.5).astype(np.float32)
     for q,c0,c1 in zip(ks,cuts[:-1],cuts[1:]):
-        s,wh=q; o,fl=off[q]; nm=('front-' if wh=='f' else 'back-')+('L' if s>0 else 'R'); x=ax[:ybot,c0:c1]; y=ay[:ybot,c0:c1]; u=fl*(x-o); v=top-y; ed=X[wh][:,-1]; uo=np.interp(v[:,0],ed[:,1],ed[:,0])[:,None].astype(np.float32); ur=.262; ss=(ur-u+(uo-ur)*np.exp(-np.clip(uo-u,0,1)/.07))/k*100; cy=106-(v-vh)/k*100; ss=np.clip(abs(ss),0,41.9); cx=ss if nm in('front-R','back-L') else 42-ss
-        m1,m2=(cx*40-.5).astype(np.float32),(cy*40-.5).astype(np.float32); im=cv2.imread(A+nm+('/denim-color.png' if plain else '/panel-color.png'))[:,:,:3]; img[:ybot,c0:c1]=cv2.remap(pre(im),m1,m2,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
-        if not plain:
-            al=cv2.imread(A+nm+'/embro-color.png',-1)[:,:,3].astype(np.float32)/255; keep=np.ones_like(u)
-            if (s,wh)==(1,'f'): keep=1-np.clip((.062-u)/.004,0,1)*np.clip((v-X['f'][RC,0,1]-.012)/.004,0,1)       # nothing stitched on the fly
-            dn=cv2.remap(pre(cv2.imread(A+nm+'/denim-color.png')[:,:,:3]),m1,m2,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE); img[:ybot,c0:c1]=img[:ybot,c0:c1]*keep[...,None]+dn*(1-keep[...,None]); emb[:ybot,c0:c1]=cv2.remap(cv2.GaussianBlur(al,(0,0),1.5),m1,m2,cv2.INTER_LINEAR)*keep; lum[:ybot,c0:c1]=dn.mean(2)
-            t=cv2.remap(pre(cv2.imread(A+nm+'/panel-normal.png')[:,:,:3]),m1,m2,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE).astype(np.float32)[:,:,::-1]/127.5-1; hgt=cv2.imread(A+nm+'/embro-height.png',-1).astype(np.float32); hgt=hgt if hgt.ndim==2 else hgt[...,0]; em=np.clip(cv2.remap(cv2.GaussianBlur(hgt,(0,0),2.),m1,m2,cv2.INTER_LINEAR)/65535*4/.12,0,1); gain=1+(relief-1)*em; gain*=keep; G[:ybot,c0:c1,0]=-t[...,0]/np.maximum(t[...,2],.3)*gain; G[:ybot,c0:c1,1]=t[...,1]/np.maximum(t[...,2],.3)*gain
-            r=cv2.imread(A+nm+'/panel-rough.png',0); rough[:ybot,c0:c1]=cv2.remap(cv2.GaussianBlur(r,(0,0),1.5),m1,m2,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)/255.
-        else: lum[:ybot,c0:c1]=img[:ybot,c0:c1].mean(2)
-    # worn-light = ridge: whiskers and knee creases of the wash become soft relief
-    lum/=255; fold=np.clip(C.blur(lum,2.6)-C.blur(lum,13),-.12,.12)*(1-emb)
-    for q in('sm','rd','up','dn','ed'): l[q]=l[q]*(1-.72*C.blur(emb,.5))           # embroidery lies over the side seam
-    l['H']=l['H']-.0+fold*6.
-    # ---- wash and sewing on top
-    I=lin(img); del img,yy,xx,lum,mpx; pale=lin(np.array([214,220,216.])); 
-    def mixto(I,col,a):
-        for j in range(3): I[...,j]+=(np.float32(col[j])-I[...,j])*a.astype(np.float32)
-        return I
-    
-    if not plain: # keep embroidery clean of wear and seam lines? the clear zones already do; only stitches cross it
-        pass
-    I*=(1-.60*C.blur(l['sm'],.7))[...,None]; I*=(1-.22*C.blur(l['sm'],4.))[...,None]
-    fine=np.clip(.8+.45*noise(h,w,(3,3),rng),0,1.6); I=mixto(I,pale,np.clip(.62*l['up']*fine*np.clip(l['rd']*1.4,0,1),0,.8)); I*=(1-.34*l['dn']*np.clip(l['rd']*1.4,0,1))[...,None]; I=mixto(I,pale,np.clip(.55*l['ed']*fine,0,.75))
-    I*=(1-.45*C.blur(l['body'],.7)*(1-l['st']))[...,None]
-    th=lin(np.array(thread[::-1],float)); v=(.82+.22*noise(h,w,(C.k*.02,C.k*.02),rng))*(.75+.5*C.blur(l['st'],.12)); a=np.clip(l['st']*1.05,0,1)*.94
-    for j in range(3): I[...,j]+=(th[j]*v-I[...,j])*a
-    I=mixto(I,th*.92,np.clip(l['tm'],0,1)*.95); I=mixto(I,th*.8,np.clip(l['bh']-l['bs'],0,1)*.9); I*=(1-.85*l['bs'])[...,None]
-    # leather patch
+        s,wh=q; o,fl=off[q]; nm=('front-' if wh=='f' else 'back-')+('L' if s>0 else 'R'); y,x=np.mgrid[0:ybot,c0:c1].astype(np.float32); u=fl*((x+.5)/C.k-o); v=top-(y+.5)/C.k; m1,m2=canvas(q,u.astype(np.float32),v.astype(np.float32)); den=ar(cv2.imread(A+nm+'/denim-color.png')[:,:,:3]); dn=wr(den,m1,m2); lum[:ybot,c0:c1]=dn.mean(2)/255
+        if plain: img[:ybot,c0:c1]=dn; continue
+        keep=np.ones_like(u)
+        if (s,wh)==(1,'f'): keep=1-np.clip((.062-u)/.004,0,1)*np.clip((v-X['f'][RC,0,1]-.012)/.004,0,1)
+        col=ar(cv2.imread(A+nm+'/panel-color.png')[:,:,:3]); hg=cv2.imread(A+nm+'/panel-height.png',-1); hg=(hg if hg.ndim==2 else hg[...,0]).astype(np.float32)/65535*4-1; al=ar(cv2.imread(A+nm+'/embro-color.png',-1)[:,:,3].astype(np.float32)/255); hg=ar(hg); hg=hg*(1+(relief-1)*np.clip(al*1.2,0,1)); rg=ar(cv2.imread(A+nm+'/panel-rough.png',0).astype(np.float32)/255)
+        e=wr(al,m1,m2)*keep; emb[:ybot,c0:c1]=e; img[:ybot,c0:c1]=(wr(col,m1,m2)*keep[...,None]+dn*(1-keep[...,None])+.5).astype(np.uint8); Ha[:ybot,c0:c1]=wr(hg,m1,m2)*keep; rough[:ybot,c0:c1]=wr(rg,m1,m2)
+        if wh=='b':      # flowers run on over the patch pocket instead of being cut by it
+            qx,qy=ISL['pkL' if s>0 else 'pkR']; oo,r=D['pkxf']; mi=1 if s<0 else -1; a0,a1,b0,b1=[int(z*C.k) for z in(qx-.001,qx+.171,qy,qy+.186)]; y,x=np.mgrid[b0:b1,a0:a1].astype(np.float32); lx=((x+.5)/C.k-qx-.084)*mi; ly=-((y+.5)/C.k-qy-.004); uv=np.stack([lx,ly],-1)@r+oo; m1,m2=canvas(q,uv[...,0].astype(np.float32),uv[...,1].astype(np.float32)); e=wr(al,m1,m2); tone=dn.reshape(-1,3).mean(0)
+            pc=wr(col,m1,m2).astype(np.float32); pd=wr(den,m1,m2).astype(np.float32); pd=pd*.95; e3=np.clip(cv2.GaussianBlur(e,(0,0),2.5)*1.6,0,1)[...,None]; img[b0:b1,a0:a1]=np.clip(pc*e3+pd*(1-e3),0,255).astype(np.uint8); emb[b0:b1,a0:a1]=e; Ha[b0:b1,a0:a1]=wr(hg,m1,m2); rough[b0:b1,a0:a1]=wr(rg,m1,m2)
+    fold=np.clip(C.blur(lum,2.6)-C.blur(lum,13),-.10,.10)*(1-emb); cov=np.clip(1-1.05*C.blur(emb,.35),0,1)
+    for q in('sm','rd','up','dn','ed','st','tm','body'): l[q]=l[q]*cov                 # embroidery lies over seams and stitches
+    H=l['H']*(.12+.88*cov)+fold*6.
+    if plain: I=np.repeat(np.clip(C.blur(cv2.cvtColor(img,cv2.COLOR_BGR2GRAY).astype(np.float32)/255,.7)[...,None]/.86,0,1)**2.2,1,2)**.80; pale=np.array([1.],np.float32); th=np.array([1.],np.float32)
+    else: I=lin(img); pale=lin(np.array(Q['pale'][::-1],np.float32)); th=lin(np.array(Q['thread'][::-1],np.float32))
+    n=I.shape[2]
+    def mixto(col,a):
+        for j in range(n): I[...,j]+=(col[j]-I[...,j])*a.astype(np.float32)
+    tw_,bw_,hh_,pt_=D['pkshape']; oo,r=D['pkxf']; pol=np.array([(-tw_/2,0),(-bw_/2,-hh_),(0,-hh_-pt_),(bw_/2,-hh_),(tw_/2,0)]); sh=C.poly([put(s,'b',pol@r+oo) for s in(1,-1)]); I*=(1-.38*C.blur(sh,1.6)*(1-.6*emb))[...,None]      # pocket stands off the seat: soft shadow round it
+    I*=(1-.55*C.blur(l['sm'],.7))[...,None]; I*=(1-.20*C.blur(l['sm'],4.))[...,None]; fine=np.clip(.8+.45*noise(h,w,(3,3),rng),0,1.6); rr=np.clip(l['rd']*1.4,0,1); mixto(pale,np.clip(.50*l['up']*fine*rr,0,.7)); I*=(1-.30*l['dn']*rr)[...,None]; mixto(pale,np.clip(.45*l['ed']*fine,0,.65)); I*=(1-.45*C.blur(l['body'],.7)*(1-l['st']))[...,None]
+    v=(.82+.22*noise(h,w,(C.k*.02,C.k*.02),rng))*(.75+.5*C.blur(l['st'],.12)); a=np.clip(l['st']*1.05,0,1)*.94
+    for j in range(n): I[...,j]+=(th[j]*v-I[...,j])*a
+    mixto(th*.92,np.clip(l['tm'],0,1)*.95); mixto(th*.8,np.clip(l['bh']-l['bs'],0,1)*.9); I*=(1-.85*l['bs'])[...,None]
     px,py=ISL['patch']; x0,x1,y0,y1=[int(q*C.k) for q in(px-.002,px+.072,py-.002,py+.052)]; hh,ww=y1-y0,x1-x0; su=cairo.ImageSurface(cairo.FORMAT_A8,ww,hh); c=cairo.Context(su); c.scale(C.k,C.k); c.select_font_face('DejaVu Sans',cairo.FONT_SLANT_NORMAL,cairo.FONT_WEIGHT_BOLD); c.set_font_size(.0155); e=c.text_extents('MAKA'); c.move_to(.037-e[2]/2-e[0],.031); c.show_text('MAKA'); tx=np.frombuffer(su.get_data(),np.uint8).reshape(hh,-1)[:,:ww].astype(np.float32)/255
-    br=C.mask([(np.array([(px+.0065,py+.006),(px+.0635,py+.006),(px+.0635,py+.0435),(px+.0065,py+.0435),(px+.0065,py+.006)]),.0008,(.0028,.0011),1,'b')])[y0:y1,x0:x1]; lt=lin(np.array([62,98,146.]))*(.9+.10*noise(hh,ww,(9,9),rng)+.06*noise(hh,ww,(2,2),rng))[...,None]; lt=lt*(1-.62*tx[...,None]); lt=lt*(1-br[...,None])+th*br[...,None]; I[y0:y1,x0:x1]=lt; Hp=-.45*C.blur(tx,.25)+.3*br; H=l['H'].copy(); H[y0:y1,x0:x1]=Hp; rough[y0:y1,x0:x1]=.62
-    g=G*1.0+slopes(H,C.k)*1.35; rough=np.clip(rough-.10*l['st'],0.35,1); out=(np.clip(I,0,1)**(1/2.2)*255+.5).astype(np.uint8)
-    # blank the unused atlas area (smaller files)
-    us=C.poly([np.vstack([put(*q,X[q[1]])[0],put(*q,X[q[1]])[:,-1],put(*q,X[q[1]])[::-1][0],put(*q,X[q[1]])[::-1][:,0]]) for q in ks]+[np.array([(a,b),(c_,b),(c_,d),(a,d)]) for a,b,c_,d in((.01,STRIP,1.03,STRIP+.112),(1.04,STRIP-.002,1.385,STRIP+.185),(1.39,STRIP+.10,1.48,STRIP+.16),(1.515,STRIP-.003,1.55,STRIP+.062))]); us=(cv2.dilate(us,np.ones((41,41),np.uint8))>.5)[...,None]; lo=cv2.resize(cv2.resize(out,(w//64,h//64),interpolation=cv2.INTER_AREA),(w,h)); out=np.where(us,out,lo); g=np.where(us,g,0)
+    br=C.mask([(np.array([(px+.0065,py+.006),(px+.0635,py+.006),(px+.0635,py+.0435),(px+.0065,py+.0435),(px+.0065,py+.006)]),.0008,(.0028,.0011),1,'b')])[y0:y1,x0:x1]; lt=(np.array([.42],np.float32) if plain else lin(np.array(Q['leather'],np.float32)))*(.9+.10*noise(hh,ww,(9,9),rng)+.06*noise(hh,ww,(2,2),rng))[...,None]; lt=lt*(1-.62*tx[...,None]); I[y0:y1,x0:x1]=lt*(1-br[...,None])+th*br[...,None]; H[y0:y1,x0:x1]=-.45*C.blur(tx,.25)+.3*br; rough[y0:y1,x0:x1]=.62
+    g=slopes((H+Ha).astype(np.float32),C.k)*1.35; out=(np.clip(I,0,1)**(1. if plain else 1/2.2)*255+.5).astype(np.uint8); del I,Ha,lum,fold
+    us=C.poly([np.vstack([put(*q,X[q[1]])[0],put(*q,X[q[1]])[:,-1],put(*q,X[q[1]])[::-1][0],put(*q,X[q[1]])[::-1][:,0]]) for q in ks]+[np.array([(a,b),(c_,b),(c_,d),(a,d)]) for a,b,c_,d in((.01,STRIP,1.03,STRIP+.112),(1.04,STRIP-.002,1.385,STRIP+.185),(1.39,STRIP+.10,1.48,STRIP+.16),(1.515,STRIP-.003,1.55,STRIP+.062))]); us=(cv2.dilate(us,np.ones((41,41),np.uint8))>.5)[...,None]; lo=cv2.resize(cv2.resize(out,(w//64,h//64),interpolation=cv2.INTER_AREA),(w,h)).reshape(h,w,-1); out=np.where(us,out,lo); g=np.where(us,g,0)
     rs=lambda a,W_:cv2.resize(a,(W_,int(round(W_*AH/AW))),interpolation=cv2.INTER_AREA) if W_!=w else a
-    gs=np.dstack([rs(g[...,0].astype(np.float32),WN),rs(g[...,1].astype(np.float32),WN)])
-    if WN<w: gs*=1.15
-    cv2.imwrite(OUT+f'{name}-color.webp',out,[cv2.IMWRITE_WEBP_QUALITY,68]); cv2.imwrite(OUT+f'{name}-nrm.webp',pack_nrm(gs),[cv2.IMWRITE_WEBP_QUALITY,76]); cv2.imwrite(OUT+f'{name}-rough.webp',cv2.cvtColor((rs(rough,1024)*255).astype(np.uint8),cv2.COLOR_GRAY2BGR),[cv2.IMWRITE_WEBP_QUALITY,75]); cv2.imwrite(f'/home/claude/work/pants/{name}-atlas.jpg',cv2.resize(out,(1700,int(1700*AH/AW)),interpolation=cv2.INTER_AREA)); print(name,out.shape,[os.path.getsize(OUT+f'{name}-{x}.webp')//1024 for x in('color','nrm','rough')],'KB')
+    gs=np.dstack([rs(g[...,0].astype(np.float32),WN),rs(g[...,1].astype(np.float32),WN)])*1.15; WQ=cv2.IMWRITE_WEBP_QUALITY; key='detail' if plain else 'color'
+    if plain: out=cv2.cvtColor(rs(out[...,0],WN),cv2.COLOR_GRAY2BGR)
+    cv2.imwrite(OUT+f'{name}-{key}.webp',out,[WQ,80 if plain else 72]); cv2.imwrite(OUT+f'{name}-nrm.webp',pack_nrm(gs),[WQ,78]); 
+    if not plain: cv2.imwrite(OUT+f'{name}-rough.webp',cv2.cvtColor((rs(np.clip(rough-.10*l['st'],.35,1),1024)*255).astype(np.uint8),cv2.COLOR_GRAY2BGR),[WQ,75])
+    cv2.imwrite(f'/home/claude/work/pants/{name}-atlas.jpg',cv2.resize(out,(1500,int(1500*AH/AW)),interpolation=cv2.INTER_AREA)); print(name,out.shape,{x:os.path.getsize(OUT+f'{name}-{x}.webp')//1024 for x in((key,'nrm') if plain else (key,'nrm','rough'))},'KB',flush=True)
 def sheet(style,fig,name=None):
-    name=name or style; jeans=JEANS(style); cov=[['legs']]; trim=dict(fabric='metal',tint=False,color='#a3663c',rough=.38,metal=1.0,sheen=0) if jeans else dict(fabric='plastic',tint=True,shade=.72,rough=.42,sheen=0)
-    cl=dict(fabric='denim',tint=False,color='#8fa3b0',rough=.88,sheen=.15,maps={k:f'{name}-{k}.webp' for k in('color','nrm','rough')}) if jeans else dict(fabric='twill',tint=True,rough=.86,sheen=.25,maps={k:f'{style}-{k}.webp' for k in('detail','nrm')})
-    js=dict(parts=dict(cloth=cl,trim=trim),covers=dict(body=covers(style,fig)),notes='UV1 is one atlas shared by both figures; left/right named from the wearer. '+('Denim weave is already painted in color/nrm at true scale: use little or no tiled weave on top.' if jeans else 'Weave comes from the tiled twill on UV0 (metres).'))
-    if name!=style: js['glb']=f'{style}-{fig}.glb'
+    name=name or style; jeans=JEANS(style); art=name!=style; des=DES.get(name[6:],{}); trim=dict(fabric='metal',weave=False,tint=False,color=des.get('trim','#a3663c'),rough=.36,metal=1,sheen=0) if jeans else dict(fabric='plastic',weave=False,tint=True,shade=.72,rough=.42,sheen=0)
+    if art: cl=dict(fabric='denim',weave=False,tint=False,color='#ffffff',rough=.88,sheen=.1,maps={k:f'{name}-{k}.webp' for k in('color','nrm','rough')})
+    else: cl=dict(fabric='denim' if jeans else 'twill',tint=True,rough=.88 if jeans else .86,sheen=.12 if jeans else .25,maps={k:f'{style}-{k}.webp' for k in('detail','nrm')})
+    js=dict(parts=dict(cloth=cl,trim=trim),covers=dict(body=covers(style,fig)),notes='UV1 is one atlas shared by both figures. '+('Weave, wash, rips and embroidery are painted in the maps at true scale: no tiled weave on top.' if art else 'Weave = tiled fabric on UV0 (metres); wash, seams and stitches are in detail/nrm.'))
+    if art: js['glb']=f'{style}-{fig}.glb'
     json.dump(js,open(OUT+f'{name}-{fig}.json','w'),indent=1)
 def covers(style,fig): return ['hips','thighs'] if style=='shorts' else ['hips','legs']
 if __name__=='__main__':
     st=sys.argv[1]
-    if JEANS(st) and len(sys.argv)>2: n='jeans-'+sys.argv[2]; jeansmaps(n,sys.argv[2],False); [sheet('jeans',f,n) for f in('tall','petite')]
-    elif JEANS(st): jeansmaps('jeans','tecoma',True); [sheet('jeans',f) for f in('tall','petite')]
+    if JEANS(st) and len(sys.argv)>2: n='jeans-'+sys.argv[2]; jeansmaps(n,sys.argv[2]); [sheet('jeans',f,n) for f in('tall','petite')]
+    elif JEANS(st): jeansmaps('jeans','tecoma'); [sheet('jeans',f) for f in('tall','petite')]
     else: tinted(st); [sheet(st,f) for f in('tall','petite')]

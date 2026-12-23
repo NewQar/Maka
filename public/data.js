@@ -133,6 +133,17 @@ export const PRODUCTS = [
   { id: 'nerd-full-circle', brand: 'nerd', cat: 'Shirts', style: 'tee', fabric: 'jersey', name: '"Full Circle" Tee', price: 79, was: 99,
     colors: [['Black', '#1b1b1d'], ['Burgundy', '#5e2230'], ['Gray', '#8b8c8e'], ['White', '#f1f0eb']], desc: 'Graphic tee, on sale at Nerdunit.', url: 'https://www.nerdunit.my/products/full-circle-tee-black' }
 ];
+/* MAKA designs that aren't on sale yet. They can be tried on, but have no price and can't go in the bag.
+   asset: the piece's own 3D file in public/models/v2 (its flat picture is public/flat/3d-<asset>.webp).
+   When one goes on sale: add it in the admin with a price, and delete it here. */
+export const COMING = [
+  { id: 'tecoma-jeans', soon: true, brand: 'maka', cat: 'Pants', style: 'jeans', fabric: 'denim', asset: 'jeans-tecoma', name: 'Tecoma Jeans', colors: [['Light wash', '#9db4c0']],
+    desc: 'Embroidered with tecoma, the pink trees along our highways that people call Malaysian sakura.' },
+  { id: 'bungaraya-jeans', soon: true, brand: 'maka', cat: 'Pants', style: 'jeans', fabric: 'denim', asset: 'jeans-bungaraya', name: 'Bunga Raya Jeans', colors: [['Washed black', '#3a3a3d']],
+    desc: 'Our national flower, embroidered on washed black denim.' },
+  { id: 'melur-jeans', soon: true, brand: 'maka', cat: 'Pants', style: 'jeans', fabric: 'denim', asset: 'jeans-melur', name: 'Melur Jeans', colors: [['Deep indigo', '#27324f']],
+    desc: 'Jasmine embroidered on deep indigo denim.' }
+];
 export const SIZES = { Shirts: ['S', 'M', 'L', 'XL'], Jackets: ['S', 'M', 'L', 'XL'], Pants: ['28', '30', '32', '34'], Hats: ['One size'], fitted: ['7', '7 1/8', '7 1/4', '7 3/8'] };
 export const CATEGORIES = ['All', 'Shirts', 'Jackets', 'Pants', 'Hats'];
 
@@ -185,9 +196,9 @@ export const PAGE = {
 
 /* ---------- 6. FITTING ROOM: clothes a shopper already owns ---------- */
 export const STYLES = {
-  hat: [['cap', 'Cap', 'twill'], ['bucket', 'Bucket hat', 'canvas']],
+  hat: [['cap', 'Cap', 'twill'], ['fitted', 'Fitted cap', 'twill'], ['bucket', 'Bucket hat', 'canvas']],
   top: [['tee', 'Boxy tee', 'jersey'], ['tee-classic', 'Classic tee', 'jersey'], ['lstee', 'Long-sleeve tee', 'jersey'], ['hoodie', 'Hoodie', 'fleece'], ['knit', 'Knit hoodie', 'knit'], ['longsleeve', 'Overshirt', 'linen'], ['longsleeve-denim', 'Denim jacket', 'denim'], ['biker', 'Leather jacket', 'leather']],
-  bottom: [['straight', 'Straight pants', 'twill'], ['wide', 'Wide pants', 'canvas'], ['straight-denim', 'Jeans', 'denim'], ['shorts', 'Shorts', 'twill']],
-  shoes: [['sneaker', 'Sneakers', 'leather']]
+  bottom: [['straight', 'Straight pants', 'twill'], ['wide', 'Wide pants', 'canvas'], ['cargo', 'Cargo pants', 'canvas'], ['straight-denim', 'Jeans', 'denim'], ['shorts', 'Shorts', 'twill']],
+  shoes: [['sneaker', 'Sneakers', 'leather'], ['slide', 'Slides', 'rubber']]
 };
 export const OWN_COLORS = [['Black', '#1b1b1d'], ['Charcoal', '#44464b'], ['Grey', '#8a8d91'], ['White', '#ecebe6'], ['Bone', '#d9d3c4'], ['Navy', '#1f2a44'], ['Denim', '#3d5a80'], ['Olive', '#5f6442'], ['Khaki', '#a39571'], ['Brown', '#5a3e2b'], ['Red', '#a8301f']];

@@ -58,8 +58,8 @@ def ribbon(g,ring,ring_len,width,rows,ratio,name,X0top=None):
     for j in range(rows):
         for c in range(m):
             d=(c+1)%m; a,b=ring_len[c]*r[j],ring_len[c]*r[j+1]; A,B,C,D=ids[j][c],ids[j][d],ids[j+1][c],ids[j+1][d]; pa,pb,pc,pd=(-a/2,0),(a/2,0),(-b/2,dh),(b/2,dh)
-            if (c+j)%2: F+=[(A,B,D),(A,D,C)];T+=[(pa,pb,pd),(pa,pd,pc)]
-            else: F+=[(A,B,C),(B,D,C)];T+=[(pa,pb,pc),(pb,pd,pc)]
+            if (c+j)%2: F+=[(A,D,B),(A,C,D)];T+=[(pa,pd,pb),(pa,pc,pd)]   # ring runs with the panel edge, so the band winds the other way
+            else: F+=[(A,C,B),(B,C,D)];T+=[(pa,pc,pb),(pb,pc,pd)]
     g.setdefault('ribs',{})[name]=dict(ids=np.array(ids),len=np.array(ring_len),width=width,ratio=ratio,F=np.array(F)); g['ns']=n; g['Fs']=np.vstack([g['Fs'],F]); g['T2']=np.vstack([g['T2'],np.array(T,float)]); g['tag']=np.r_[g['tag'],[name]*len(F)]; g['pan']=np.r_[g['pan'],[name]*len(F)]; return g
 def neckring(g):
     """solver ids round the neck seam, and pattern lengths: front neck right->left then back neck"""
@@ -85,10 +85,10 @@ def constraints(g,kb=1.2e-4,kbs={},rho=.26,ce=2e-6,ces={}):
     A1=coo_matrix((np.ones(2*len(u)),(np.r_[u[:,0],u[:,1]],np.r_[u[:,1],u[:,0]])),shape=(n,n)).tocsr(); A3=((A1@A1+A1)@A1+A1).tocsr()
     g.update(m=m,E=u[pe],L=Lm[pe],ce=cee[pe],Bq=np.c_[a,b,o0,o1][pb],Kq=K[pb],cb=cb[pb],exi=A3.indptr,ex=A3.indices,adj=A1); return g
 def field(fig,relief=.007):
-    d=np.load(W_+f'sdf-{fig}.npz'); lo,h=d['lo'],float(d['h']); z=lo[2]+np.arange(d['T'].shape[2])*h; zc=d['jR'][2]; r=relief*d['rel']*np.clip((.085-np.abs(z-zc))/.03,0,1)[None,None]   # only deep in the armpit, never on the chest
-    y=lo[1]+np.arange(d['T'].shape[1])*h; hy=.98 if fig=='tall' else .938; w=.011*np.clip((hy+.175-y)/.05,0,1)[None,:,None]   # stands clear of a jeans waistband
+    d=np.load(W_+f'sdf-{fig}.npz'); lo,h=d['lo'],float(d['h']); z=lo[2]+np.arange(d['T'].shape[2])*h; zc=d['jR'][2]; r=relief*d['rel']*np.clip((.05-np.abs(z-zc))/.02,0,1)[None,None]   # only deep in the armpit, never on the chest
+    y=lo[1]+np.arange(d['T'].shape[1])*h; hy=.98 if fig=='tall' else .938; w=(.011 if fig=='tall' else .006)*np.clip((hy+.175-y)/.05,0,1)[None,:,None]   # stands clear of a jeans waistband
     return d['T']+r-w,lo,h,d['full'],d['A']+r,np.r_[d['jR'],d['jL']]
-def run(g,x,v,fld,off,secs,sub=40,damp=2.,grav=1.,mu=.35,rs=.0072,vmax=2.5,pin=None,pinc=0,wmul=None,arm=(0,0),shr=(0,0)):
+def run(g,x,v,fld,off,secs,sub=40,damp=2.,grav=1.,mu=.2,rs=.0072,vmax=2.5,pin=None,pinc=0,wmul=None,arm=(0,0),shr=(0,0)):
     D,lo,h,_,DA,jt=fld; f=lambda a:np.ascontiguousarray(a,np.float32); i=lambda a:np.ascontiguousarray(a,np.int32); p=lambda a:a.ctypes.data_as(ctypes.c_void_p); x=f(x).copy();v=f(v).copy(); w=f(1/g['m']) if wmul is None else f(wmul/g['m']); A=[w,i(g['E']),f(g['L']),f(g['ce']),i(g['Bq']),f(g['Kq']),f(g['cb']),f(D),i(D.shape),f(lo),f(np.broadcast_to(off,len(x))),f([0,-9.81*grav,0]),i(g['exi']),i(g['ex'])]; pn=f(pin) if pin is not None else None; c=ctypes.c_float; DA=f(DA); jt=f(jt)
     S_.run(len(x),p(x),p(v),p(A[0]),len(A[1]),p(A[1]),p(A[2]),p(A[3]),len(A[4]),p(A[4]),p(A[5]),p(A[6]),p(A[7]),p(DA),p(jt),c(np.radians(arm[0])),c(np.radians(arm[1])),c(shr[0]),c(shr[1]),p(A[8]),p(A[9]),c(h),p(A[10]),c(mu),p(A[11]),c(damp),c(rs),p(A[12]),p(A[13]),int(secs*60*sub),c(1/60/sub),c(vmax),p(pn) if pn is not None else None,c(pinc)); return x,v
 # ---- start pose: the CLO drape itself, looked up edge-for-edge
@@ -117,16 +117,34 @@ def lookup(p,name,parmap=None):
         q=uv[bad]+(c0-uv[bad])*sh/np.linalg.norm(c0-uv[bad],axis=1,keepdims=True); x[bad]=f(q)
     return x
 def ln_cap(p): return tuple(ln(p.P[p.seg[k]]) for k in('capR','capL'))
-def start(g,tr=lambda n,x:x):
+def arm_line(fig,a0,side):
+    r=np.load(f'/home/claude/work/shared/rig-{fig}.npz',allow_pickle=True); nm=[str(q) for q in r['names']]; H=r['H']; q=lambda n:H[nm.index(n)].astype(float)
+    L=np.array([q('upper'+side),q('fore'+side),q('hand'+side)]); L=np.vstack([L,L[2]+(L[2]-L[1])*.6]); a=np.radians(a0)*(1 if L[1,0]>0 else -1); d=L-L[0]; c,s=np.cos(a),np.sin(a); return L[0]+np.c_[c*d[:,0]-s*d[:,1],s*d[:,0]+c*d[:,1],d[:,2]]
+def on_line(L,t):
+    a=np.r_[0,np.cumsum(np.linalg.norm(np.diff(L,axis=0),axis=1))]; f=lambda q:np.stack([np.interp(q,a,L[:,i]) for i in range(3)],-1); e=.03; d=f(t+e)-f(t-e); return f(t),d/np.linalg.norm(d,axis=-1,keepdims=True)
+def tube_pos(L,t,th,r,sg):
+    c,d=on_line(L,t); fr=np.array([0,0,1.])-d*d[:,2:]; fr/=np.linalg.norm(fr,axis=1,keepdims=True); o=np.cross(fr,d)*1.; o*=np.sign(o[:,:1])*sg; return c+r[:,None]*(o*np.cos(th)[:,None]+fr*np.sin(th)[:,None])
+def tube_sleeve(g,k,p,x,fig,a0):
+    """long sleeve: the CLO cap on top, then an even tube round the lifted arm"""
+    sg=1 if k=='slR' else -1; L=arm_line(fig,a0,'R' if sg>0 else 'L'); 
+    if L[1,0]*sg<0: L=arm_line(fig,a0,'L' if sg>0 else 'R')
+    ls=g['spec']['ls']; w=np.interp(p.P[:,1],[0,ls],[g['info']['wo'],g['info']['w']]); un=np.r_[p.seg['unR'][-1],p.seg['capR'][-1]]; c0=x[un].mean(0); d=L[1]-L[0]; d/=np.linalg.norm(d); t0=max((c0-L[0])@d,.04); g.setdefault('arm',{})[k]=(L,t0,sg)
+    t=t0+ls-p.P[:,1]; th=-sg*p.P[:,0]/w*2*np.pi; q=tube_pos(L,np.maximum(t,0),th,w/2/np.pi,sg); b=np.clip((ls-p.P[:,1])/min(.09,ls*.6),0,1)[:,None]; b=b*b*(3-2*b); return x*(1-b)+q*b
+def start(g,tr=lambda n,x:x,tube=None):
     X=np.zeros((g['ns'],3)); c=np.zeros(g['ns'])
     for k,p in g['P'].items():
         x=lookup(p,k); sp=g['spec']
         if k in('front','back'): yU=sp['L']-sp['sd']-sp['ad']; x[:,1]-=(yU-.395)*np.clip(1-p.P[:,1]/yU,0,1)     # longer body than the CLO file
-        elif not sp.get('cuff'): sg=1 if k=='slR' else -1; x+=np.array([sg*.36,-.93,.0])*((sp['ls']-.144)*np.clip(1-p.P[:,1]/sp['ls'],0,1))[:,None]
-        x=tr(k,x); s=g['sim'][g['off'][k]:g['off'][k]+len(p.P)]; np.add.at(X,s,x); np.add.at(c,s,1)
+        elif not tube: sg=1 if k=='slR' else -1; x+=np.array([sg*.36,-.93,.0])*((sp['ls']-.144)*np.clip(1-p.P[:,1]/sp['ls'],0,1))[:,None]
+        x=tr(k,x)
+        if tube and k[:2]=='sl': x=tube_sleeve(g,k,p,x,*tube)
+        s=g['sim'][g['off'][k]:g['off'][k]+len(p.P)]; np.add.at(X,s,x); np.add.at(c,s,1)
     X[c>0]/=c[c>0,None]
     for nm,r in g.get('ribs',{}).items():
-        if nm!='collar': continue
+        if nm!='collar':
+            k='sl'+nm[-1]; L,t0,sg=g['arm'][k]; J,M=r['ids'].shape; hem=g['P'][k].P[g['P'][k].seg['hem']][:-1,0]; th=-sg*hem/g['info']['wo']*2*np.pi; rr=r['len'].sum()/2/np.pi
+            for j in range(1,J): X[r['ids'][j]]=tube_pos(L,np.full(M,t0+g['spec']['ls']+r['width']*j/(J-1)),th,np.full(M,rr),sg)
+            continue
         R=X[r['ids'][0]]; ctr=R.mean(0); 
         for j in range(1,len(r['ids'])): d=ctr-R; d[:,1]=0; d/=np.linalg.norm(d,axis=1,keepdims=True); X[r['ids'][j]]=R+(d*.75+np.array([0,.65,0]))*r['width']*j/(len(r['ids'])-1)
     return X

@@ -1,0 +1,42 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "leather",
+   "tint": true,
+   "rough": 0.55,
+   "sheen": 0,
+   "maps": {
+    "detail": "biker-detail.webp",
+    "nrm": "biker-nrm.webp",
+    "rough": "biker-rough.webp"
+   }
+  },
+  "panel": {
+   "fabric": "leather",
+   "tint": false,
+   "color": "#d8d5ce",
+   "rough": 0.55,
+   "sheen": 0,
+   "maps": {
+    "detail": "biker-detail.webp",
+    "nrm": "biker-nrm.webp",
+    "rough": "biker-rough.webp"
+   }
+  },
+  "trim": {
+   "fabric": "metal",
+   "tint": false,
+   "color": "#8d8b88",
+   "rough": 0.35,
+   "sheen": 0,
+   "maps": {}
+  }
+ },
+ "covers": {
+  "body": [
+   "torso",
+   "arms"
+  ]
+ },
+ "notes": "Zipped to the neck, worn alone. Leather grain is in the nrm map: no grain tile over it. \"panel\" = the original contrast panels; set tint:true on it for a one-colour jacket."
+}

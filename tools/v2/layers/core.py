@@ -123,6 +123,16 @@ def sdf(fig,h=.006):
         if y[j]<ys[0] or y[j]>ys[-1]: continue
         k=(y[j]-ys[0])/(ys[1]-ys[0]); a=int(min(k,len(ys)-2)); k-=a; r=R[a]*(1-k)+R[a+1]*k; c=Cc[a]*(1-k)+Cc[a+1]*k; X,Z=np.meshgrid(x,z-c,indexing='ij'); H[:,j]=(np.hypot(X,Z)-np.interp(np.arctan2(X,Z),th,np.r_[r,r[0]]))*.93
     H=np.clip(H,-.2,.2); fade=np.clip((ys[-1]-y)/.05,0,1)*np.clip((y-ys[0])/.03,0,1); H=H+(1-fade)[None,:,None]*.03; G=np.minimum(G,H); np.savez(f,G=G,o=o,h=h); return G,o,h
+def sdf2(fig):
+    '''two fields: [0] for body cloth (torso; arms only above the armpit), [1] for sleeve cloth (arm; torso only above the armpit)'''
+    f=W+f'sdf2-{fig}.npz'
+    if os.path.exists(f): d=np.load(f); return d['G'],d['o'],float(d['h'])
+    G,o,h=sdf_raw(fig); H,_,_=sdf(fig); r=load_rig(fig); V=r['V'].astype(float); nm=[str(n) for n in r['names']]; B=np.zeros((len(V),19)); np.add.at(B,(np.arange(len(V))[:,None],r['J']),r['W']); arm=B[:,[i for i,n in enumerate(nm) if n[:-1] in('upper','fore','hand')]].sum(1)>.5
+    ta,tt=cKDTree(V[arm]),cKDTree(V[~arm]); n=G.shape; ax=[o[k]+h*np.arange(n[k]) for k in range(3)]; out=np.empty((2,)+n,np.float32); ya=1.265 if fig=='tall' else 1.195
+    for i in range(n[0]):
+        q=np.stack(np.meshgrid(ax[0][i:i+1],ax[1],ax[2],indexing='ij'),-1).reshape(-1,3); a=np.minimum(ta.query(q,distance_upper_bound=.2)[0],.2).reshape(n[1:]); t=np.minimum(tt.query(q,distance_upper_bound=.2)[0],.2).reshape(n[1:]); A=np.where(a<t,G[i],a); T=np.where(t<=a,G[i],t); hull=np.where(H[i]<G[i]-1e-6,H[i],.2); up=np.clip((ax[1]-ya)/.03,0,1)[:,None]
+        out[0,i]=np.minimum(np.minimum(T,hull),np.minimum(A,.2)+(1-up)*.2); out[1,i]=np.minimum(A,np.minimum(T,hull)+(1-up)*.2)
+    np.savez(f,G=out,o=o,h=h); return out,o,h
 def sdf_raw(fig,h=.006):
     f=W+f'sdf-{fig}.npz'
     if os.path.exists(f): d=np.load(f); return d['G'],d['o'],float(d['h'])
@@ -146,9 +156,10 @@ def sdq(G,o,h,X):
     for i in range(len(X)): r[i]=samp(G,o,h,X[i,0],X[i,1],X[i,2])
     return r
 @njit(cache=True)
-def push(G,o,h,x,off,fr,xo):
+def push(G4,fld,o,h,x,off,fr,xo):
     e=h*.7
     for i in range(len(x)):
+        G=G4[fld[i]]
         d=samp(G,o,h,x[i,0],x[i,1],x[i,2])
         if d<off[i]:
             gx=samp(G,o,h,x[i,0]+e,x[i,1],x[i,2])-samp(G,o,h,x[i,0]-e,x[i,1],x[i,2]); gy=samp(G,o,h,x[i,0],x[i,1]+e,x[i,2])-samp(G,o,h,x[i,0],x[i,1]-e,x[i,2]); gz=samp(G,o,h,x[i,0],x[i,1],x[i,2]+e)-samp(G,o,h,x[i,0],x[i,1],x[i,2]-e)
@@ -178,7 +189,7 @@ def pairs_(x,rad,rest,rp,ri,cell):
                         j=nx[j]
     return np.array(A,np.int64),np.array(B,np.int64),np.array(R,np.float64)
 @njit(cache=True)
-def solve(x,xo,v,E,L,K,tgt,kt,G,o,h,off,A,B,R,g,dt,damp,iters,fr):
+def solve(x,xo,v,E,L,K,tgt,kt,G,fld,o,h,off,A,B,R,g,dt,damp,iters,fr):
     n=len(x)
     for i in range(n):
         for k in range(3): xo[i,k]=x[i,k]; x[i,k]+=v[i,k]*dt*damp
@@ -194,12 +205,12 @@ def solve(x,xo,v,E,L,K,tgt,kt,G,o,h,off,A,B,R,g,dt,damp,iters,fr):
         for i in range(n):
             if kt[i]>0:
                 for k in range(3): x[i,k]+=kt[i]*(tgt[i,k]-x[i,k])
-        push(G,o,h,x,off,fr if it==iters-1 else 0.,xo)
+        push(G,fld,o,h,x,off,fr if it==iters-1 else 0.,xo)
     for i in range(n):
         for k in range(3): v[i,k]=(x[i,k]-xo[i,k])/dt
-def settle(net,g,x0,fig,off=.006,rad=.0055,steps=200,iters=20,grav=.5,bend=.12,memb=.9,kt=None,tgt=None,damp=.92,fr=.35,bendk=None,seq=None,log=True,sc=None):
+def settle(net,g,x0,fig,off=.006,rad=.0055,steps=200,iters=20,grav=.5,bend=.12,memb=.9,kt=None,tgt=None,damp=.92,fr=.35,bendk=None,seq=None,log=True,sc=None,sleeve=None):
     """g = graded rest nodes, x0 = posed start. kt per-node pull to tgt (default x0). seq(step,x,kt)->None lets callers drive targets."""
-    G,o,h=sdf(fig); n=len(g); E=net.E; L=np.linalg.norm(g[E[:,0]]-g[E[:,1]],axis=1); near_=net.Ed<1.9*net.h; K=np.where(near_,memb,bend)
+    G,o,h=sdf2(fig); n=len(g); fld=np.zeros(n,np.int64) if sleeve is None else (sleeve>.5).astype(np.int64); E=net.E; L=np.linalg.norm(g[E[:,0]]-g[E[:,1]],axis=1); near_=net.Ed<1.9*net.h; K=np.where(near_,memb,bend)
     if bendk is not None: K=np.where(near_,K,np.clip(bend*.5*(bendk[E[:,0]]+bendk[E[:,1]]),0,.9))
     if sc is not None: L=L*.5*(sc[E[:,0]]+sc[E[:,1]])
     p=np.random.RandomState(1).permutation(len(E)); E=E[p]; L=L[p]; K=K[p]; off=np.broadcast_to(np.asarray(off,float),n).copy(); rad=np.broadcast_to(np.asarray(rad,float),n).copy()
@@ -207,7 +218,7 @@ def settle(net,g,x0,fig,off=.006,rad=.0055,steps=200,iters=20,grav=.5,bend=.12,m
     for s in range(steps):
         if seq: seq(s,x,kt,tgt)
         if s%2==0: A,B,R=pairs_(x,rad,g,rp,ri,2*rad.max()*1.35)
-        o1=np.minimum(off,off*(.3+.7*min(1,s/40.))); solve(x,xo,v,E,L,K,tgt,kt,G,o,h,o1,A,B,R,grav,1/60.,damp if s>steps*.3 else damp*.8,iters,fr)
+        o1=np.minimum(off,off*(.3+.7*min(1,s/40.))); solve(x,xo,v,E,L,K,tgt,kt,G,fld,o,h,o1,A,B,R,grav,1/60.,damp if s>steps*.3 else damp*.8,iters,fr)
         if log and (s%50==0 or s==steps-1): print('  step',s,'move %.2fmm'%(np.linalg.norm(v,axis=1).mean()/60*1e3),'strain %.3f'%(abs(np.linalg.norm(x[E[:,0]]-x[E[:,1]],axis=1)/L-1)[K>=memb*.99].mean()),'pairs',len(A),'%.1fs'%(time.time()-t),flush=True)
     return x
 # ---------------------------------------------------------------- grade + pose
@@ -241,16 +252,23 @@ def grade_pose(V,cfg,fig,wt):
     return g,p
 def grad(G,o,h,X):
     e=h*.8; g=np.stack([sdq(G,o,h,X+e*np.eye(3)[k])-sdq(G,o,h,X-e*np.eye(3)[k]) for k in range(3)],1); return g/np.maximum(np.linalg.norm(g,axis=1,keepdims=True),1e-9)
-def unpen(net,x,fig,off,it=60,sm=12,sm_end=2,log=''):
+def unpen(net,x,fig,off,it=60,sm=12,sm_end=2,log='',sleeve=None):
     """lift the cloth off the body with a broad, smooth swell instead of a local dent"""
-    G,o,h=sdf(fig); x=x.copy(); off=np.broadcast_to(np.asarray(off,float),len(x))
+    G4,o,h=sdf2(fig); x=x.copy(); off=np.broadcast_to(np.asarray(off,float),len(x)); sl=np.zeros(len(x),bool) if sleeve is None else sleeve>.5
+    sdq2=lambda X:np.where(sl,sdq(G4[1],o,h,X),sdq(G4[0],o,h,X)); gr2=lambda X:np.where(sl[:,None],grad(G4[1],o,h,X),grad(G4[0],o,h,X))
     for k in range(it):
-        d=sdq(G,o,h,x); m=d<off
+        d=sdq2(x); m=d<off
         if not m.any(): break
-        u=np.zeros_like(x); u[m]=grad(G,o,h,x[m])*np.minimum(off[m]-d[m],.02)[:,None]; n=int(round(sm+(sm_end-sm)*k/it)); a=net.lap(u,n); wk=np.linalg.norm(a,axis=1); 
+        u=np.zeros_like(x); u[m]=gr2(x)[m]*np.minimum(off[m]-d[m],.02)[:,None]; n=int(round(sm+(sm_end-sm)*k/it)); a=net.lap(u,n); wk=np.linalg.norm(a,axis=1); 
         q=(np.linalg.norm(u,axis=1)[m].mean())/max(wk[m].mean(),1e-9); x+=a*np.clip(q,1,3)*.6
-    d=sdq(G,o,h,x); print('unpen',log,'rounds',k+1,'left',(d<off-.001).sum(),'min %.1fmm'%(d.min()*1e3)); return x
+    d=sdq2(x); print('unpen',log,'rounds',k+1,'left',(d<off-.001).sum(),'min %.1fmm'%(d.min()*1e3)); return x
 def save(net,f,**k): 
     import pickle; pickle.dump(dict(net=net,**k),open(f,'wb'))
 def load(f):
     import pickle; return pickle.load(open(f,'rb'))
+
+def along(net,X,mask,T,it=30,lam=.5,pw=6):
+    """smooth X along the direction field T only (keeps the roll of an edge, removes its waviness)"""
+    i,j=net.E.T; d=X[j]-X[i]; d/=np.maximum(np.linalg.norm(d,axis=1,keepdims=True),1e-9); wi=abs((d*T[i]).sum(1))**pw+1e-6; wj=abs((d*T[j]).sum(1))**pw+1e-6; n=len(X); X=X.copy(); dg=np.bincount(i,wi,n)+np.bincount(j,wj,n)+1e-9
+    for q in range(2*it): X+=(lam if q%2==0 else -lam*1.06)*mask[:,None]*(np.stack([np.bincount(i,wi*X[j,k],n)+np.bincount(j,wj*X[i,k],n) for k in range(3)],1)/dg[:,None]-X)
+    return X

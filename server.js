@@ -197,7 +197,7 @@ app.get('/img/:id', A(async (req, res) => {
 
 /* ---------- validation ---------- */
 const CATS = ['Shirts', 'Jackets', 'Pants', 'Hats'];
-const STYLES = { Shirts: ['tee', 'lstee', 'longsleeve', 'hoodie'], Jackets: ['coach', 'hoodie', 'longsleeve', 'biker'], Pants: ['straight', 'wide', 'relaxed', 'shorts'], Hats: ['cap', 'fitted', 'bucket'] };
+const STYLES = { Shirts: ['tee', 'lstee', 'longsleeve', 'hoodie'], Jackets: ['coach', 'hoodie', 'longsleeve', 'biker'], Pants: ['straight', 'wide', 'relaxed', 'jeans', 'cargo', 'shorts'], Hats: ['cap', 'fitted', 'bucket'] };
 const FABRICS = ['jersey', 'linen', 'fleece', 'nylon', 'cord', 'denim', 'twill', 'canvas', 'leather'];
 const FITS = ['slim', 'regular', 'relaxed', 'oversized'];
 const PLACES = ['front', 'back', 'left-sleeve', 'right-sleeve', 'left-side', 'right-side', 'left-leg', 'right-leg', 'left', 'right'];
@@ -213,6 +213,7 @@ async function cleanProduct(b) {
   p.brand = str(b.brand, 40); if (!(await row('SELECT id FROM brands WHERE id = ?', p.brand))) throw new Error('Pick a label.');
   p.cat = CATS.includes(b.cat) ? b.cat : null; if (!p.cat) throw new Error('Pick a category.');
   p.style = STYLES[p.cat].includes(b.style) ? b.style : STYLES[p.cat][0];
+  if (/^[a-z0-9]+(-[a-z0-9]+)*$/.test(b.asset || '') && b.asset.length <= 40) p.asset = b.asset;   // its own 3D file in models/v2, e.g. 'jeans-tecoma'
   p.fabric = FABRICS.includes(b.fabric) ? b.fabric : 'jersey';
   p.fit = FITS.includes(b.fit) ? b.fit : 'relaxed';
   const chest = num(b.chestCm, 35, 80), len = num(b.lengthCm, 50, 95);
@@ -365,6 +366,8 @@ app.delete('/api/admin/users/:id', need('admin'), A(async (req, res) => {
 /* ---------- pages ---------- */
 const pub = path.join(process.cwd(), 'public');
 app.get(['/admin', '/admin/'], (req, res) => res.redirect(302, '/admin.html'));
+// 3D files are asked for with a fingerprint (?v=...), so a browser may keep them for good
+app.use('/models/v2', (req, res, next) => { if (req.query.v) { const set = res.setHeader.bind(res); res.setHeader = (k, v) => set(k, /^cache-control$/i.test(k) && res.statusCode < 400 ? 'public, max-age=31536000, immutable' : v); } next(); });
 app.use(express.static(pub, { extensions: ['html'], maxAge: '1h' }));
 app.use('/api', (req, res) => bad(res, 'Not found.', 404));
 // anything else that isn't a page: a friendly "not found" page instead of Express's bare text

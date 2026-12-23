@@ -21,14 +21,11 @@
    }
   },
   "cord": {
-   "fabric": "knit",
+   "fabric": "jersey",
    "tint": true,
    "rough": 0.92,
    "sheen": 0.1,
-   "maps": {
-    "detail": "hoodie-knit-detail.webp",
-    "nrm": "hoodie-knit-nrm.webp"
-   }
+   "maps": {}
   },
   "trim": {
    "fabric": "metal",

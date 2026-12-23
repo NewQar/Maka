@@ -19,6 +19,8 @@ function clothLimbs(g) {
     else if (k === 'top' && y < 1.2) { if (Math.abs(x) > 0.245) L[i] = right ? 2 : 4; else if (L[i] & 24) L[i] = 1; } }
   return L;
 }
+// packed files keep their normals as short integers, so read them through the attribute
+const normalsOf = g => { const a = g.attributes.normal, o = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { o[i * 3] = a.getX(i); o[i * 3 + 1] = a.getY(i); o[i * 3 + 2] = a.getZ(i); } return o; };
 const grids = new WeakMap();
 function gridOf(g) {
   let G = grids.get(g); if (G) return G; G = new Uint8Array(SIZE); grids.set(g, G);
@@ -29,7 +31,7 @@ function gridOf(g) {
     const n = Math.min(12, Math.max(1, Math.ceil(Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz)) / (CELL * 0.8))));
     for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
       const s = i / n, r = j / n, x = (A[a] + ux * s + vx * r - O[0]) / CELL | 0, y = (A[a + 1] + uy * s + vy * r - O[1]) / CELL | 0, z = (A[a + 2] + uz * s + vz * r - O[2]) / CELL | 0;
-      if (x >= 0 && y >= 0 && z >= 0 && x < D[0] && y < D[1] && z < D[2]) G[(y * D[2] + z) * D[0] + x] |= m;
+      if (x > 0 && y >= 0 && z > 0 && x < D[0] - 1 && y < D[1] && z < D[2] - 1) { const k = (y * D[2] + z) * D[0] + x; G[k] |= m; G[k + 1] |= m; G[k - 1] |= m; G[k + D[0]] |= m; G[k - D[0]] |= m; }
     }
   }
   return G;
@@ -46,10 +48,10 @@ function edgesOf(g) {   // neighbours of every point, with points that sit in th
 const done = new WeakMap(); let uid = 0; const ids = new WeakMap(), idOf = g => ids.get(g) || (ids.set(g, ++uid), uid);
 /* target: geometry to trim. covers: geometries worn over it. margin: how far (metres) the hidden part stays inside the edge of the cover.
    cloth: the target is cloth itself (has an inside and an outside). reach: how far away the cover may hang. */
-export function trim(target, covers, { margin = 0.045, cloth = false, reach = 0.13 } = {}) {
+export function trim(target, covers, { margin = 0.045, cloth = false, reach = 0.13, also = null, tag = '' } = {}) {
   covers = covers.filter(Boolean); if (!covers.length) return target;
-  let per = done.get(target); if (!per) done.set(target, per = new Map()); const key = covers.map(idOf).join('+') + ':' + margin; if (per.has(key)) return per.get(key);
-  const G = covers.map(gridOf), P = target.attributes.position.array, N = target.attributes.normal.array, n = P.length / 3, S = limbTable(target, SEES), E = edgesOf(target), hid = new Uint8Array(n);
+  let per = done.get(target); if (!per) done.set(target, per = new Map()); const key = covers.map(idOf).join('+') + ':' + margin + tag; if (per.has(key)) return per.get(key);
+  const G = covers.map(gridOf), P = target.attributes.position.array, N = normalsOf(target), n = P.length / 3, S = limbTable(target, SEES), E = edgesOf(target), hid = new Uint8Array(n);
   const hit = (x, y, z, m) => { const a = (x - O[0]) / CELL | 0, b = (y - O[1]) / CELL | 0, c = (z - O[2]) / CELL | 0; if (a < 0 || b < 0 || c < 0 || a >= D[0] || b >= D[1] || c >= D[2]) return false; const k = (b * D[2] + c) * D[0] + a; for (const g of G) if (g[k] & m) return true; return false; };
   const ray = (i, dx, dy, dz, m) => { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; for (let t = -0.012; t < reach; t += 0.006) if (hit(x + dx * t, y + dy * t, z + dz * t, m)) return true; return false; };
   const cov = i => { const x = N[i * 3], y = N[i * 3 + 1], z = N[i * 3 + 2], m = S[i];
@@ -58,9 +60,43 @@ export function trim(target, covers, { margin = 0.045, cloth = false, reach = 0.
   // walk inwards from everything that can be seen, and keep a border of `margin`
   const dist = new Float32Array(n).fill(9), q = []; for (let i = 0; i < n; i++) if (E.id[i] === i && !hid[i]) { dist[i] = 0; q.push(i); }
   for (let h = 0; h < q.length; h++) { const i = q[h], d = dist[i]; if (d >= margin) continue; for (let k = E.cnt[i]; k < E.cnt[i + 1]; k++) { const j = E.to[k], e = d + Math.hypot(P[i * 3] - P[j * 3], P[i * 3 + 1] - P[j * 3 + 1], P[i * 3 + 2] - P[j * 3 + 2]); if (e < dist[j] - 1e-5) { dist[j] = e; q.push(j); } } }
+  if (also) for (let i = 0; i < n; i++) if (E.id[i] === i && also(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2])) dist[i] = 9 + margin;
   const I = target.index.array, out = []; for (let t = 0; t < I.length; t += 3) if (!(dist[E.id[I[t]]] > margin && dist[E.id[I[t + 1]]] > margin && dist[E.id[I[t + 2]]] > margin)) out.push(I[t], I[t + 1], I[t + 2]);
   const g = new THREE.BufferGeometry(); for (const k in target.attributes) g.setAttribute(k, target.attributes[k]); g.setIndex(out); per.set(key, g); return g;
 }
+
+/* ---------- plain facts about closed tubes ----------
+   A top is a closed tube round the torso and trousers are closed tubes round the legs. So whatever is inside them, more than
+   a few centimetres from their edges, can't be seen, however thin or folded the cloth is there. */
+const NS = 48, round = (x, z) => Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 0.5) * NS) % NS, tubes = new WeakMap();
+const spread = (A, w, pick) => A.map((_, s) => { let m = A[s]; for (let k = -w; k <= w; k++) { const v = A[(s + k + NS) % NS]; if (isFinite(v) && (!isFinite(m) || pick(v, m))) m = v; } return m; });
+export function topTube(gs) {   // hem height all the way round, and how low the neckline is at the front
+  const k = gs[0]; if (!k) return null; const c = tubes.get(k); if (c && c.key === gs.map(idOf).join()) return c;
+  const hem = new Array(NS).fill(Infinity); let neck = 0;
+  for (const g of gs) { const L = clothLimbs(g), P = g.attributes.position; for (let i = 0; i < L.length; i++) { if (!(L[i] & 1)) continue; const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (Math.abs(x) > 0.25) continue; const s = round(x, z); if (y < hem[s]) hem[s] = y; if (Math.abs(x) < 0.035 && z > 0.03 && y > neck) neck = y; } }
+  const o = { key: gs.map(idOf).join(), hem: spread(hem, 3, (a, b) => a > b), neck }; tubes.set(k, o); return o;
+}
+export function legTubes(gs) {   // waist height all the way round; for each leg its middle, hem height and width
+  const k = gs[0]; if (!k) return null; const c = tubes.get(k); if (c && c.key === gs.map(idOf).join()) return c;
+  let low = 9; for (const g of gs) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) < low) low = P.getY(i); }
+  const waist = new Array(NS).fill(-Infinity), legs = [1, -1].map(side => { let n = 0, X = 0, Z = 0; for (const g of gs) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) if (P.getX(i) * side > 0 && P.getY(i) < low + 0.16) { n++; X += P.getX(i); Z += P.getZ(i); } } return { x: X / n, z: Z / n, hem: new Array(NS).fill(Infinity), r: new Array(NS).fill(-Infinity) }; });
+  for (const g of gs) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y > low + 0.3) { const s = round(x, z); if (y > waist[s]) waist[s] = y; } if (y < low + 0.16) { const l = legs[x > 0 ? 0 : 1], s = round(x - l.x, z - l.z); if (y < l.hem[s]) l.hem[s] = y; const q = Math.hypot(x - l.x, z - l.z); if (q > l.r[s]) l.r[s] = q; } } }
+  for (const l of legs) { l.hem = spread(l.hem, 2, (a, b) => a > b); l.r = spread(l.r, 1, (a, b) => a > b); l.top = Math.max(...l.hem.filter(isFinite)); }
+  const o = { key: gs.map(idOf).join(), waist: spread(waist, 3, (a, b) => a < b), legs, low }; tubes.set(k, o); return o;
+}
+const bones = new WeakMap(), boneOf = g => { let b = bones.get(g); if (!b) bones.set(g, b = limbTable(g, LIMB.map((_, i) => i + 1))); return b; };
+export function hideBody(body, T, B, margin = 0.05) {   // which body points are inside a tube
+  const bone = boneOf(body), torso = b => b === 1 || b === 2 || b === 3, leg = b => (b >= 10 && b <= 12) || (b >= 17 && b <= 19);
+  return (i, x, y, z) => { const b = bone[i]; if (!torso(b) && !leg(b)) return false; const s = round(x, z);
+    if (B && y > B.low) { const l = B.legs[x > 0 ? 0 : 1]; if (y > l.top + margin && (y < B.waist[s] - margin || (T && y < T.hem[s] + margin + 0.01 && T.hem[s] < B.waist[s] - 0.02))) return true; if (y < l.top + 0.16 && inTube(l, x, y, z)) return true; }
+    return !!T && y > T.hem[s] + margin && y < T.neck - margin; };
+}
+const inTube = (l, x, y, z) => { const s = round(x - l.x, z - l.z), q = Math.hypot(x - l.x, z - l.z); return y > l.hem[s] + 0.014 && q < l.r[s] + 0.014; };
+const cutBy = (g, tag, f, need = 3) => { let per = done.get(g); if (!per) done.set(g, per = new Map()); if (per.has(tag)) return per.get(tag); const P = g.attributes.position, I = g.index.array, out = [], hid = new Uint8Array(P.count); for (let i = 0; i < P.count; i++) hid[i] = f(P.getX(i), P.getY(i), P.getZ(i)) ? 1 : 0;
+  for (let t = 0; t < I.length; t += 3) if (hid[I[t]] + hid[I[t + 1]] + hid[I[t + 2]] < need) out.push(I[t], I[t + 1], I[t + 2]); const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(out); n.userData = { ...g.userData, full: g.index }; per.set(tag, n); return n; };
+// trousers are cut only well above the top's hem; shoes only where they are up inside a trouser leg
+export const underTop = (g, T, margin = 0.045) => T ? cutBy(g, 'top' + T.key + margin, (x, y, z) => y > T.hem[round(x, z)] + margin) : g;
+export const underLegs = (g, B) => B && B.low < 0.2 ? cutBy(g, 'leg' + B.key, (x, y, z) => inTube(B.legs[x > 0 ? 0 : 1], x, y, z), 2) : g;
 
 /* Pants that are a little too wide for the top's hem would stand outside it. This eases them in: near the waist,
    everything that would lie outside the top (or closer to it than `gap`) moves inwards, and the movement fades out over
@@ -92,7 +128,7 @@ export function ease(targets, covers, { gap = 0.007, fade = 0.15 } = {}) {
 }
 // a calmer surface: shading normals averaged over their neighbours, so light runs over the body without fine lines
 export function calm(g, rounds = 10) {
-  const E = edgesOf(g), N = g.attributes.normal.array.slice(), n = N.length / 3; let A = N, B = new Float32Array(N.length);
+  const E = edgesOf(g), N = normalsOf(g), n = N.length / 3; let A = N, B = new Float32Array(N.length);
   for (let i = 0; i < n; i++) { const j = E.id[i]; if (j !== i) { A[j * 3] += A[i * 3]; A[j * 3 + 1] += A[i * 3 + 1]; A[j * 3 + 2] += A[i * 3 + 2]; } }
   for (let t = 0; t < rounds; t++) { for (let i = 0; i < n; i++) { if (E.id[i] !== i) continue; let x = A[i * 3], y = A[i * 3 + 1], z = A[i * 3 + 2]; for (let k = E.cnt[i]; k < E.cnt[i + 1]; k++) { const j = E.to[k] * 3; x += A[j]; y += A[j + 1]; z += A[j + 2]; } const l = Math.hypot(x, y, z) || 1; B[i * 3] = x / l; B[i * 3 + 1] = y / l; B[i * 3 + 2] = z / l; } [A, B] = [B, A]; }
   for (let i = 0; i < n; i++) { const j = E.id[i]; if (j !== i) for (let k = 0; k < 3; k++) A[i * 3 + k] = A[j * 3 + k]; }
@@ -100,7 +136,7 @@ export function calm(g, rounds = 10) {
 }
 
 /* the older hem-height rule, still used by the 3D lab page (motion.html) */
-const NS = 48, cache = new WeakMap();
+const cache = new WeakMap();
 const sector = (x, z) => Math.floor((Math.atan2(z + 0.01, x) / (2 * Math.PI) + 0.5) * NS) % NS;
 export function tuckUnder(bottom, top, keep = 0.02) {
   let per = cache.get(bottom); if (!per) cache.set(bottom, per = new WeakMap());

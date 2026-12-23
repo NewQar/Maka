@@ -159,7 +159,7 @@ export class Studio {
   // draw what is needed now. Returns true while the picture is still getting better.
   frame(now = performance.now()) {
     if (!this.W) return false; const r = this.renderer; r.info.reset();
-    if (this.contactDirty) { this.floor.visible = false; this.contact.draw(r, this.scene); this.floor.visible = true; this.contactDirty = false; }
+    if (this.contactDirty) { const on = this.floor.visible; this.floor.visible = false; if (on) this.contact.draw(r, this.scene); this.floor.visible = on; this.contactDirty = false; }
     if (this.fresh) {
       // a slow phone gets a slightly smaller picture while turning, and the full one as soon as it stops
       const dt = now - this.last; if (this.wasFresh && dt < 400) { this.slow = this.slow * 0.8 + dt * 0.2; if (this.slow > 30 && this.scale > 0.6) { this.scale = Math.max(0.6, this.scale - 0.15); this.slow = 20; } }

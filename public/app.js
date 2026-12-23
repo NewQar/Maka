@@ -4,7 +4,7 @@ import { Wardrobe3D, onHold, prefetch, warmup, figHeight } from './wardrobe3d.js
 import { Studio, BACKDROP, adopt } from './studio.js';
 import { flatPiece, setFlatImages } from './flat.js';
 import { startMix, outfitPicture } from './mix.js';
-import { SETTINGS, RIWAYAT, CHETAK, SIZES, CATEGORIES, PAGE, STREET, STYLES, OWN_COLORS, PRODUCTS as DEFAULT_PRODUCTS, BRANDS as DEFAULT_BRANDS } from './data.js';
+import { SETTINGS, RIWAYAT, CHETAK, SIZES, CATEGORIES, PAGE, STREET, STYLES, OWN_COLORS, COMING, PRODUCTS as DEFAULT_PRODUCTS, BRANDS as DEFAULT_BRANDS } from './data.js';
 
 /* ---------- catalogue: from the database when the server is running, else the built-in list ---------- */
 let PRODUCTS = DEFAULT_PRODUCTS, BRANDS = DEFAULT_BRANDS, LIVE = false, TRYON = false, MODELS = [];
@@ -18,6 +18,9 @@ try {
     }
   }
 } catch { /* static preview: keep the built-in catalogue */ }
+
+// designs that aren't on sale yet come first; once a piece with the same 3D file is in the shop, the shop's own one is used
+PRODUCTS = [...COMING.filter(c => BRANDS.some(b => b.id === c.brand) && !PRODUCTS.some(p => p.id === c.id || p.asset === c.asset)), ...PRODUCTS];
 
 /* uploaded graphics have to be loaded before a garment is built */
 const imgs = new Map();
@@ -50,7 +53,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 /* ---------- state ---------- */
 const initial = () => ({
-  slots: { hat: { src: 'shop', pid: 'topi', ci: 0 }, top: { src: 'shop', pid: 'rebung', ci: 1 }, bottom: { src: 'shop', pid: 'ftmd-knee', ci: 0 }, shoes: { src: 'own' } },
+  slots: { hat: { src: 'shop', pid: 'topi', ci: 0 }, top: { src: 'shop', pid: 'rebung', ci: 1 }, bottom: { src: 'shop', pid: 'tecoma-jeans', ci: 0 }, shoes: { src: 'own' } },
   own: { hat: { color: '#1b1b1d', style: 'cap' }, top: { color: '#1b1b1d', style: 'tee' }, bottom: { color: '#1b1b1d', style: 'straight' }, shoes: { color: '#ecebe6', style: 'sneaker' } }
 });
 const state = { ...initial(), skin: store.get('skin', SKIN[1][1]), fig: store.get('fig', 'man'), hijab: store.get('hijab', HIJAB[0][1]) };
@@ -193,6 +196,7 @@ const fillAll = (root, urgent) => (root || document).querySelectorAll('[data-sho
 
 /* ---------- product card ---------- */
 function badges(p) {
+  if (p.soon) return '';   // the label stands where the price would be
   if (allSold(p)) return '<span class="bd so">Sold out</span>';
   if (p.was) return p.brand === 'maka' ? '<span class="bd new">Launch price</span>' : `<span class="bd sale">−${Math.round((1 - p.price / p.was) * 100)}%</span>`;
   return '';
@@ -201,14 +205,14 @@ function media(p, ci) {
   const ph = p.photos && p.photos.length;
   return `<div class="shot${ph ? ' photo' : ''}" ${ph ? '' : `data-shot="${p.id}-${ci}"`} role="img" aria-label="${esc(p.name)}, ${esc(p.colors[ci][0])}">${ph ? `<img src="${imgUrl(p.photos[0])}" alt="" loading="lazy">` : ''}</div>`;
 }
-const priceHtml = p => `<span class="price${p.was ? ' sale' : ''}">${money(p.price)}${p.was ? `<s>${money(p.was)}</s>` : ''}</span>`;
+const priceHtml = p => p.soon ? '<span class="soon">Coming soon</span>' : `<span class="price${p.was ? ' sale' : ''}">${money(p.price)}${p.was ? `<s>${money(p.was)}</s>` : ''}</span>`;
 function productCard(p) {
   const ci = firstCi(p);
   return `<article class="card" tabindex="0" data-open="${p.id}" aria-label="${esc(p.name)} by ${esc(B(p.brand).name)}">
     <div class="media"><div class="badges">${badges(p)}</div>
       <button class="tryb" data-try="${p.id}" data-ci="${ci}" aria-label="Try ${esc(p.name)} on the model">Try on</button>
       ${media(p, ci)}
-      ${allSold(p) ? '' : `<button class="addb" data-add="${p.id}" data-ci="${ci}">Add to bag</button>`}
+      ${allSold(p) || p.soon ? '' : `<button class="addb" data-add="${p.id}" data-ci="${ci}">Add to bag</button>`}
     </div>
     <div class="info"><span class="brand">${esc(B(p.brand).name)}</span><h4>${esc(p.name)}</h4>
       <div class="row">${priceHtml(p)}${p.colors.length > 1 ? `<span class="dots">${p.colors.map(c => `<i style="${swatch(c)}" title="${esc(c[0])}"></i>`).join('')}</span>` : ''}</div></div>
@@ -288,8 +292,8 @@ function renderMarket() {
   $('#mBrand').onchange = e => { filter.brand = e.target.value; renderMarket(); };
   $('#inStock').checked = filter.inStock; $('#onSale').checked = filter.sale;
   let list = marketList();
-  if (filter.sort === 'low') list = [...list].sort((a, b) => a.price - b.price);
-  else if (filter.sort === 'high') list = [...list].sort((a, b) => b.price - a.price);
+  if (filter.sort === 'low') list = [...list].sort((a, b) => (a.price ?? 1e9) - (b.price ?? 1e9));
+  else if (filter.sort === 'high') list = [...list].sort((a, b) => (b.price ?? -1) - (a.price ?? -1));
   else if (filter.sort === 'featured') list = [...list].sort((a, b) => (b.best || 0) - (a.best || 0));
   $('#count').textContent = `${list.length} piece${list.length === 1 ? '' : 's'}${filter.q.trim() ? ` for "${filter.q.trim()}"` : ''}`;
   $('#grid').innerHTML = list.length ? list.map(productCard).join('') : '<p class="empty">Nothing matches. Try another label, or clear the search.</p>';
@@ -301,6 +305,7 @@ const scrim = $('#scrim'), drawer = $('#drawer'), modal = $('#modal');
 function closeAll() { [scrim, drawer, modal].forEach(e => e.classList.remove('on')); drawer.setAttribute('aria-hidden', 'true'); }
 function addToBag(pid, ci, size) {
   const p = P(pid);
+  if (!p) return; if (p.soon) { toast(p.name + ' is coming soon. You can try it on for now.'); return; }
   if (soldOut(p, ci)) { toast('That colour is sold out at ' + B(p.brand).name + '.'); return; }
   size = size || (p.style === 'fitted' ? SIZES.fitted : SIZES[p.cat])[0];
   const line = bag.find(l => l.pid === pid && l.ci === ci && l.size === size);
@@ -339,7 +344,7 @@ function openProduct(pid, ci) {
       <span class="lbl">Colour · ${esc(p.colors[ci][0])}${so ? ' (sold out)' : ''}</span>
       <div class="sw">${p.colors.map((c, i) => `<button class="dot" style="${swatch(c)}" aria-label="${esc(c[0])}${c[2] ? ', sold out' : ''}" aria-pressed="${i === ci}" data-mci="${i}"></button>`).join('')}</div>
       <span class="lbl">Size</span><div class="sizes">${sizes.map(s => `<button class="chip" aria-pressed="${s === size}" data-ms="${s}">${s}</button>`).join('')}</div>
-      <div class="mbtns"><button class="btn" data-try="${p.id}" data-ci="${ci}"><svg class="ic"><use href="#i-cube"/></svg>Try on</button><button class="btn pri" id="mAdd" ${so ? 'disabled' : ''}>${so ? 'Sold out' : 'Add to bag'}</button></div>
+      <div class="mbtns"><button class="btn" data-try="${p.id}" data-ci="${ci}"><svg class="ic"><use href="#i-cube"/></svg>Try on</button><button class="btn pri" id="mAdd" ${so || p.soon ? 'disabled' : ''}>${p.soon ? 'Coming soon' : so ? 'Sold out' : 'Add to bag'}</button></div>
       ${p.url ? `<p class="src"><a href="${esc(p.url)}" target="_blank" rel="noopener">See this piece on ${esc(br.name)}'s own shop ↗</a> (price checked ${SETTINGS.checked})</p>` : br.url ? `<p class="src">Listed on <a href="${esc(br.url)}" target="_blank" rel="noopener">${esc(br.name)}'s own shop ↗</a> (${SETTINGS.checked})</p>` : ''}
     </div>`;
     fillAll(modal, true);
@@ -365,7 +370,7 @@ function initStage() {
   // phones get fewer blended frames and a smaller shadow picture; the look is the same
   const small = matchMedia('(max-width: 900px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
   studio = new Studio({ samples: small ? 32 : 56, maxRatio: 2, shadow: small ? 1536 : 2048 }); ({ renderer, scene, camera } = studio);
-  stageEl.prepend(renderer.domElement); stageEl.style.background = BACKDROP;
+  stageEl.prepend(renderer.domElement); stageEl.classList.add('first', 'loading'); stageEl.style.background = BACKDROP;
   controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(TARGET); controls.enableDamping = true; controls.dampingFactor = 0.09;
   controls.minDistance = 0.55; controls.maxDistance = 7; controls.rotateSpeed = 0.8; controls.zoomSpeed = 0.9;
@@ -441,7 +446,7 @@ async function syncOutfit() {
   for (const [k] of SLOTS) { const r = resolve(k); pieces[k] = { r, sig: r ? r.sig : 'none' }; }
   try {
     await Promise.all(Object.values(pieces).map(({ r }) => r && r.p && preload(r.p))); if (my !== dressing) return;
-    const res = await wardrobe.dress({ fig: state.fig, hijab: state.hijab, pieces }); if (res.stale || my !== dressing) return;
+    const res = await wardrobe.dress({ fig: state.fig, hijab: state.hijab, pieces }); if (res.stale || my !== dressing) return; stageEl.classList.remove('first');
     const h = SLOTS.filter(([k]) => res.held[k] && pieces[k].r).map(([k]) => pieces[k].r.label);
     const note = $('#heldNote'); if (note) { note.hidden = !h.length; note.textContent = h.length ? `Not on the 3D model yet: ${h.join(', ')}.` : ''; }
   } catch (err) { console.error(err); toast('That piece didn\'t load. Check your connection and try again.'); }
@@ -495,7 +500,7 @@ let renderStudio = function () {
     }
     if (s.src === 'shop') {
       panel = `<p class="now">${esc(r.label)}</p><div class="picker" data-slot="${k}">` +
-        PRODUCTS.filter(p => SLOT_OF[p.cat] === k).map(p => p.colors.map((c, ci) => `<button class="pick" data-pick="${p.id}" data-ci="${ci}" data-slot="${k}" aria-pressed="${s.pid === p.id && s.ci === ci}" aria-label="${esc(p.name)}, ${esc(c[0])}"><div class="shot" data-shot="${p.id}-${ci}"></div><span>${esc(p.name)}</span><small>${esc(B(p.brand).name)} · ${esc(c[0])}</small></button>`).join('')).join('') + '</div>';
+        PRODUCTS.filter(p => SLOT_OF[p.cat] === k).map(p => p.colors.map((c, ci) => `<button class="pick" data-pick="${p.id}" data-ci="${ci}" data-slot="${k}" aria-pressed="${s.pid === p.id && s.ci === ci}" aria-label="${esc(p.name)}, ${esc(c[0])}"><div class="shot" data-shot="${p.id}-${ci}"></div><span>${esc(p.name)}</span><small>${esc(B(p.brand).name)} · ${esc(c[0])}${p.soon ? ' · Coming soon' : ''}</small></button>`).join('')).join('') + '</div>';
     }
     return `<div class="slot"><header><h3>${name}</h3><div class="seg" role="group" aria-label="${name} comes from">${seg}</div></header>${panel}</div>`;
   }).join('');
@@ -529,7 +534,7 @@ const pt = { on: false, who: null, own: null, busy: false, last: {} };
 const fitEl = document.querySelector('.fit');
 function photoPieces() {
   // pieces from the shop in the Top and Bottoms slots; "Mine" means keep what the person is wearing in the photo
-  return ['top', 'bottom'].map(k => state.slots[k]).filter(s => s.src === 'shop').map(s => P(s.pid)).filter(Boolean);
+  return ['top', 'bottom'].map(k => state.slots[k]).filter(s => s.src === 'shop').map(s => P(s.pid)).filter(p => p && !p.soon);   // the AI view only knows pieces that are in the shop
 }
 let view = 'mix';
 // the 3D model only loads when someone opens it
@@ -569,19 +574,20 @@ function shuffle() {
   }
   for (const k of ks) wear(k, best.o[k]); renderStudio();
 }
+const canBuy = (p, ci) => !p.soon && !soldOut(p, ci);
 const shopPieces = () => ['hat', 'top', 'bottom'].map(k => state.slots[k]).filter(s => s.src === 'shop' && P(s.pid));
 const saved = () => store.get('outfits', []);
 function renderBar() {
-  const list = SLOTS.map(([k]) => [k, resolve(k)]).filter(([, r]) => r), buy = shopPieces(), can = buy.filter(s => !soldOut(P(s.pid), s.ci));
+  const list = SLOTS.map(([k]) => [k, resolve(k)]).filter(([, r]) => r), buy = shopPieces(), can = buy.filter(s => canBuy(P(s.pid), s.ci));
   $('#mlist').innerHTML = list.map(([k, r]) => { const s = state.slots[k]; return r.p
-    ? `<li><button data-open="${r.p.id}" data-ci="${s.ci}"><b>${esc(r.p.name)}</b><small>${esc(B(r.p.brand).name)} · ${esc(r.p.colors[s.ci][0])}${soldOut(r.p, s.ci) ? ' · sold out' : ''}</small></button><span>${money(r.p.price)}</span></li>`
+    ? `<li><button data-open="${r.p.id}" data-ci="${s.ci}"><b>${esc(r.p.name)}</b><small>${esc(B(r.p.brand).name)} · ${esc(r.p.colors[s.ci][0])}${soldOut(r.p, s.ci) ? ' · sold out' : ''}</small></button><span>${r.p.soon ? '<span class="soon">Coming soon</span>' : money(r.p.price)}</span></li>`
     : `<li><div><b>${esc(r.label)}</b></div><span class="own">Yours</span></li>`; }).join('');
-  $('#mbag').disabled = !can.length; $('#mbag').textContent = can.length ? `Add ${can.length === 1 ? 'piece' : 'outfit'} to bag · ${money(Math.round(can.reduce((a, s) => a + P(s.pid).price, 0) * 100) / 100)}` : buy.length ? 'Sold out' : 'Pick a shop piece';
+  $('#mbag').disabled = !can.length; $('#mbag').textContent = can.length ? `Add ${can.length === 1 ? 'piece' : 'outfit'} to bag · ${money(Math.round(can.reduce((a, s) => a + P(s.pid).price, 0) * 100) / 100)}` : buy.length ? (buy.some(s => P(s.pid).soon) ? 'Coming soon' : 'Sold out') : 'Pick a shop piece';
   const sv = saved(); $('#msaved').hidden = !sv.length;
   $('#msaved').innerHTML = sv.map((o, i) => `<div class="svd"><button data-wear="${i}" aria-label="Wear saved outfit ${i + 1}"><img src="${o.pic}" alt=""></button><button class="rmv" data-unsave="${i}" aria-label="Remove saved outfit ${i + 1}">✕</button></div>`).join('');
 }
 $('#mshuffle').onclick = shuffle;
-$('#mbag').onclick = () => { const can = shopPieces().filter(s => !soldOut(P(s.pid), s.ci)); for (const s of can) addToBag(s.pid, s.ci); toast(can.length === 1 ? 'Added to bag. Check the size there.' : `${can.length} pieces added. Check the sizes in your bag.`); };
+$('#mbag').onclick = () => { const can = shopPieces().filter(s => canBuy(P(s.pid), s.ci)); for (const s of can) addToBag(s.pid, s.ci); toast(can.length === 1 ? 'Added to bag. Check the size there.' : `${can.length} pieces added. Check the sizes in your bag.`); };
 $('#msave').onclick = async () => {
   const o = {}; for (const [k] of SLOTS) o[k] = resolve(k);
   const it = { slots: JSON.parse(JSON.stringify(state.slots)), own: JSON.parse(JSON.stringify(state.own)), pic: await outfitPicture(o, 260) };
@@ -607,11 +613,11 @@ function renderPhoto() {
   $('#pmodels').innerHTML = MODELS.map(m => `<button class="pm" data-who="${m.id}" aria-pressed="${pt.who === m.id}" aria-label="Dress ${esc(m.name)}"><img src="${imgUrl(m.img)}" alt=""></button>`).join('') +
     `<button class="pm own" data-who="own" aria-pressed="${pt.who === 'own'}">${pt.own ? `<img src="${pt.own}" alt="Your photo">` : 'Use my photo'}</button>`;
   const ok = photoPieces();
-  const keep = ['top', 'bottom'].filter(k => state.slots[k].src !== 'shop').map(k => k === 'top' ? 'top' : 'bottoms');
+  const keep = ['top', 'bottom'].filter(k => state.slots[k].src !== 'shop' || (P(state.slots[k].pid) || {}).soon).map(k => k === 'top' ? 'top' : 'bottoms');
   const who = pt.who === 'own' ? 'you' : 'the model';
   $('#pwhat').innerHTML = ok.length
-    ? `Dressing ${who} in <b>${ok.map(p => esc(p.name)).join('</b> and <b>')}</b>.${keep.length ? ` Keeping ${who === 'you' ? 'your' : 'their'} own ${keep.join(' and ')} from the pt.` : ''}`
-    : 'Pick a top or bottoms from the shop on the right, then make the pt.';
+    ? `Dressing ${who} in <b>${ok.map(p => esc(p.name)).join('</b> and <b>')}</b>.${keep.length ? ` Keeping ${who === 'you' ? 'your' : 'their'} own ${keep.join(' and ')} from the photo.` : ''}`
+    : 'Pick a top or bottoms from the shop on the right, then make the photo.';
   $('#pnote').textContent = pt.who === 'own' ? 'Your photo is sent to an AI image service (Google Gemini or OpenRouter) to make the picture. MAKA doesn\'t keep it.' : 'Hats and shoes stay in the 3D view. AI pictures can get small details wrong.';
   $('#pgo').disabled = pt.busy || !ok.length || (pt.who === 'own' && !pt.own) || (pq && pq.left <= 0 && !pt.last[resultKey(ok)]);
   renderQuota();

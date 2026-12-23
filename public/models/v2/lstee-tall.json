@@ -1,0 +1,39 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "jersey",
+   "tint": true,
+   "rough": 0.92,
+   "sheen": 0.3,
+   "maps": {
+    "detail": "lstee-tall-detail.webp",
+    "nrm": "lstee-tall-nrm.webp"
+   }
+  },
+  "rib": {
+   "fabric": "rib",
+   "tint": true,
+   "rough": 0.92,
+   "sheen": 0.3,
+   "maps": {
+    "detail": "lstee-tall-detail.webp",
+    "nrm": "lstee-tall-nrm.webp"
+   }
+  },
+  "lining": {
+   "fabric": "jersey",
+   "tint": true,
+   "rough": 0.95,
+   "sheen": 0.2,
+   "maps": {}
+  }
+ },
+ "covers": {
+  "body": [
+   [
+    "torso"
+   ]
+  ]
+ },
+ "notes": "v2 tees: pattern-drafted from the CLO file; UV0 metres on the pattern, hems and neckline have their own sharper strips in UV1"
+}

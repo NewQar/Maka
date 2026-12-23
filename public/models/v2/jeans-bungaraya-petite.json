@@ -1,0 +1,34 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "denim",
+   "weave": false,
+   "tint": false,
+   "color": "#ffffff",
+   "rough": 0.88,
+   "sheen": 0.1,
+   "maps": {
+    "color": "jeans-bungaraya-color.webp",
+    "nrm": "jeans-bungaraya-nrm.webp",
+    "rough": "jeans-bungaraya-rough.webp"
+   }
+  },
+  "trim": {
+   "fabric": "metal",
+   "weave": false,
+   "tint": false,
+   "color": "#8b8378",
+   "rough": 0.36,
+   "metal": 1,
+   "sheen": 0
+  }
+ },
+ "covers": {
+  "body": [
+   "hips",
+   "legs"
+  ]
+ },
+ "notes": "UV1 is one atlas shared by both figures. Weave, wash, rips and embroidery are painted in the maps at true scale: no tiled weave on top.",
+ "glb": "jeans-petite.glb"
+}

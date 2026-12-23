@@ -116,8 +116,8 @@ def make(style,fig,out=None):
     LT=np.load(WD+f'ringlen.npy') if fig!='tall' and os.path.exists(WD+'ringlen.npy') else Lr
     if fig=='tall': np.save(WD+'ringlen.npy',Lr)
     x0,x1=-.004,Lr+.030; m=180; ss=np.r_[np.linspace(x0,x0+.012,7)[:-1],np.linspace(x0+.012,x1,m)]     # laps over itself at the centre front
-    lap=lambda s:np.where(s<.06,.0032*np.clip(1-(s-.028)/.03,0,1),0); hs=np.array([-.0040,-.0042,-.0032,.004,bh*.5,bh-.004,bh-.0008,bh+.0006,bh-.0008,bh-.005,bh*.5,.002,-.006]); of=np.array([.0004,.0026,.0036,.0037,.0036,.0036,.0030,.0012,-.0006,-.0016,-.0019,-.0019,-.0017])
-    H,Q=np.meshgrid(hs,ss,indexing='ij'); Of=of[:,None]+lap(ss)[None]; end=np.minimum((ss-x0)/.0018,1)[None]; end=np.minimum(end,1); mid=Of.mean(0); 
+    lap=lambda s:np.where(s<.06,.0032*np.clip(1-(s-.028)/.03,0,1),0); hs=np.array([-.0040,-.0042,-.0032,.004,bh*.5,bh-.004,bh-.0008,bh+.0006,bh-.0008,bh-.005,bh*.5,.004,-.0030]); of=np.array([.0004,.0026,.0036,.0037,.0036,.0036,.0030,.0012,-.0006,-.0016,-.0019,-.0019,-.0017])
+    H,Q=np.meshgrid(hs,ss,indexing='ij'); Of=of[:,None]+lap(ss)[None]*np.r_[0.,np.ones(7),np.zeros(5)][:,None]; end=np.minimum((ss-x0)/.0018,1)[None]; end=np.minimum(end,1); mid=Of.mean(0); 
     P,n,_=ring(H,ang(Q),np.where(end<1,.0032+(Of-.0032)*np.sqrt(end),Of)); st=np.r_[0,np.cumsum(np.hypot(np.diff(hs),np.diff(of)))]; k=LT/Lr; bs=.041/bh
     U1=np.zeros((*H.shape,2)); out_=np.arange(len(hs))<8; U1[...,0]=np.where(out_[:,None],ISL['bandout'][0],ISL['bandin'][0])+(Q+.02)*k; U1[...,1]=np.where(out_[:,None],ISL['bandout'][1]+.050-(st[:,None]-0)*bs,ISL['bandin'][1]+(st[:,None]-st[7])*bs)
     U0=np.stack([Q,-st[:,None]*np.ones_like(Q)],-1); GF=gridF(len(hs),len(ss)); cr_=(GF//len(ss)==7).any(1)&(GF//len(ss)==8).any(1)
@@ -208,7 +208,7 @@ def details(style,X):
         for s in(1,-1):
             q=ISL['pkL' if s>0 else 'pkR']; m=1 if s<0 else -1; isl=np.stack([q[0]+.084+m*lx,q[1]+.004-ly],-1); D['patches'].append(dict(k=(s,'b'),uv=G,h=.0016,puff=.0012,top=1.45,isl=isl,name='pocket'))
             D['rivets']+=[]
-        D['pkshape']=(tw,bw,hh,pt)
+        D['pkshape']=(tw,bw,hh,pt); D['pkxf']=(o,r)
     else:
         A=W(.62); E=side(wf[-1,1]-.150); cv=np.linspace(A,E,40)+np.outer(np.sin(np.linspace(0,np.pi,40)),[-.0025,-.001]); D['pocket']=cv
         for s in(1,-1): D['ribbons'].append(dict(k=(s,'f'),curve=cv,into=-1,h=.0014,gape=.0010,w=.012,name='slant'))

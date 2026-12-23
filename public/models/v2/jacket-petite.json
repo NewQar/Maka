@@ -1,0 +1,29 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "twill",
+   "tint": true,
+   "rough": 0.9,
+   "sheen": 0.08,
+   "maps": {
+    "detail": "jacket-detail.webp",
+    "nrm": "jacket-nrm.webp"
+   }
+  },
+  "trim": {
+   "fabric": "plastic",
+   "tint": false,
+   "color": "#cfc8b8",
+   "rough": 0.42,
+   "sheen": 0,
+   "maps": {}
+  }
+ },
+ "covers": {
+  "body": [
+   "torso",
+   "arms"
+  ]
+ },
+ "notes": "Buttoned, wearer left over right, top button open. Skin shows only in the small neck V: wear alone, no tee beneath. Fabric may be set per product (twill, denim, nylon, linen)."
+}

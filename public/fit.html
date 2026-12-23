@@ -31,7 +31,7 @@ const ctl = new OrbitControls(cam, st.renderer.domElement); ctl.target.set(foc[0
 function size() { const W = innerWidth, h = innerHeight; st.setSize(W, h); const d = foc[3] / 2 / Math.tan(cam.fov * Math.PI / 360) / Math.min(1, W / h / .55), a = +(q.get('view') || 0) * Math.PI / 180, e = +(q.get('el') || 1.5) * Math.PI / 180;
   cam.near = Math.max(.02, d * .1); cam.updateProjectionMatrix(); cam.position.set(foc[0] + Math.sin(a) * Math.cos(e) * d, foc[1] + Math.sin(e) * d, foc[2] + Math.cos(a) * Math.cos(e) * d); cam.lookAt(...foc.slice(0, 3)); ctl.update(); st.touch(); }
 addEventListener('resize', size); size();
-window.__fit = { st, w, THREE, cam, ctl }; const t0 = performance.now();
+window.__fit = { st, w, THREE, cam, ctl, piece }; const t0 = performance.now();
 try {
   await Promise.all([q.get('pattern'), q.get('print')].filter(Boolean).map(load));
   const pieces = {}; for (const k of ['hat', 'top', 'bottom', 'shoes']) pieces[k] = piece(k);

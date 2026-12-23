@@ -11,9 +11,10 @@ export const setFlatImages = fn => { imageFor = fn; };
 // which picture a piece uses
 export function flatKey(slot, r) {
   if (!r) return null;
-  const f = r.fabric || '', v = r.variant || '', st = r.style;
+  const f = r.fabric || '', v = r.variant || '', st = r.style, own = (r.p && r.p.asset) || v;
+  if (own && META['3d-' + own]) return '3d-' + own;   // a ready picture of this exact piece, taken in the 3D studio (tools/v2/stage/flatshots.py)
   if (slot === 'hat') return ['cap', 'fitted', 'bucket'].includes(st) ? st : 'cap';
-  if (slot === 'shoes') return 'sneaker';
+  if (slot === 'shoes') return st === 'slide' && META.slide ? 'slide' : 'sneaker';
   if (slot === 'top') {
     if (st === 'biker') return 'biker';
     if (st === 'lstee') return 'lstee';
@@ -24,7 +25,8 @@ export function flatKey(slot, r) {
     return v === 'tee-classic' || fit === 'slim' || fit === 'regular' ? 'tee-classic' : 'tee';
   }
   if (st === 'shorts') return 'shorts';
-  if (f === 'denim') return 'jeans';
+  if (f === 'denim' || st === 'jeans') return 'jeans';
+  if (st === 'cargo') return 'cargo';
   if (st === 'wide') return r.p ? 'cargo' : 'wide';
   return st === 'relaxed' ? 'relaxed' : 'straight';
 }
@@ -90,6 +92,7 @@ function paint(c, key, m, slot, r) {   // c is in metres: x across from the midd
 export async function flatPiece(slot, r) {
   await flatReady;
   const key = flatKey(slot, r), m = META[key]; if (!m) return null;
+  if (m.full) return { url: '/flat/' + m.full, w: m.w / m.pxm, h: m.h / m.pxm, x: m.x, y: m.y, key };
   const hex = r.hex || (typeof r.color === 'string' ? r.color : r.color.hex), id = key + '|' + (r.p ? r.sig : hex);
   if (!made.has(id)) made.set(id, (async () => {
     const { w, h, light, shine, mask, edge } = await load(key);

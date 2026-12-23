@@ -1,0 +1,13 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "jersey",
+   "tint": true,
+   "rough": 0.86,
+   "sheen": 0.22,
+   "bump": 0.35,
+   "grain": 0.2
+  }
+ },
+ "notes": "instant hijab, draped over the petite figure (tools/v2/stage/hijab.py)"
+}

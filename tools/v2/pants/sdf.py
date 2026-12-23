@@ -1,6 +1,6 @@
 """Distance field of figure (+shoes, body cut away where the shoe covers it) -> /home/claude/work/pants/sdf-<fig>-<shoe>.npz"""
 import sys,numpy as np; sys.path.insert(0,'/home/claude/work/shared')
-from makaglb import load_rig
+from makaglb import load_rig,read
 import trimesh
 from scipy.spatial import cKDTree
 W='/home/claude/work/pants/'
@@ -15,6 +15,7 @@ if __name__=='__main__':
         G=np.stack(np.meshgrid(*[o[i]+h*np.arange(n[i]) for i in range(3)],indexing='ij'),-1).reshape(-1,3)
         arm=(abs(V[:,0])>.2)&(V[:,1]>.6)|(V[:,1]>1.27); keep=~arm[F].any(1); b=field(V,F[keep],G)
         s=np.load(f'/home/claude/work/shared/shoe-{fig}.npz'); sh=field(s['V'],s['F'].astype(int),G)
-        yt=s['V'][:,1].max(); b2=np.where(G[:,1]<yt-.03,.09,b); t=np.clip((G[:,1]-(yt-.03))/.02,0,1); D=np.minimum(sh,b2)
+        D=np.minimum(sh,b); P=np.vstack([p['POSITION'] for p in read(f'/home/claude/maka/public/models/v2/slide-{fig}.glb')]).astype(float)   # also clears slides and the bare foot
+        for sg in(1,-1): c=trimesh.convex.convex_hull(P[P[:,0]*sg>0]); D=np.minimum(D,field(np.asarray(c.vertices),np.asarray(c.faces),G))
         D=D.reshape(n).astype(np.float32); from scipy.ndimage import gaussian_filter; D=gaussian_filter(D,.7)
         np.savez(W+f'sdf-{fig}.npz',D=D,o=o.astype(np.float32),h=np.float32(h),n=n.astype(np.int32)); print(fig,n,D.min())

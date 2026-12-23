@@ -8,7 +8,7 @@ R=RC+RT
 # waist: seam height front/back (bottom of waistband), band height; crotch: height of the fork; hip/thigh/knee/hem widths of the FLAT front and back panels
 BODY={'tall':dict(wf=1.045,wb=1.075,band=.041,crotch=.868,knee=.50,hy=.96,sc=1.),'petite':dict(wf=1.000,wb=1.026,band=.038,crotch=.796,knee=.475,hy=.89,sc=.925)}
 STY={ # front/back: hip width, crotch extension, knee width, hem width;  drop = extra low crotch, len = hem height above ground when hanging dead straight (smaller = more break)
- 'pants':dict(f=(.252,.050,.236,.204),b=(.272,.102,.272,.240),drop=.008,hem=.052,crease=1),
+ 'pants':dict(f=(.252,.050,.236,.204),b=(.272,.102,.272,.240),drop=.008,hem=.036,crease=1),
  'shorts':dict(f=(.256,.054,.284,.284),b=(.278,.106,.326,.326),drop=.010,hem=.585,crease=1),
  'jeans':dict(f=(.264,.062,.288,.270),b=(.290,.116,.332,.312),drop=.024,hem=.034,crease=0),
  'cargo':dict(f=(.258,.054,.264,.244),b=(.281,.106,.304,.282),drop=.014,hem=.038,crease=0),
@@ -29,7 +29,7 @@ def winslow(X,it=1500):
     return X
 def panel(style,fig,which,waist_half,top):
     """which 'f'|'b'; waist_half = flat waist seam width for this panel; top = (v at centre, v at side) of the waist seam."""
-    S=STY[style]; B=BODY[fig]; sc=B['sc']; hip,ext,knee,hem=[x*sc for x in S[which]]; cr=B['crotch']-S['drop']; vk=-(cr-B['knee']); vh=-(cr-S['hem']*(sc if S['hem']>.2 else 1)); vhip=B['hy']-cr
+    S=STY[style]; B=BODY[fig]; sc=B['sc']; hip,ext,knee,hem=[x*sc for x in S[which]]; cr=B['crotch']-S['drop']; vk=-(cr-B['knee']); vh=-(cr-S['hem']*(sc if S['hem']>.2 else 1)-(.010 if fig=='petite' and S['hem']<.2 else 0)); vhip=B['hy']-cr
     # leg: grain line centred under the thigh, so side and inseam fall evenly
     th=hip+ext; cx=-ext+th/2; cx+= (.012 if which=='f' else -.004)*sc
     ins=np.vstack([bez((cx-hem/2,vh),(cx-hem/2,vh+.15),(cx-knee/2,vk-.12),(cx-knee/2,vk)),bez((cx-knee/2,vk),(cx-knee/2,vk+.14),(-ext+.016*sc,-.12),(-ext,0))[1:]])
@@ -49,6 +49,8 @@ def panel(style,fig,which,waist_half,top):
     O[:RC+1]=np.c_[np.interp(vO,out[:,1],out[:,0]),vO]; L[RC:]=resample(J,RT+1); up=out[out[:,1]>=-1e-9]; O[RC:]=resample(up,RT+1)
     # let the rows ease up to the fork on the side seam as well (keeps cells square)
     n=(CF if which=='f' else CB); s=np.linspace(0,1,n+1)[None,:,None]; X=L[:,None]*(1-s)+O[:,None]*s
+    if which=='f' and not SHORT:                            # front hem is cut a little higher in the middle, so it clears the shoe
+        X[0,:,1]+=(.015 if fig=='tall' else .018)*np.sin(np.pi*s[0,:,0])**1.2
     # waist seam: gentle curve between centre and side
     X[R,:,1]=vc+(vs-vc)*(s[0,:,0]**1.5)
     X=winslow(X)

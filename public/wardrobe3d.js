@@ -5,9 +5,10 @@
 import { THREE, buildGarment, buildHijabOnly, graphicTexture } from './engine.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { cloth, skin, map, tile, FABRIC } from './fabrics.js';
+import { makaPrints, makaPattern } from './prints3d.js';
 import { adopt } from './studio.js';
 import { makeLeather, leatherReady } from './leather.js';
-import { trim, ease, calm } from './underlayer.js';
+import { trim, ease, calm, topTube, legTubes, hideBody, underTop, underLegs } from './underlayer.js';
 
 // head and feet of each mannequin (metres), measured from tools/rig/rig*.npz
 const FIGS = {
@@ -42,14 +43,14 @@ export const onHold = (slot, style) => (slot === 'top' ? !topAsset(style) : slot
 // the v2 files that could be used, best first
 const CLO = { 'hoodie-clo-down': ['hoodie-clo', 'hoodie'], 'hoodie-knit': ['hoodie-knit', 'knit'], 'tee-clo': ['tee-clo', 'tee-boxy', 'tee'] };
 export function candidates(slot, r) {
-  const { style, variant, fabric, p } = r, own = [r.asset, p && p.asset, variant, style].filter(Boolean), denim = fabric === 'denim' || /denim|jeans/.test(variant || '');
-  if (slot === 'bottom') return [...own.filter(x => /^jeans/.test(x)), ...(style === 'denim' || style === 'jeans' || /^jeans/.test(style) || denim ? ['jeans'] : []), ...own, ...(style === 'cargo' || style === 'relaxed' ? ['wide'] : []), ...(style === 'shorts' ? [] : ['pants', 'straight', 'trousers'])];
+  const { style, fabric, p } = r, variant = r.variant === 'jeans-plain' ? 'jeans' : r.variant, own = [r.asset, p && p.asset, variant, style].filter(Boolean), denim = fabric === 'denim' || /denim|jeans/.test(variant || '');
+  if (slot === 'bottom') return [...(p && style === 'wide' && /cargo/i.test(p.name || '') ? ['cargo'] : []), ...[r.asset, p && p.asset].filter(Boolean), ...own.filter(x => /^jeans/.test(x)), ...(style === 'denim' || style === 'jeans' || /^jeans/.test(style) || denim ? ['jeans'] : []), ...own, ...(style === 'cargo' || style === 'relaxed' ? ['wide'] : []), ...(style === 'shorts' ? [] : ['pants', 'straight', 'trousers'])];
   if (slot === 'top') {
     const a = topAsset(style, p, variant, 'man');
     return [r.asset, p && p.asset, ...(denim ? ['jacket-denim', 'denim-jacket'] : []), ...(style === 'longsleeve' && !denim ? ['overshirt', 'shirt'] : []), ...(style === 'coach' ? ['coach', 'jacket-coach'] : []), ...(style === 'hoodie' ? ['hoodie'] : []), ...(style === 'tee' ? [] : own), a, ...(CLO[a] || [])].filter(Boolean);
   }
-  if (slot === 'hijab') return ['hijab'];
-  if (slot === 'hat') return [...own, ...(style === 'fitted' ? ['cap'] : [])];
+  if (slot === 'hijab') return r.over ? ['hijab-over', 'hijab'] : ['hijab'];
+  if (slot === 'hat') return [r.asset, p && p.asset, ...(p && p.decal === 'tumpal' ? ['cap-tumpal'] : []), ...own, ...(style === 'bucket' ? [] : ['cap'])].filter(Boolean);
   return [...own, 'sneaker'];
 }
 
@@ -101,7 +102,7 @@ async function materialFor(g, part, r, pat, prints) {
   if (main && HAVE(r.fabric) && !['knit', 'leather', 'denim'].includes(fab) && !M.color && d.weave !== false) fab = r.fabric;
   const nylon = fab === 'nylon' || fab === 'satin' || fab === 'leather';
   return cloth({
-    fabric: fab, color: tint ? hex : d.color || '#ffffff', tinted: tint, rough: main && fab !== d.fabric ? undefined : d.rough, sheen: main && fab !== d.fabric ? undefined : d.sheen, maps: M, metric: g.v2, scale: g.v2 ? 1 : uvScale(part.geometry), nrm: d.nrmScale, shade: d.shade,
+    fabric: fab, color: tint ? hex : d.color || '#ffffff', tinted: tint, rough: main && fab !== d.fabric ? undefined : d.rough, sheen: main && fab !== d.fabric ? undefined : d.sheen, maps: M, metric: g.v2, scale: g.v2 ? 1 : uvScale(part.geometry), nrm: d.nrmScale, shade: d.shade, grain: d.grain,
     bump: d.weave === false ? 0 : 1, plain: d.weave === false, ao: !!at._ao, trim: !!at._trim, trimColor: /^#[0-9a-f]{6}$/i.test(p.buttonColor || '') ? p.buttonColor : nylon || fab === 'denim' ? '#b9b3a6' : '#e6e1d6',
     inside: main ? p.lining : undefined, pattern: tint && (main || part.name === 'rib') ? pat : null, prints: main ? prints : null
   });
@@ -113,7 +114,7 @@ const loadFig = f => once('fig:' + f, async () => { const g = await loader.loadA
   o.root.traverse(c => { if (c.isBone) o.bone[c.name] = c; if (c.isSkinnedMesh) { c.frustumCulled = false; o.body = c; } }); o.full = calm(o.body.geometry); return o; });
 // load what the fitting room will need next, without touching what is on screen
 export const prefetch = (slot, r, fig) => garment(slot, r, figKey(fig)).catch(() => null);
-export const warmup = () => { manifest(); ['jersey', 'macro', 'twill', 'rib'].forEach(tile); };
+export const warmup = () => { manifest(); ['jersey', 'macro'].forEach(tile); };
 
 const REST = new WeakMap();
 export class Wardrobe3D {
@@ -135,8 +136,9 @@ export class Wardrobe3D {
   async dress({ fig, hijab, pieces }) {
     const my = ++this.seq, f = figKey(fig), same = this.fig && this.fig.name === f, held = {}, next = {};
     const F = same ? this.fig : await this.makeFig(f);
-    const hj = fig === 'hijab' ? hijab || '#cdb9a0' : null, keep = same && this.hijabHex === hj; let scarf = keep ? this.hijab : null;
-    const veil = hj && !keep ? this.veil(hj, F).then(o => { scarf = o; }) : null;
+    const hj = fig === 'hijab' ? hijab || '#cdb9a0' : null; const topR = pieces.top ? pieces.top.r : null, over = pieces.top ? /hoodie|knit/.test((topR && topR.style) || '') : !!this.over;
+    const keep = same && this.hijabHex === hj && this.over === over; let scarf = keep ? this.hijab : null;
+    const veil = hj && !keep ? this.veil(hj, F, over).then(o => { scarf = o; }) : null;
     await Promise.all(Object.entries(pieces).map(async ([k, { r, sig }]) => {
       if (same && this.sig[k] === sig && sig != null) { next[k] = this.slots[k] || null; held[k] = this.held && this.held[k]; return; }
       if (!r) { next[k] = null; return; }
@@ -148,7 +150,7 @@ export class Wardrobe3D {
     for (const k in next) { const old = this.slots[k]; if (old && old !== next[k]) { this.root.remove(old.obj); old.dispose(); } this.slots[k] = next[k]; if (next[k] && next[k] !== old) this.root.add(next[k].obj); this.sig[k] = pieces[k].sig; }
     if (!same) for (const k in this.slots) if (!(k in next) && this.slots[k]) this.clear(k);
     this.held = held;
-    if (this.hijab !== scarf) { if (this.hijab) { this.root.remove(this.hijab.obj); this.hijab.dispose(); } this.hijab = scarf; if (scarf) this.root.add(scarf.obj); } this.hijabHex = hj;
+    if (this.hijab !== scarf) { if (this.hijab) { this.root.remove(this.hijab.obj); this.hijab.dispose(); } this.hijab = scarf; if (scarf) this.root.add(scarf.obj); } this.hijabHex = hj; this.over = over;
     this.settle(); return { ok: true, held };
   }
   // the older one-by-one calls, for still pictures
@@ -159,21 +161,21 @@ export class Wardrobe3D {
   // r: { style, variant, color (hex or {hex, pattern}), fabric, p } from the page
   async make(k, r, F, hijab) {
     const g = await garment(k, r, F.name); if (!g) return k === 'hat' || k === 'shoes' ? this.drawn(k, r, F, hijab) : null;
-    const pt = typeof r.color === 'object' && r.color.pattern ? graphicTexture(r.color.pattern) : null, pat = pt ? { tex: pt, cm: r.p && r.p.patternCm } : null;
+    const pt = typeof r.color === 'object' && r.color.pattern ? graphicTexture(r.color.pattern) : null, hexOf = typeof r.color === 'object' ? r.color.hex : r.color, pat = pt ? { tex: pt, cm: r.p && r.p.patternCm } : makaPattern(r.p, hexOf);
     if (pt) { pt.wrapS = pt.wrapT = THREE.RepeatWrapping; pt.anisotropy = 8; pt.needsUpdate = true; }
-    const prints = r.p && r.p.graphics && (k === 'top' || k === 'bottom') ? this.prints(k, g, r.p.graphics, F.name) : null, pose = (!g.v2 && (BASEPOSE[F.name] || {})[g.name]) || null, obj = new THREE.Group(), meshes = [];
-    const mats = await Promise.all(g.parts.map(q => materialFor(g, q, r, pat, prints)));
+    const prints = r.p && r.p.graphics && (k === 'top' || k === 'bottom') ? this.prints(k, g, r.p.graphics, F.name) : [], marks = k === 'top' ? makaPrints(r.p, g) : [], pose = (!g.v2 && (BASEPOSE[F.name] || {})[g.name]) || null, obj = new THREE.Group(), meshes = [];
+    const mats = await Promise.all(g.parts.map(q => materialFor(g, q, r, pat, [...marks, ...prints])));
     g.parts.forEach((q, i) => {
       let m; if (pose) { m = new THREE.SkinnedMesh(q.geometry, mats[i]); m.bind(new THREE.Skeleton(F.list, q.inverses), F.bind); } else m = new THREE.Mesh(q.geometry, mats[i]);
       m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.name = q.name; m.userData.full = q.geometry; q.geometry.userData.slot = k; obj.add(m); meshes.push(m);
     });
     adopt(obj); obj.userData.asset = g.name;
-    if (k === 'hat' && hijab) { const H = FIGS[F.name].head, y = H.top - 0.11, w = new THREE.Group(); obj.position.set(0, -y, -H.dz); w.add(obj); w.scale.setScalar(1.09); w.position.set(0, y + 0.006, H.dz); w.userData.asset = g.name; return { obj: w, meshes, mesh: meshes[0], g, pose, dispose: () => mats.forEach(m => m.dispose()) }; }
+    if (k === 'hat' && hijab) { const H = FIGS[F.name].head, y = H.top - 0.11, w = new THREE.Group(); obj.position.set(0, -y, -H.dz); w.add(obj); const hj = g.json.hijab || {}; w.scale.setScalar(hj.scale || 1.09); w.position.set(0, y + (hj.dy ?? 0.006), H.dz + (hj.dz || 0)); w.userData.asset = g.name; return { obj: w, meshes, mesh: meshes[0], g, pose, dispose: () => mats.forEach(m => m.dispose()) }; }
     return { obj, meshes, mesh: meshes.find(m => m.name === 'cloth') || meshes[0], g, pose, dispose: () => mats.forEach(m => m.dispose()) };
   }
   // the hijab: draped cloth from a file, or the drawn one if the file is missing
-  async veil(hex, F) {
-    const o = await this.make('hijab', { style: 'hijab', asset: 'hijab', color: hex }, F, false); if (o) return o;
+  async veil(hex, F, over) {   // over: the fuller drape that goes over a hood
+    const o = await this.make('hijab', { style: 'hijab', over, color: hex }, F, false); if (o) return o;
     const mat = await cloth({ fabric: 'linen', color: hex, scale: 0.33, bump: 0.5, sheen: 0.35 }), was = this.figName; this.figName = F.name;
     const obj = adopt(this.onHead(buildHijabOnly(hex), 1.664 * 0.95, -0.012 * 0.95, 0.158 * 0.95)); this.figName = was; obj.traverse(x => { if (x.isMesh) x.material = mat; });
     return { obj, meshes: [], g: { json: {} }, dispose: () => { obj.traverse(x => x.geometry && x.geometry.dispose()); mat.dispose(); } };
@@ -206,14 +208,16 @@ export class Wardrobe3D {
       b.castShadow = b.receiveShadow = true; b.frustumCulled = false; b.visible = !this.bodyHidden; F.grp.remove(F.body); F.grp.add(b); F.body = b; }
     const outer = o => o ? o.meshes.filter(m => !/trim|button|lace|eyelet|metal/i.test(m.name)).map(m => m.userData.full) : [];
     const top = outer(S.top), bot = outer(S.bottom), sho = outer(S.shoes), hat = outer(S.hat), veil = outer(this.hijab);
+    const T = posed || !top.length ? null : topTube(top), B = bot.length ? legTubes(bot) : null;
     // pants under the top, shoes under the pants
     if (S.bottom) { const B = [...S.bottom.meshes].sort((a, b) => (b.name === 'cloth') - (a.name === 'cloth')), E = posed ? B.map(m => m.userData.full) : ease(B.map(m => m.userData.full), top);
-      B.forEach((m, i) => { m.geometry = posed ? E[i] : trim(E[i], top, { margin: 0.03, cloth: true }); }); }
-    for (const m of S.shoes ? S.shoes.meshes : []) m.geometry = trim(m.userData.full, bot, { margin: 0.02, cloth: true });
+      B.forEach((m, i) => { m.geometry = posed ? E[i] : underTop(E[i], T); }); }
+    for (const m of S.shoes ? S.shoes.meshes : []) m.geometry = underLegs(m.userData.full, B);
     // a hood or collar under the hijab
     if (veil.length) for (const m of S.top ? S.top.meshes : []) m.geometry = posed ? m.userData.full : trim(m.userData.full, veil, { margin: 0.05, cloth: true }); else for (const m of S.top ? S.top.meshes : []) m.geometry = m.userData.full;
+    if (this.hijab) for (const m of this.hijab.meshes) m.geometry = hat.length ? trim(m.userData.full, hat.map(h => grown(h, S.hat.obj)), { margin: 0.012, reach: 0.05 }) : m.userData.full;
     let g = F.full; const lift = (S.shoes && S.shoes.g.json.lift) || 0, cv = S.shoes && S.shoes.g.json.covers;
-    if (!posed) g = trim(g, [...top, ...bot, ...hat, ...sho, ...veil], { margin: 0.045 }); else g = trim(g, bot, { margin: 0.045 });
+    if (!posed) g = trim(g, [...top, ...bot, ...hat, ...sho, ...veil], { margin: 0.045, also: hideBody(F.full, T, B), tag: 'z' }); else g = trim(g, bot, { margin: 0.045, also: hideBody(F.full, null, B), tag: 'z' });
     if (cv && cv.bodyBelowY) g = below(g, cv.bodyBelowY);
     F.body.geometry = this.front(g, S.top && S.top.obj.userData.asset); F.body.visible = !this.bodyHidden;
     this.root.position.y = lift; this.root.updateMatrixWorld(true); this.onchange();
@@ -238,9 +242,12 @@ export class Wardrobe3D {
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(dir[0], dir[1]), -(+gr.rot || 0) * Math.PI / 180, 'YXZ'));
       out.push({ tex: tx, m: new THREE.Matrix4().compose(pos, q, new THREE.Vector3(w, h, 0.2)).invert(), main });
     }
-    if (out.length > 3) console.warn('only the first 3 graphics are shown in 3D'); return out;
+    return out;
   }
 }
+// a hat's shape where it really sits (it is a little larger over a scarf)
+const GROWN = new WeakMap();
+function grown(g, obj) { if (GROWN.has(g)) return GROWN.get(g); obj.updateWorldMatrix(true, true); const c = obj.children[0], m = new THREE.Matrix4().compose(obj.position, obj.quaternion, obj.scale); if (c && c.isGroup) m.multiply(new THREE.Matrix4().compose(c.position, c.quaternion, c.scale)); const n = new THREE.BufferGeometry(); n.setAttribute('position', g.attributes.position.clone().applyMatrix4(m)); n.setIndex(g.index); GROWN.set(g, n); return n; }
 const reindex = (g, out) => { const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(out); return n; };
 const BEL = new WeakMap();
 function below(g, y) { let c = BEL.get(g); if (!c) BEL.set(g, c = {}); if (c[y]) return c[y]; const P = g.attributes.position, I = g.index.array, out = []; for (let i = 0; i < I.length; i += 3) if (P.getY(I[i]) >= y || P.getY(I[i + 1]) >= y || P.getY(I[i + 2]) >= y) out.push(I[i], I[i + 1], I[i + 2]); return (c[y] = reindex(g, out)); }

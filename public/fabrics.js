@@ -41,8 +41,11 @@ export function tile(name) {
 }
 /* ---------- a garment's own maps ---------- */
 const maps = {};
+// phones get the big embroidery pictures at half size: still finer than their screens, a quarter of the memory
+const CAP = typeof matchMedia === 'function' && matchMedia('(max-width: 900px)').matches ? 2048 : 4096;
+const fitTex = im => { const m = Math.max(im.naturalWidth, im.naturalHeight); if (m <= CAP) return im; const c = document.createElement('canvas'), k = CAP / m; c.width = im.naturalWidth * k; c.height = im.naturalHeight * k; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); return c; };
 export function map(url, srgb) {
-  return maps[url] || (maps[url] = loadImg(url).then(im => { const t = new THREE.Texture(im); t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; })
+  return maps[url] || (maps[url] = loadImg(url).then(im => { const t = new THREE.Texture(fitTex(im)); t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; })
     .catch(e => { console.warn(e.message); return null; }));
 }
 
@@ -109,6 +112,9 @@ const COLOR = `
     #if PRINTS > 2
       print1(base, uPr[2], uPrM[2]);
     #endif
+    #if PRINTS > 3
+      print1(base, uPr[3], uPrM[3]);
+    #endif
   #endif
   float tw = (gW.b - .5) * mix(.25, 1., gNear), tm = gQ.b - .5 + (gG.b - .5) * uGrain * (1. - .7 * gNear);
   if (vTrim < .5) {
@@ -157,12 +163,12 @@ export async function cloth(o) {
   // the fuzz on cotton takes the cloth's own colour, so black stays black and white doesn't glow
   const sh = o.sheen ?? F.sheen; if (sh > .01) { m.sheen = Math.min(1, sh); m.sheenRoughness = F.sheenRough || .5; m.sheenColor = base.clone().lerp(new THREE.Color(1, 1, 1), .25).multiplyScalar(.25 + .55 * Math.sqrt(lum)); }
   const D = m.defines = { ...m.defines }, M = o.maps || {}, U = {
-    uWeave: { value: weave }, uMacro: { value: macro }, uTile: { value: F.tile }, uYarn: { value: F.yarn }, uBump: { value: F.bump * (o.bump ?? 1) * (o.maps && o.maps.color ? .4 : 1) }, uTone: { value: o.plain ? 0 : F.tone * (o.maps && o.maps.color ? .35 : 1) }, uMac: { value: F.macro * (o.plain ? .4 : 1) }, uGrain: { value: (F.grain ?? .9) * (o.plain ? .3 : 1) }, uWeft: { value: F.weft || .25 }, uScale: { value: o.metric ? 1 : (o.scale || 1) },
-    uInside: { value: inside }, uTrim: { value: new THREE.Color(o.trimColor || '#e6e1d6') }, uSeed: studioU.uSeed, uStill: studioU.uStill, uPx: studioU.uPx, uNrm: { value: (o.nrm ?? 1) * (o.maps && o.maps.color ? 1.7 : 1.15) } };
+    uWeave: { value: weave }, uMacro: { value: macro }, uTile: { value: F.tile }, uYarn: { value: F.yarn }, uBump: { value: F.bump * (o.bump ?? 1) * (o.maps && o.maps.color ? .4 : 1) }, uTone: { value: o.plain ? 0 : F.tone * (o.maps && o.maps.color ? .35 : 1) }, uMac: { value: F.macro * (o.plain ? .4 : 1) }, uGrain: { value: (o.grain ?? F.grain ?? .9) * (o.plain ? .3 : 1) }, uWeft: { value: F.weft || .25 }, uScale: { value: o.metric ? 1 : (o.scale || 1) },
+    uInside: { value: inside }, uTrim: { value: new THREE.Color(o.trimColor || '#e6e1d6') }, uSeed: studioU.uSeed, uStill: studioU.uStill, uPx: studioU.uPx, uNrm: { value: (o.nrm ?? 1) * (o.maps && o.maps.color ? 1.3 : 1.15) } };
   for (const [k, n] of [['color', 'mColor'], ['detail', 'mDetail'], ['nrm', 'mNrm'], ['rough', 'mRough'], ['alpha', 'mAlpha']]) if (M[k]) { D['M_' + k.toUpperCase()] = 1; U[n] = { value: M[k] }; }
   if (Object.keys(D).some(k => k.startsWith('M_'))) D.ATLAS = 1; if (o.metric) D.METRIC = 1; if (o.ao) D.HAS_AO = 1; if (o.trim) D.HAS_TRIM = 1; if (F.weft && !o.plain) D.DENIM = 1; if (M.color && o.tinted) D.TINT = 1;
   if (o.pattern && o.pattern.tex) { D.PATTERN = 1; U.uPat = { value: o.pattern.tex }; U.uPatS = { value: 100 / (o.pattern.cm || 20) }; }
-  const pr = (o.prints || []).slice(0, 3); if (pr.length) { D.PRINTS = pr.length; U.uPr = { value: pr.map(p => p.tex) }; U.uPrM = { value: pr.map(p => p.m) }; }
+  const pr = (o.prints || []).slice(0, 4); if (pr.length) { D.PRINTS = pr.length; U.uPr = { value: pr.map(p => p.tex) }; U.uPrM = { value: pr.map(p => p.m) }; }
   m.userData.u = U;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U); studioPatch(s);

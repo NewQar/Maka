@@ -68,9 +68,26 @@ def ring_smooth(x,rings,it):
             for l in(.5,-.53): q=q+l*((np.roll(q,1,0)+np.roll(q,-1,0))/2-q)
         x[r]=q
     return x
-def low_dir(g,x):
+def calm(x,A,keep,lim=.0017,it=40):
+    """iron out only the sharp pinches (elbow and underarm nips); broad folds are left alone"""
+    D=1/np.maximum(np.asarray(A.sum(1)).ravel(),1); x=x.copy()
+    for _ in range(it):
+        d=(A@x)*D[:,None]-x; w=np.clip((np.linalg.norm(d,axis=1)-lim)/.0012,0,1); w=np.maximum(w,.9*(A@w)*D*1.6).clip(0,1)*np.maximum(keep,.35); x+=.6*w[:,None]*d
+    return x
+def seam_lines(g):
+    return [g['sim'][g['off'][k]+g['P'][k].seg[n]] for k,ns in(('front',('sideR','sideL','shR','shL','armR','armL')),('back',('armR','armL')),('slR',('unR',)),('slL',('unR',))) for n in ns if n in g['P'][k].seg]
+def line_smooth(x,lines,it):
+    x=x.copy()
+    for r in lines:
+        q=x[r].copy()
+        for _ in range(it):
+            for l in(.5,-.51): d=np.zeros_like(q); d[1:-1]=(q[2:]+q[:-2])/2-q[1:-1]; q=q+l*d
+        x[r]=q
+    return x
+def low_dir(g,x,nme='collar'):
     """per collar vertex: direction down into the body panel"""
     P,off,sim=g['P'],g['off'],g['sim']; o=np.zeros_like(x)
+    if nme!='collar': k='sl'+nme[-1]; r=g['ribs'][nme]['ids']; return -(x[r[1]]-x[r[0]])/np.maximum(np.linalg.norm(x[r[1]]-x[r[0]],axis=1,keepdims=True),1e-9)
     for k in('front','back'): R=sim[off[k]+P[k].rows['neck']]; o[R[0]]=x[R[1]]-x[R[0]]
     v=o[g['ribs']['collar']['ids'][0]]; return v/np.maximum(np.linalg.norm(v,axis=1,keepdims=True),1e-9)
 def shell(g,x):
@@ -100,11 +117,11 @@ def skin(P,rig,kind,keepfore,A=None):
     return W
 def topJ(W): J=np.argsort(-W,1)[:,:4]; w=np.take_along_axis(W,J,1); return J.astype(np.uint16),w/w.sum(1,keepdims=True)
 def finish_tee(g,x,fig,name,fabric='jersey',cuffs=None,color=None,extra_parts=None,lining=True):
-    rig=makaglb.load_rig(fig); P,off,sim=g['P'],g['off'],g['sim']; fld=field(fig); rings=band_rings(g); keep=np.ones(len(x)); keep[np.concatenate([r.ravel() for r in rings])]=0; x=x.astype(float); x=ring_smooth(x,rings,6); x=smooth(x,g['adj'],3,.45,keep); x=ring_smooth(x,rings,2)
+    rig=makaglb.load_rig(fig); P,off,sim=g['P'],g['off'],g['sim']; fld=field(fig); rings=band_rings(g); keep=np.ones(len(x)); keep[np.concatenate([r.ravel() for r in rings])]=0; x=x.astype(float); seams=seam_lines(g); keep[np.concatenate(seams)]=0; x=ring_smooth(x,rings,6); x=line_smooth(x,seams,30); x=smooth(x,g['adj'],4,.45,keep); x=calm(x,g['adj'],keep); x=line_smooth(x,seams,12); x=ring_smooth(x,rings,2)
     # hard guarantee: every garment point sits outside the real body
     from scipy.ndimage import map_coordinates as mc
     full,lo,h=fld[3],fld[1],fld[2]; gr=np.stack(np.gradient(nd.gaussian_filter(full,1.),h),-1)
-    for _ in range(8):
+    for _ in range(25):
         q=((x-lo)/h).T; d=mc(full,q,order=1,mode='nearest'); n=np.stack([mc(gr[...,k],q,order=1,mode='nearest') for k in range(3)],1); n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-9); b=d<.0030; x[b]+=n[b]*(.0032-d[b])[:,None]
     ns0=sim.max()+1; Fc=g['Fs'][:len(g['F'])]; NS=vnorm(x,Fc); NS=smooth(NS,g['adj'][:len(x),:len(x)],1,.3); NS/=np.maximum(np.linalg.norm(NS,axis=1,keepdims=True),1e-9)
     at=Atlas(); T=.0026; shapes={}; sp=g['spec']; hr,hd=sp['hemr']; hb=hr*hd; nr_,ndd=sp['neckr']
@@ -138,8 +155,8 @@ def finish_tee(g,x,fig,name,fabric='jersey',cuffs=None,color=None,extra_parts=No
     for nme,r in ribs.items():
         ids=r['ids']; J,M=ids.shape; Xr=x[ids]; w=r['width']; u=ribsu[nme]; cyc=np.arange(M+1)%M
         fr=vnorm(x,r['F']); Nr=fr[ids]; Nr=(np.roll(Nr,1,1)+Nr*2+np.roll(Nr,-1,1)); Nr/=np.linalg.norm(Nr,axis=2,keepdims=True); t=.0034; dn=Xr[0]-Xr[1]; dn/=np.linalg.norm(dn,axis=1,keepdims=True); up=Xr[-1]-Xr[-2]; up/=np.linalg.norm(up,axis=1,keepdims=True); N0=NS[ids[0]]
-        lv=dn if nme!='collar' else low_dir(g,x); Nm=N0+Nr[0]; Nm/=np.linalg.norm(Nm,axis=1,keepdims=True); prof=[(Xr[0]+lv*.0018+N0*.0001,N0*.8+lv*.6,-.0018),(Xr[0]+lv*.0010+N0*.0012,N0+lv*.3,-.0008),(Xr[0]-lv*.0006+Nm*.0017,Nm,.0004)]+[(Xr[j]+Nr[j]*t/2,Nr[j],w*j/(J-1)) for j in range(1,J-1)]+[(Xr[-1]+Nr[-1]*t/2-up*.0014,Nr[-1],w-.0012),(Xr[-1]+Nr[-1]*t*.36,Nr[-1]*.75+up*.65,w),(Xr[-1]+up*.0005,up,w+.0010),(Xr[-1]-Nr[-1]*t*.36,-Nr[-1]*.75+up*.65,w+.0019),(Xr[-1]-Nr[-1]*t/2-up*.0014,-Nr[-1],w+.0024)]+[(Xr[j]-Nr[j]*t/2,-Nr[j],w+.0024+.0003*(J-1-j)) for j in range(J-2,-1,-1)]
-        a=len(prof); VV=np.vstack([q[0][cyc] for q in prof]);NN=np.vstack([q[1][cyc] for q in prof]); vv=np.array([q[2] for q in prof]); real=np.r_[0,np.cumsum([np.linalg.norm(prof[j+1][0]-prof[j][0],axis=1).mean() for j in range(a-1)])]; I=np.arange(a*(M+1)).reshape(a,M+1); A_,B_,C_,D_=I[:-1,:-1].ravel(),I[:-1,1:].ravel(),I[1:,:-1].ravel(),I[1:,1:].ravel(); f=np.r_[np.c_[A_,B_,D_],np.c_[A_,D_,C_]]
+        lv=dn if nme=='collar_' else low_dir(g,x,nme); Nm=N0+Nr[0]; Nm/=np.linalg.norm(Nm,axis=1,keepdims=True); prof=[(Xr[0]+lv*.0018+N0*.0001,N0*.8+lv*.6,-.0018),(Xr[0]+lv*.0010+N0*.0012,N0+lv*.3,-.0008),(Xr[0]-lv*.0006+Nm*.0017,Nm,.0004)]+[(Xr[j]+Nr[j]*t/2,Nr[j],w*j/(J-1)) for j in range(1,J-1)]+[(Xr[-1]+Nr[-1]*t/2-up*.0014,Nr[-1],w-.0012),(Xr[-1]+Nr[-1]*t*.36,Nr[-1]*.75+up*.65,w),(Xr[-1]+up*.0005,up,w+.0010),(Xr[-1]-Nr[-1]*t*.36,-Nr[-1]*.75+up*.65,w+.0019),(Xr[-1]-Nr[-1]*t/2-up*.0014,-Nr[-1],w+.0024)]+[(Xr[j]-Nr[j]*t/2,-Nr[j],w+.0024+.0003*(J-1-j)) for j in range(J-2,-1,-1)]
+        a=len(prof); VV=np.vstack([q[0][cyc] for q in prof]);NN=np.vstack([q[1][cyc] for q in prof]); vv=np.array([q[2] for q in prof]); real=np.r_[0,np.cumsum([np.linalg.norm(prof[j+1][0]-prof[j][0],axis=1).mean() for j in range(a-1)])]; I=np.arange(a*(M+1)).reshape(a,M+1); A_,B_,C_,D_=I[:-1,:-1].ravel(),I[:-1,1:].ravel(),I[1:,:-1].ravel(),I[1:,1:].ravel(); f=np.r_[np.c_[A_,D_,B_],np.c_[A_,C_,D_]]
         rb.add(VV,NN,np.c_[np.tile(u,a),np.repeat(real,M+1)],at.uv(nme,np.c_[np.tile(u,a),np.repeat(vv,M+1)]),f,np.tile(ids[0][cyc],a))
     if 'collar' in ribs: # neck tape over the back seam, inside
         r=ribs['collar']; ids=r['ids']; nF=len(P['front'].seg['neck'])-1; back=np.r_[np.arange(nF,ids.shape[1]),0]; pb=P['back']; row=sim[off['back']+pb.rows['neck']]; j=np.arange(len(back)); lowr=x[row[1]]; seam=x[row[0]]; hi_=x[ids[1][back]]; n0=NS[row[0]]; n1=NS[row[1]]; upv=hi_-seam; upv/=np.linalg.norm(upv,axis=1,keepdims=True); lv=lowr-seam; lv/=np.linalg.norm(lv,axis=1,keepdims=True)

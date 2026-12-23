@@ -1,0 +1,30 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "denim",
+   "tint": true,
+   "rough": 0.88,
+   "sheen": 0.12,
+   "maps": {
+    "detail": "jeans-detail.webp",
+    "nrm": "jeans-nrm.webp"
+   }
+  },
+  "trim": {
+   "fabric": "metal",
+   "weave": false,
+   "tint": false,
+   "color": "#a3663c",
+   "rough": 0.36,
+   "metal": 1,
+   "sheen": 0
+  }
+ },
+ "covers": {
+  "body": [
+   "hips",
+   "legs"
+  ]
+ },
+ "notes": "UV1 is one atlas shared by both figures. Weave = tiled fabric on UV0 (metres); wash, seams and stitches are in detail/nrm."
+}

@@ -1,0 +1,22 @@
+/* Runs inside /fit (see covertest.py). For each outfit: skin that belongs under clothes is painted magenta, the inside of cloth cyan where only the
+   outside should be seen, trousers that come out above the top's hem red. Eight views, exact pixel counts; all must be 0. */
+async ({ figs, tops, bottoms, shoes, keep }) => {
+  const { st, w, THREE } = __fit, U = await import('/underlayer.js'), r = st.renderer, W = 330, Hh = 560, rt = new THREE.WebGLRenderTarget(W, Hh), px = new Uint8Array(W * Hh * 4), out = [], pics = [];
+  const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, W / Hh, .1, 20); st.samples = 0; st.frame = () => false;
+  const mat = (body) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color() }, y0: { value: 0 }, y1: { value: 9 }, yr: { value: 9 } }, vertexShader: `${body ? 'attribute float under;' : ''} varying vec3 p; varying float u; void main(){ p = position; u = ${body ? 'under' : '0.'}; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `varying vec3 p; varying float u; uniform vec3 c; uniform float y0, y1, yr; void main(){ vec3 o = c; ${body ? 'if (u > .5) o = vec3(1., 0., 1.);' : 'if (!gl_FrontFacing && p.y > y0 && p.y < y1 && abs(p.x) < .245) o = vec3(0., 1., 1.); if (p.y > yr && abs(p.x) < .245) o = vec3(1., 0., 0.);'} gl_FragColor = vec4(o, 1.); }` });
+  for (const fig of figs) for (const t of tops) for (const b of bottoms) {
+    const piece = (a, style) => a ? { r: { asset: a, style, variant: a, fabric: 'twill', color: '#888888' }, sig: a } : { r: null, sig: 'none' }, ST = { 'tee-clo': 'tee', 'tee-classic': 'tee', 'hoodie-knit': 'knit', jacket: 'coach', pants: 'straight' };
+    const res = await w.dress({ fig, pieces: { hat: piece(null), top: piece(t, ST[t] || t), bottom: piece(b, ST[b] || b.split('-')[0]), shoes: piece(shoes, 'sneaker') } });
+    const S = w.slots, full = s => s ? s.meshes.map(m => m.userData.full) : [], T = t ? U.topTube(full(S.top).filter((_, i) => !/trim|button|metal|cord/i.test(S.top.meshes[i].name))) : null, B = U.legTubes(full(S.bottom).slice(0, 1)), hemMax = T ? Math.max(...T.hem.filter(isFinite)) : 0, hemMin = T ? Math.min(...T.hem.filter(isFinite)) : 0;
+    const body = w.fig.body.geometry, F = w.fig.full, P = F.attributes.position, un = new Float32Array(P.count), hide = U.hideBody(F, T, B, 0.03); for (let i = 0; i < P.count; i++) un[i] = hide(i, P.getX(i), P.getY(i), P.getZ(i)) && P.getY(i) > B.legs[0].top + .03 && !(P.getY(i) > 1.12 && Math.abs(P.getX(i)) > .185) ? 1 : 0; body.setAttribute('under', new THREE.BufferAttribute(un, 1));
+    const g = new THREE.Group(); g.add(new THREE.Mesh(body, mat(true))); const add = (s, col, y0, y1, yr) => { for (const m of s ? s.meshes : []) { const k = mat(false); k.uniforms.c.value.set(col); k.uniforms.y0.value = y0; k.uniforms.y1.value = y1; k.uniforms.yr.value = yr; g.add(new THREE.Mesh(m.geometry, k)); } };
+    add(S.top, '#000090', hemMax + .03, T ? T.neck - .12 : 9, 9); add(S.bottom, '#009000', B.legs[0].top + .05, T ? hemMin - .005 : B.waist[12] - .05, T ? hemMax + .012 : 9); add(S.shoes, '#404040', 9, 9, 9); sc.clear(); sc.add(g);
+    const n = { magenta: 0, cyan: 0, red: 0 }; let worst = 0;
+    for (let a = 0; a < 8; a++) { const h = a * Math.PI / 4; cam.position.set(Math.sin(h) * 6, 1.05, Math.cos(h) * 6); cam.lookAt(0, .95, 0); r.setRenderTarget(rt); r.setClearColor(0, 0); r.clear(); r.render(sc, cam); r.readRenderTargetPixels(rt, 0, 0, W, Hh, px); r.setRenderTarget(null); let bad = 0;
+      for (let i = 0; i < px.length; i += 4) { const R = px[i] > 200, G = px[i + 1] > 200, Bl = px[i + 2] > 200; if (R && Bl && !G) { n.magenta++; bad += 5; if (!n.at) n.at = [a * 45, (i / 4) % W, Hh - 1 - Math.floor(i / 4 / W)]; } else if (G && Bl && !R) { n.cyan++; bad++; } else if (R && !G && !Bl) { n.red++; bad++; } }
+      if (bad > worst) { worst = bad; if (keep && bad > keep) { const c = document.createElement('canvas'); c.width = W; c.height = Hh; const q = c.getContext('2d'), im = q.createImageData(W, Hh); for (let y = 0; y < Hh; y++) for (let x = 0; x < W * 4; x++) im.data[y * W * 4 + x] = px[(Hh - 1 - y) * W * 4 + x]; q.putImageData(im, 0, 0); n.pic = c.toDataURL(); } } }
+    delete body.attributes.under; if (n.pic) pics.push([`${fig} ${t} ${b}`, n.pic]); delete n.pic; out.push({ fig, top: (S.top ? (S.top.g.v2 ? '' : 'old:') + S.top.g.name : '-'), bottom: S.bottom.g.name, ...n });
+  }
+  return { out, pics };
+}

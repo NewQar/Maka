@@ -2,10 +2,11 @@
  "parts": {
   "cloth": {
    "fabric": "denim",
+   "weave": false,
    "tint": false,
-   "color": "#8fa3b0",
+   "color": "#ffffff",
    "rough": 0.88,
-   "sheen": 0.15,
+   "sheen": 0.1,
    "maps": {
     "color": "jeans-tecoma-color.webp",
     "nrm": "jeans-tecoma-nrm.webp",
@@ -14,10 +15,11 @@
   },
   "trim": {
    "fabric": "metal",
+   "weave": false,
    "tint": false,
    "color": "#a3663c",
-   "rough": 0.38,
-   "metal": 1.0,
+   "rough": 0.36,
+   "metal": 1,
    "sheen": 0
   }
  },
@@ -27,6 +29,6 @@
    "legs"
   ]
  },
- "notes": "UV1 is one atlas shared by both figures; left/right named from the wearer. Denim weave is already painted in color/nrm at true scale: use little or no tiled weave on top.",
+ "notes": "UV1 is one atlas shared by both figures. Weave, wash, rips and embroidery are painted in the maps at true scale: no tiled weave on top.",
  "glb": "jeans-petite.glb"
 }
