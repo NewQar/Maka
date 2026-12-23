@@ -85,9 +85,9 @@ def sewing(style):
             def insd(d): 
                 a=np.array([(-tw/2+d,.0005),(-bw/2+d,hh-d*.75),(0,hh+pt-d*1.05),(bw/2-d,hh-d*.75),(tw/2-d,.0005)]); return np.vstack([np.linspace(a[i],a[i+1],60)[:-1] for i in range(4)]+[a[-1:]])
             S+=[q+insd(.0024),q+insd(.0084)]; e=lambda y:np.linspace(q+[-tw/2+.002,y],q+[tw/2-.002,y],60); S+=[e(.0030),e(.0135)]; ridge.append((e(.0085),.010)); edge+=[q+insd(.0007),e(.0008)]; tack+=[(q+np.array([[-tw/2+.0035,.002],[-tw/2+.0035,.012]]),.0032),(q+np.array([[tw/2-.0035,.002],[tw/2-.0035,.012]]),.0032)]
-            # decorative stitch: two low hills, an M
-            c1=np.vstack([bez((-.066,.074),(-.050,.052),(-.028,.050),(0,.088)),bez((0,.088),(.028,.050),(.050,.052),(.066,.074))[1:]]); 
-            for d in(0,.006): S.append(q+c1+[0,d])
+            # MAKA pocket stitch: one tumpal (tall triangle, thin inner line) low in the middle
+            tri=lambda w_,b_,t_:np.vstack([np.linspace(p,q_,40)[:-1] for p,q_ in(((-w_,b_),(0,t_)),((0,t_),(w_,b_)),((w_,b_),(-w_,b_)))]+[[(-w_,b_)]])
+            S+=[q+tri(.0215,.142,.068),q+tri(.0125,.1365,.0905)]
     if style=='cargo':
         cw,ch=CARGO; q=np.array(ISL['pkR'])+[.086,.002]; bx_=lambda d:np.array([(-cw/2+d,0),(-cw/2+d,ch-d),(cw/2-d,ch-d),(cw/2-d,0)]); S+=[even(q+bx_(d)) for d in(.0022,.0076)]; edge.append(even(q+bx_(.0008))); S+=[even(q+np.array([(x_,.002),(x_,ch-.001)])) for x_ in(-.0125,.0125)]; seam+=[even(q+np.array([(x_,.0),(x_,ch)])) for x_ in(-.0108,.0108)]
         q=np.array(ISL['pkL'])+[.086,.020]; fx=lambda d:np.array([(-cw/2-.004+d,-.012),(-cw/2-.004+d,.050-d),(cw/2+.004-d,.050-d),(cw/2+.004-d,-.012)]); S+=[even(q+fx(d)) for d in(.0022,.0076)]; S+=[even(q+np.array([(-cw/2,-.0115+d),(cw/2,-.0115+d)])) for d in(0,.0055)]; edge.append(even(q+fx(.0008)))
@@ -95,7 +95,7 @@ def sewing(style):
 def slopes(H,k): g=np.stack([cv2.Sobel(H,cv2.CV_32F,1,0,ksize=3)/8,cv2.Sobel(H,cv2.CV_32F,0,1,ksize=3)/8],-1)*k/1000.; return g   # mm per mm
 def pack_nrm(g): n=np.dstack([-g[...,0],g[...,1],np.ones(g.shape[:2],np.float32)]); n/=np.linalg.norm(n,axis=2,keepdims=True); return ((n*.5+.5)*255+.5).astype(np.uint8)[:,:,::-1]
 def layers(style,W):
-    C=Cv(W); rng=np.random.default_rng(11); X,put,D,S,seam,edge,tack,ridge,hole=sewing(style); jeans=JEANS(style); on,of_,tw=(.0030,.0011,.00085) if jeans else (.0024,.0009,.00055)
+    C=Cv(W); rng=np.random.default_rng(11); X,put,D,S,seam,edge,tack,ridge,hole=sewing(style); jeans=JEANS(style); on,of_,tw=(.0030,.0011,.00085) if jeans else (.0031,.0013,.0009)
     st=C.mask([(P,tw,(on,of_),1,'b') for P in S]); body=C.mask([(P,tw*1.6,None,1,'b') for P in S]); 
     # bartacks: dense satin bars
     tk=[]
@@ -105,18 +105,23 @@ def layers(style,W):
     # puckers: short ribs across each stitched seam
     rp=[];rn=[]
     for P,w in ridge:
+        if not jeans and w<.009: continue
         P=even(P,.001); t=nz(np.gradient(P,axis=0)); n=np.c_[-t[:,1],t[:,0]]; i=0
         while i<len(P):
             a=rng.uniform(.35,1); l=w*rng.uniform(.8,1.25); sl=rng.normal(.35,.2); q=P[i]+np.outer([-l/2,l/2],n[i]+t[i]*sl); (rp if len(rp)<=len(rn) else rn).append((q,rng.uniform(.0018,.0034),None,a,'r')); i+=int(rng.uniform(3.0,6.5))
     up=C.blur(C.mask(rp),1.0); dn=C.blur(C.mask(rn),1.0); rd=C.blur(C.mask([(P,w,None,1,'b') for P,w in ridge]),.9)
     sm=C.mask([(P,.0011,None,1,'b') for P in seam]); ed=C.mask([(P,.0016,None,1,'b') for P in edge]); h,w=st.shape; brk=np.clip(.55+.55*noise(h,w,(C.k*.006,C.k*.006),rng),0,1.3)
     hx,hy=hole; bh=C.mask([(np.array([[hx-.0105,hy],[hx+.0105,hy]]),.0042,None,1,'r')]); bs=C.mask([(np.array([[hx-.0105,hy],[hx+.0105,hy]]),.0012,None,1,'r')])
-    stb=C.blur(st,.18); H=(.34 if jeans else .20)*stb+.45*C.blur(tm,.2)-(.22 if jeans else .16)*C.blur(body,.9)*1.2+rd*(.30 if jeans else .12)+(up-dn)*(.30 if jeans else .045)-.55*C.blur(sm,.55)+.35*C.blur(bh,.4)-.5*bs
+    stb=C.blur(st,.18); H=(.34 if jeans else .46)*stb+.45*C.blur(tm,.2)-(.22 if jeans else .26)*C.blur(body,.9)*1.2+rd*(.30 if jeans else .30)+(up-dn)*(.30 if jeans else .045)-(.55 if jeans else 1.0)*C.blur(sm,.55)+.35*C.blur(bh,.4)-.5*bs
     return C,dict(st=st,tm=tm,body=body,up=up,dn=dn,rd=rd,sm=sm,ed=ed*brk,H=H.astype(np.float32),bh=bh,bs=bs,rng=rng,put=put,X=X,D=D)
-def tinted(style,W=2048):
-    SS=2; C,l=layers(style,W*SS); d=np.ones_like(l['H']); d*=1-.42*C.blur(l['sm'],.7); d*=1-.20*C.blur(l['sm'],3.5); d*=1-.26*C.blur(l['body'],.55)*(1-l['st']); d*=1-.10*C.blur(l['body'],2.2); d*=1+.03*(l['up']-l['dn'])-.015; d=np.clip(d,0,1); d=d*(1-.0*l['st']); d*=1-.22*C.blur(l['bh'],.3)*(1-l['bs'])-.6*l['bs']; d*=1-.12*l['tm']
-    small=lambda a:cv2.resize(a,(W,int(round(W*AH/AW))),interpolation=cv2.INTER_AREA); g=slopes(l['H'],C.k)*1.25; g=np.dstack([small(g[...,0]),small(g[...,1])]); n=pack_nrm(g); dt=(np.clip(small(d.astype(np.float32)),0,1)*255+.5).astype(np.uint8)
-    cv2.imwrite(OUT+f'{style}-detail.webp',cv2.cvtColor(dt,cv2.COLOR_GRAY2BGR),[cv2.IMWRITE_WEBP_QUALITY,86]); cv2.imwrite(OUT+f'{style}-nrm.webp',n,[cv2.IMWRITE_WEBP_QUALITY,88]); print([os.path.getsize(OUT+f'{style}-{x}.webp')//1024 for x in('detail','nrm')],'KB')
+def tinted(style,W=3072):
+    C,l=layers(style,4096); X,put=l['X'],l['put']; h,w=l['H'].shape; _,_,off,top=layout(style); q8=8; fo=np.zeros((h//q8+1,w//q8+1),np.float32); gy,gx=np.mgrid[0:fo.shape[0],0:fo.shape[1]].astype(np.float32); gx=(gx+.5)*q8/C.k; gy=(gy+.5)*q8/C.k
+    for (s,wh),(o,fl) in off.items():
+        U=put(s,wh,X[wh]); m=(gx>U[...,0].min()-.004)&(gx<U[...,0].max()+.004)&(gy<STRIP-.006); fo[m]=foldval(folds(style,X,s)[wh],np.stack([fl*(gx[m]-o),top-gy[m]],-1))
+    fo=cv2.resize(fo,(fo.shape[1]*q8,fo.shape[0]*q8),interpolation=cv2.INTER_CUBIC)[:h,:w]; H=l['H']+fo*1000*.75
+    d=np.ones_like(H); d*=1-.50*C.blur(l['sm'],.8); d*=1-.16*C.blur(l['sm'],4.); d*=1-.34*C.blur(l['body'],.7)*(1-l['st']); d*=1-.12*C.blur(l['body'],2.4); d*=.93+.03*(l['up']-l['dn'])+np.clip(fo/.0022,-.6,1)*.055; d+=.12*l['st']; d*=1-.22*C.blur(l['bh'],.3)*(1-l['bs'])-.6*l['bs']; d*=1-.10*l['tm']
+    small=lambda a:cv2.resize(a.astype(np.float32),(W,int(round(W*AH/AW))),interpolation=cv2.INTER_AREA); g=slopes(H.astype(np.float32),C.k)*1.3; n=pack_nrm(np.dstack([small(g[...,0]),small(g[...,1])])); dt=(np.clip(small(d),0,1)*255+.5).astype(np.uint8)
+    cv2.imwrite(OUT+f'{style}-detail.webp',cv2.cvtColor(dt,cv2.COLOR_GRAY2BGR),[cv2.IMWRITE_WEBP_QUALITY,88]); cv2.imwrite(OUT+f'{style}-nrm.webp',n,[cv2.IMWRITE_WEBP_QUALITY,92]); print(style,[os.path.getsize(OUT+f'{style}-{x}.webp')//1024 for x in('detail','nrm')],'KB',flush=True)
 def lin(a): return ((np.asarray(a,np.float32)/np.float32(255))**np.float32(2.2)).astype(np.float32)
 DES={'tecoma':dict(thread=(205,158,100),pale=(222,229,234),trim='#a3663c',leather=(62,98,146)),
  'bungaraya':dict(thread=(150,140,126),pale=(168,166,164),trim='#8b8378',leather=(34,36,42)),

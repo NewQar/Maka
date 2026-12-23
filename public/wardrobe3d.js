@@ -5,7 +5,7 @@
 import { THREE, buildGarment, buildHijabOnly, graphicTexture } from './engine.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { cloth, skin, map, tile, FABRIC } from './fabrics.js';
-import { makaPrints, makaPattern } from './prints3d.js';
+import { makaPrints, makaPattern, makaBand } from './prints3d.js';
 import { adopt } from './studio.js';
 import { makeLeather, leatherReady } from './leather.js';
 import { trim, ease, calm, topTube, legTubes, hideBody, underTop, underLegs } from './underlayer.js';
@@ -92,7 +92,7 @@ const PARTFAB = { rib: 'rib', trim: 'plastic', lining: 'jersey', sole: 'rubber',
 const LEGACY = { 'tee-classic': 'jersey', 'tee-clo': 'jersey', lstee: 'jersey', 'hoodie-clo-down': 'fleece', jacket: 'twill', pants: 'twill', shorts: 'twill' };
 let knitTex = null;
 const oldKnit = () => knitTex || (knitTex = Promise.all([map('/models/knit-detail.jpg', true), map('/models/knit-normal.jpg')]).then(t => { t.forEach(x => { x.flipY = true; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.needsUpdate = true; }); return t; }));
-async function materialFor(g, part, r, pat, prints) {
+async function materialFor(g, part, r, pat, prints, band) {
   const hex = typeof r.color === 'object' ? r.color.hex : r.color, p = r.p || {}, d = (g.json.parts || {})[part.name] || {}, at = part.geometry.attributes, M = g.maps[part.name] || {};
   if (!g.v2 && g.name === 'biker') { await leatherReady(); return makeLeather(hex); }
   if (!g.v2 && g.name === 'hoodie-knit') { const [a, b] = await oldKnit(); return new THREE.MeshPhysicalMaterial({ color: hex, map: a, normalMap: b, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.95, specularIntensity: 0.15, sheen: 0.4, sheenRoughness: 0.6, sheenColor: new THREE.Color(hex).lerp(new THREE.Color(1, 1, 1), 0.2).multiplyScalar(0.5), side: THREE.DoubleSide }); }
@@ -104,7 +104,7 @@ async function materialFor(g, part, r, pat, prints) {
   return cloth({
     fabric: fab, color: tint ? hex : d.color || '#ffffff', tinted: tint, rough: main && fab !== d.fabric ? undefined : d.rough, sheen: main && fab !== d.fabric ? undefined : d.sheen, maps: M, metric: g.v2, scale: g.v2 ? 1 : uvScale(part.geometry), nrm: d.nrmScale, shade: d.shade, grain: d.grain,
     bump: d.weave === false ? 0 : 1, plain: d.weave === false, ao: !!at._ao, trim: !!at._trim, trimColor: /^#[0-9a-f]{6}$/i.test(p.buttonColor || '') ? p.buttonColor : nylon || fab === 'denim' ? '#b9b3a6' : '#e6e1d6',
-    inside: main ? p.lining : undefined, pattern: tint && (main || part.name === 'rib') ? pat : null, prints: main ? prints : null
+    inside: main ? p.lining : undefined, pattern: tint && (main || part.name === 'rib') ? pat : null, prints: main ? prints : null, band: main || part.name === 'rib' ? band : null
   });
 }
 
@@ -136,7 +136,7 @@ export class Wardrobe3D {
   async dress({ fig, hijab, pieces }) {
     const my = ++this.seq, f = figKey(fig), same = this.fig && this.fig.name === f, held = {}, next = {};
     const F = same ? this.fig : await this.makeFig(f);
-    const hj = fig === 'hijab' ? hijab || '#cdb9a0' : null; const topR = pieces.top ? pieces.top.r : null, over = pieces.top ? /hoodie|knit/.test((topR && topR.style) || '') : !!this.over;
+    const hj = fig === 'hijab' ? hijab || '#cdb9a0' : null; const topR = pieces.top ? pieces.top.r : null, over = pieces.top ? /hoodie|knit|longsleeve|coach|biker/.test((topR && topR.style) || '') : !!this.over;
     const keep = same && this.hijabHex === hj && this.over === over; let scarf = keep ? this.hijab : null;
     const veil = hj && !keep ? this.veil(hj, F, over).then(o => { scarf = o; }) : null;
     await Promise.all(Object.entries(pieces).map(async ([k, { r, sig }]) => {
@@ -164,7 +164,7 @@ export class Wardrobe3D {
     const pt = typeof r.color === 'object' && r.color.pattern ? graphicTexture(r.color.pattern) : null, hexOf = typeof r.color === 'object' ? r.color.hex : r.color, pat = pt ? { tex: pt, cm: r.p && r.p.patternCm } : makaPattern(r.p, hexOf);
     if (pt) { pt.wrapS = pt.wrapT = THREE.RepeatWrapping; pt.anisotropy = 8; pt.needsUpdate = true; }
     const prints = r.p && r.p.graphics && (k === 'top' || k === 'bottom') ? this.prints(k, g, r.p.graphics, F.name) : [], marks = k === 'top' ? makaPrints(r.p, g) : [], pose = (!g.v2 && (BASEPOSE[F.name] || {})[g.name]) || null, obj = new THREE.Group(), meshes = [];
-    const mats = await Promise.all(g.parts.map(q => materialFor(g, q, r, pat, [...marks, ...prints])));
+    const mats = await Promise.all(g.parts.map(q => materialFor(g, q, r, pat, [...marks, ...prints], k === 'top' ? makaBand(r.p, g) : null)));
     g.parts.forEach((q, i) => {
       let m; if (pose) { m = new THREE.SkinnedMesh(q.geometry, mats[i]); m.bind(new THREE.Skeleton(F.list, q.inverses), F.bind); } else m = new THREE.Mesh(q.geometry, mats[i]);
       m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.name = q.name; m.userData.full = q.geometry; q.geometry.userData.slot = k; obj.add(m); meshes.push(m);
@@ -213,9 +213,8 @@ export class Wardrobe3D {
     if (S.bottom) { const B = [...S.bottom.meshes].sort((a, b) => (b.name === 'cloth') - (a.name === 'cloth')), E = posed ? B.map(m => m.userData.full) : ease(B.map(m => m.userData.full), top);
       B.forEach((m, i) => { m.geometry = posed ? E[i] : underTop(E[i], T); }); }
     for (const m of S.shoes ? S.shoes.meshes : []) m.geometry = underLegs(m.userData.full, B);
-    // a hood or collar under the hijab
-    if (veil.length) for (const m of S.top ? S.top.meshes : []) m.geometry = posed ? m.userData.full : trim(m.userData.full, veil, { margin: 0.05, cloth: true }); else for (const m of S.top ? S.top.meshes : []) m.geometry = m.userData.full;
-    if (this.hijab) for (const m of this.hijab.meshes) m.geometry = hat.length ? trim(m.userData.full, hat.map(h => grown(h, S.hat.obj)), { margin: 0.012, reach: 0.05 }) : m.userData.full;
+    // the scarf goes under a hat, and inside a hood or collar
+    if (this.hijab) for (const m of this.hijab.meshes) { let v = m.userData.full; if (hat.length) v = trim(v, hat.map(h => grown(h, S.hat.obj)), { margin: 0.012, reach: 0.05 }); if (this.over && top.length) v = trim(v, top, { margin: 0.008, reach: 0.05 }); m.geometry = v; }
     let g = F.full; const lift = (S.shoes && S.shoes.g.json.lift) || 0, cv = S.shoes && S.shoes.g.json.covers;
     if (!posed) g = trim(g, [...top, ...bot, ...hat, ...sho, ...veil], { margin: 0.045, also: hideBody(F.full, T, B), tag: 'z' }); else g = trim(g, bot, { margin: 0.045, also: hideBody(F.full, null, B), tag: 'z' });
     if (cv && cv.bodyBelowY) g = below(g, cv.bodyBelowY);

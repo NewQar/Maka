@@ -70,8 +70,8 @@ def rip(E,X,Y,w,h,ds,seed):
     ind,mid_=[hexc(c) for c in ds['fringe']]; wht=lerp(cream,np.ones(3),.3)
     for edge,sg in((top,1),(bot,-1)):
         k=int(w/.022); u=R.uniform(-.985,.985,k); ex=u*w/2; ey=np.interp(u,t,edge); dens=np.interp(u,np.linspace(-1,1,9),R.uniform(.35,1.35,9)); L=np.where(R.random(k)<.30,R.uniform(.30,.85,k),R.uniform(.10,.36,k))*dens*min(1,h/2.6)
-        d=np.c_[R.normal(0,.40,k)+.25*np.sin(ex*2.3+seed),sg*np.ones(k)]*L[:,None]; out=np.c_[0*u,-sg*R.uniform(.10,.45,k)]; p=np.c_[ex,ey]+O; q=R.random(k); c=np.where((q<.42)[:,None],wht,np.where((q<.74)[:,None],mid_,ind)); E.add(p+out,p+d,c,r=R.uniform(.008,.015,k),r1=.006,z=.10,z1=.40,arch=.25,bow=R.normal(0,.36,k),kind=2,sheen=.10,cj=.03,order=4+R.random())
-        k=int(w/.022); u=R.uniform(-1,1,k); p=np.c_[u*w/2,np.interp(u,t,edge)+sg*R.normal(0,.10,k)]+O; a=R.uniform(0,6.28,k); d=np.c_[np.cos(a),np.sin(a)*.8]*R.uniform(.10,.40,(k,1)); E.add(p,p+d,lerp(wht,mid_,R.random((k,1))**3),r=.0068,z=.3,arch=.3,bow=R.normal(0,.60,k),kind=2,sheen=.08,cj=.02,order=6)
+        d=np.c_[R.normal(0,.40,k)+.25*np.sin(ex*2.3+seed),sg*np.ones(k)]*L[:,None]; out=np.c_[0*u,-sg*R.uniform(.10,.45,k)]; p=np.c_[ex,ey]+O; q=R.random(k); c=np.where((q<.24)[:,None],wht,np.where((q<.60)[:,None],mid_,ind)); E.add(p+out,p+d,c,r=R.uniform(.008,.015,k),r1=.006,z=.10,z1=.40,arch=.25,bow=R.normal(0,.36,k),kind=2,sheen=.10,cj=.03,order=4+R.random())
+        k=int(w/.022); u=R.uniform(-1,1,k); p=np.c_[u*w/2,np.interp(u,t,edge)+sg*R.normal(0,.10,k)]+O; a=R.uniform(0,6.28,k); d=np.c_[np.cos(a),np.sin(a)*.8]*R.uniform(.10,.40,(k,1)); E.add(p,p+d,lerp(wht,mid_,R.random((k,1))**1.3),r=.0068,z=.3,arch=.3,bow=R.normal(0,.60,k),kind=2,sheen=.08,cj=.02,order=6)
     return poly
 
 def ds_down(a,s):

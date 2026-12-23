@@ -4,10 +4,28 @@
    "fabric": "twill",
    "tint": true,
    "rough": 0.9,
-   "sheen": 0.08,
+   "sheen": 0.1,
    "maps": {
-    "detail": "jacket-detail.webp",
-    "nrm": "jacket-nrm.webp"
+    "detail": "jacket-tall-detail.webp",
+    "nrm": "jacket-tall-nrm.webp"
+   }
+  },
+  "lining": {
+   "fabric": "twill",
+   "tint": true,
+   "rough": 0.95,
+   "sheen": 0.05,
+   "maps": {}
+  },
+  "trim": {
+   "fabric": "plastic",
+   "tint": false,
+   "color": "#d3ccbd",
+   "rough": 0.4,
+   "sheen": 0,
+   "maps": {
+    "detail": "jacket-tall-detail.webp",
+    "nrm": "jacket-tall-nrm.webp"
    }
   },
   "inner": {
@@ -15,23 +33,17 @@
    "tint": false,
    "color": "#efebe2",
    "rough": 0.92,
-   "sheen": 0.08,
-   "maps": {}
-  },
-  "trim": {
-   "fabric": "plastic",
-   "tint": false,
-   "color": "#cfc8b8",
-   "rough": 0.42,
-   "sheen": 0,
+   "sheen": 0.1,
    "maps": {}
   }
  },
  "covers": {
   "body": [
-   "torso",
-   "arms"
+   [
+    "torso",
+    "arms"
+   ]
   ]
  },
- "notes": "Buttoned, wearer left over right, top button open. A plain off-white tee neckline (part inner) fills the open collar: wear alone, no other top beneath. Fabric may be set per product (twill, denim, nylon, linen)."
+ "notes": "Overshirt drafted from the lstee pattern (tools/v2/tees/shirt.py). Buttoned, wearer left over right, top button open, off-white tee neckline inside: wear alone. Fabric may be set per product (twill, nylon, linen)."
 }

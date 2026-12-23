@@ -37,6 +37,28 @@ def gridF(a,b,wrap=False):
     if wrap: I=np.c_[I,I[:,:1]]
     p,q,r,t=I[:-1,:-1],I[:-1,1:],I[1:,1:],I[1:,:-1]; return np.vstack([np.stack([p,q,r],-1).reshape(-1,3),np.stack([p,r,t],-1).reshape(-1,3)])
 def nz(a): return a/(np.linalg.norm(a,axis=-1,keepdims=True)+1e-12)
+def folds(style,X,s):
+    """soft wear and tailoring folds in panel metres: w -> [(polyline, sigma, height)]; used as small geometry and in the normal map"""
+    f,b=X['f'],X['b']; r=np.random.default_rng(40+s); vh=b[0,0,1]; vk=-.352; o={'f':[],'b':[]}; J=lambda k=.006:r.normal(0,k,2)
+    def ln(w,p,q,sag,sig,amp,n=26): p=np.array(p)+J();q=np.array(q)+J(); t=np.linspace(0,1,n)[:,None]; o[w].append((p*(1-t)+q*t+np.array([0,sag])*(4*t*(1-t)),sig*r.uniform(.85,1.2),amp*r.uniform(.75,1.2)))
+    for i in range(4): ln('f',(.012+.004*i,.004+.021*i),(.205-.006*i,.020+.036*i),-.013,.0062,.0021*(1,.95,.75,.5)[i])
+    for i in range(3): ln('f',(.014,.015+.021*i),(.17,.036+.035*i),-.013,.006,-.0013)
+    ln('f',(-.040,-.022),(.075,-.075),.004,.008,.0017); ln('f',(-.036,-.060),(.05,-.125),.004,.008,.0012)
+    for i,a in enumerate((.0024,.0021,.0015,.0010)): ln('b',(-.085+.006*i,-.012-.034*i),(.085+.03*(i%2),-.040-.047*i),-.006,.0085,a)
+    ln('b',(.262,-.02),(.14,-.075),-.006,.009,.0015); ln('b',(-.02,.05),(.10,.028),-.008,.009,.0014)
+    if vh<-.6:
+        for i,(du,dv,a) in enumerate(((0,.055,.0017),(0,.012,.0021),(0,-.034,.0018),(0,-.078,.0011))): ln('b',(-.014,vk+dv+.020),(.135,vk+dv-.012),-.006,.0072,a); ln('b',(.268,vk+dv+.010),(.128,vk+dv-.024),-.006,.0072,a*.9)
+        for i in range(2): ln('f',(-.006,vk-.05-.05*i),(.07,vk-.075-.05*i),-.004,.009,.0010)
+    if STY[style]['crease']:
+        for w,a,r1 in(('f',.0017,RC-12),('b',.0011,RC-26)): G=X[w]; c=G.shape[1]//2; o[w].append((G[1:r1,c][::3],.0024,a))
+    return o
+def foldval(L,uv):
+    P=uv.reshape(-1,2); out=np.zeros(len(P))
+    for pl,sig,amp in L:
+        lo,hi=pl.min(0)-3.2*sig,pl.max(0)+3.2*sig; m=np.where(((P>lo)&(P<hi)).all(1))[0]
+        if not len(m): continue
+        a,b=pl[:-1],pl[1:]; e=b-a; q=P[m][:,None]-a[None]; t=np.clip((q*e).sum(-1)/(e*e).sum(-1),0,1); d=((q-t[...,None]*e)**2).sum(-1); k=d.argmin(1); al=(k+t[np.arange(len(m)),k])/len(e); tp=np.clip(np.minimum(al,1-al)/.28,0,1); tp=tp*tp*(3-2*tp); out[m]+=amp*tp*np.exp(-d[np.arange(len(m)),k]/(2*sig**2))
+    return out.reshape(uv.shape[:-1])
 def make(style,fig,out=None):
     d=np.load(WD+f'sim-{style}-{fig}.npz'); V=d['V'].astype(float); F=d['F']; ID={(s,w):d[f'ID{s}{w}'] for s in(1,-1) for w in 'fb'}; sc=BODY[fig]['sc']; bh=BODY[fig]['band']; jeans=JEANS(style); short=style=='shorts'
     # clean solver jitter, keep the folds
@@ -44,6 +66,12 @@ def make(style,fig,out=None):
     e=np.vstack([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]); A=coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(len(V),)*2).tocsr(); A=((A+A.T)>0).astype(float); Dg=diags(1/np.asarray(A.sum(1)).ravel()); fix=np.zeros(len(V),bool)
     for I in ID.values(): fix[I[R]]=True; fix[I[0]]=True
     for k in range(3): L=Dg@A@V-V; L[fix]=0; V+=.45*L; L=Dg@A@V-V; L[fix]=0; V-=.40*L
+    if not jeans:                                            # tailoring and wear folds as small real relief
+        Xt=layout(style)[0]; fn=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); N=np.zeros_like(V)
+        for k in range(3): np.add.at(N,F[:,k],fn)
+        N=nz(N); dv=np.zeros(len(V)); ct=np.zeros(len(V))
+        for (s_,w_),I in ID.items(): np.add.at(dv,I.ravel(),foldval(folds(style,Xt,s_)[w_],Xt[w_]).ravel()); np.add.at(ct,I.ravel(),1)
+        dv=np.maximum(dv/ct,-.0012); dv[fix]=0; V=V+N*(dv*1.25)[:,None]
     fn=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); N=np.zeros_like(V)
     for k in range(3): np.add.at(N,F[:,k],fn)
     N=nz(N); X,put,off,top=layout(style); Xo={w:d['X'+w] for w in 'fb'}; S={k:V[I] for k,I in ID.items()}; SN={k:N[I] for k,I in ID.items()}
@@ -90,14 +118,14 @@ def make(style,fig,out=None):
         for s in(1,-1):
             for nm,x0_,x1_,ytop,ybot,na,nb in(('cpocket',-cw/2,cw/2,0.,-ch,23,21),('cflap',-cw/2-.004,cw/2+.004,.014,-.050,23,10)):
                 a=np.linspace(x0_,x1_,na); bb=np.linspace(ybot,ytop,nb); dd,vv=np.meshgrid(a,bb); fr=(vv-ybot)/(ytop-ybot); ac=(dd-x0_)/(x1_-x0_); dome=np.sin(np.pi*ac)**.6
-                if nm=='cpocket': h=.0085+.0050*dome*np.sin(np.pi*np.clip(fr*.8+.08,0,1)); pl=np.exp(-((abs(dd)-.011)/.0022)**2); h=h-.0018*pl; ins=.0022
-                else: h=.0022+.0135*np.clip((1-fr)*3.2,0,1)**.7+.0012*dome; ins=0.
+                if nm=='cpocket': bd=np.minimum(np.minimum(ac,1-ac)*(x1_-x0_),fr*(ytop-ybot)); e_=np.clip(bd/.020,0,1); h=.0022+.0062*np.sqrt(1-(1-e_)**2)+.0030*np.sin(np.pi*ac)*np.sin(np.pi*np.clip(fr*.75+.10,0,1))+.0012*np.sin(dd*95+2.1*s+vv*40)*e_; pl=np.exp(-((abs(dd)-.012)/.0030)**2); h=h-.0022*pl*e_; ins=.0
+                else: e_=np.clip(np.minimum(ac,1-ac)*(x1_-x0_)/.018,0,1); h=.0016+(.0040+.0072*np.sqrt(1-(1-e_)**2))*np.clip((1-fr)*2.4,0,1)**.8+.0010*np.sin(dd*70+s)*(1-fr); ins=0.
                 ring_=lambda G,k_:np.pad(G,k_,mode='edge'); d2,v2,h2=ring_(dd,2),ring_(vv,2),ring_(h,2); m1=np.zeros(d2.shape,bool); m1[1,:]=m1[-2,:]=m1[:,1]=m1[:,-2]=True; m0=np.zeros(d2.shape,bool); m0[0,:]=m0[-1,:]=m0[:,0]=m0[:,-1]=True; m1&=~m0
                 if nm=='cpocket': h2=np.where(m1,h2*.5,h2); d2=np.where(m1,d2*(1-ins/(cw/2)),d2); v2=np.where(m1,(v2+ch/2)*(1-ins/(ch/2))-ch/2,v2); h2=np.where(m0,.0001,h2)
                 else: h2=np.where(m1,h2-.0010,h2); h2=np.where(m0,np.maximum(h2-.0022,.0001),h2)
                 P,n=onleg(s,d2+.012,v2+vt,h2); q=ISL['pkR' if nm=='cpocket' else 'pkL']; mir=1 if s>0 else -1; isl=np.stack([q[0]+.086+mir*d2*(-1),q[1]+(.002 if nm=='cpocket' else .020)-v2],-1); B.add(P,gridF(*d2.shape),np.stack([-mir*d2,-v2],-1),uvn(isl),ref=n,tag=nm)
                 if nm=='cflap':
-                    for sx in(-.052,.052): cargo_btn.append(onleg(s,np.array([[sx+.012]]),np.array([[vt-.036]]),np.array([[.0162]])))
+                    for sx in(-.052,.052): cargo_btn.append(onleg(s,np.array([[sx+.012]]),np.array([[vt-.036]]),np.array([[.0138]])))
     # ---- waistband
     lv=np.linspace(-.014,bh+.004,10); rings=[]; nt=720; th=np.linspace(-1,1,nt,endpoint=False)          # columns = equal shares of arc length from centre front, so loops and patches stand upright
     for h in lv:

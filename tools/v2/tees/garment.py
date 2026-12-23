@@ -14,6 +14,9 @@ def draft(s,h=.0102):
     W,Wh,L,Xs,sd,ad,Xn=[s[k] for k in('W','Wh','L','Xs','sd','ad','Xn')]; yU=L-sd-ad
     def body(top,df,A,shift):
         tip=np.array([Xs,L-sd+shift]); un=np.array([W,yU]); hem=np.array([Wh,0]); n=np.array([Xn,L+shift]); r=[('hem',[-hem,hem]),('sideR',[hem,un]),('armR',un+A*(tip-un)),('shR',[tip,n]),('neck',None),('shL',None),('armL',None),('sideL',None)]
+        if s.get('v') and shift==0:   # shirt front: neckline to the collar ends, then the open V. wearer's left (+x) laps over, so the V closes left of centre
+            v=s['v']; e=v['xe']; q=nk(Xn-e,v['dc'],2.0)+[e,L]; a_=np.array([v['xv'],L-v['dv']]); m=lambda q:(np.asarray(q)*[-1,1])[::-1]; ed=lambda sg:np.array([[sg*e,L-v['dc']],a_])
+            return [('hem',np.array([[-Wh,0],[Wh,0]])),('sideR',np.array([hem,un])),('armR',un+A*(tip-un)),('shR',np.array([tip,n])),('neckR',q),('vR',ed(1)),('vL',ed(-1)[::-1]),('neckL',m(q)),('shL',m([tip,n])),('armL',m(un+A*(tip-un))),('sideL',m([hem,un]))]
         a=nk(Xn,df); a=a+[0,n[1]]; nc=np.vstack([a,(a*[-1,1])[::-1][1:]]); m=lambda q:(np.asarray(q)*[-1,1])[::-1]; r[0]=('hem',np.array([[-Wh,0],[Wh,0]])); 
         return [r[0],('sideR',np.array([hem,un])),r[2],('shR',np.array([tip,n])),('neck',nc),('shL',m([tip,n])),('armL',m(un+A*(tip-un))),('sideL',m([hem,un]))]
     fr=body(L,s['df'],armF,0); bk=body(L,s['db'],armB,s['back']); d=lambda q:dict(q)
@@ -28,9 +31,10 @@ def draft(s,h=.0102):
         if s.get('elbow'): pass
         return segs+[('unR',np.array([[wo/2,0],[w/2,ls]])),('capR',c1),('capL',c2),('unL',np.array([[-w/2,ls],[-wo/2,0]]))]
     n=lambda L:max(2,int(round(L/h))); hr,hd=s['hemr']; nr,nd=s['neckr']; dF,dB=d(fr),d(bk)
-    cn=dict(hem=2*n(Wh),side=n(yU-hr*hd),arF=n(ln(dF['armR'])),arB=n(ln(dB['armR'])),sh=n(ln(dF['shR'])-nr*nd),nF=2*n(ln(dF['neck'])/2/.85),nB=2*n(ln(dB['neck'])/2/.85),sh_=0,shem=2*n(wo/2),un=n(np.hypot(ls,(w-wo)/2)-hr*hd*(0 if s.get('cuff') else 1)))
-    bb={'hem':(hr,hd),'neck':(nr,nd)}
-    for nm,sg,kn in(('front',fr,'nF'),('back',bk,'nB')): P[nm]=panel(nm,sg,dict(hem=cn['hem'],sideR=cn['side'],sideL=cn['side'],armR=cn['arF' if nm=='front' else 'arB'],armL=cn['arF' if nm=='front' else 'arB'],shR=cn['sh'],shL=cn['sh'],neck=cn[kn]),h,bb)
+    sv=bool(s.get('v')); cn=dict(hem=2*n(Wh),side=n(yU-hr*hd),arF=n(ln(dF['armR'])),arB=n(ln(dB['armR'])),sh=n(ln(dF['shR'])-(0 if sv else nr*nd)),nF=0 if sv else 2*n(ln(dF['neck'])/2/.85),nB=2*n(ln(dB['neck'])/2/.85),sh_=0,shem=2*n(wo/2),un=n(np.hypot(ls,(w-wo)/2)-hr*hd*(0 if s.get('cuff') else 1)))
+    bb={'hem':(hr,hd)} if sv else {'hem':(hr,hd),'neck':(nr,nd)}
+    if sv: cn.update({k:n(ln(dF[k])) for k in('neckR','vR','vL','neckL')})
+    for nm,sg,kn in(('front',fr,'nF'),('back',bk,'nB')): P[nm]=panel(nm,sg,dict(hem=cn['hem'],sideR=cn['side'],sideL=cn['side'],armR=cn['arF' if nm=='front' else 'arB'],armL=cn['arF' if nm=='front' else 'arB'],shR=cn['sh'],shL=cn['sh'],neck=cn[kn],**({k:cn[k] for k in('neckR','vR','vL','neckL')} if sv else {})),h,bb)
     for nm,fl in(('slR',True),('slL',False)): P[nm]=panel(nm,sleeve(fl),dict(hem=cn['shem'],unR=cn['un'],unL=cn['un'],capR=cn['arB' if fl else 'arF'],capL=cn['arF' if fl else 'arB']),h,{} if s.get('cuff') else {'hem':(hr,hd)})
     # welds. slR = the +x sleeve: seen from outside its front edge is on the left (capL)
     w_=[('front','sideR','back','sideL',1),('front','sideL','back','sideR',1),('front','shR','back','shL',1),('front','shL','back','shR',1),
@@ -105,6 +109,8 @@ def lookup(p,name,parmap=None):
     for k,I in p.seg.items():
         if k in('capR','capL'):
             c=between(P,*S['cap']); L=ln(c); lr,ll=ln_cap(p); t=p.par[k]*(lr if k=='capR' else ll)+(0 if k=='capR' else lr); q=at(c,t/(lr+ll)*L)
+        elif k in('neckR','vR','vL','neckL'):   # laid straight on the CLO front, measured from its neck point
+            c=between(P,*S['neck']); cx=(c[0,0]+c[-1,0])/2; hw=abs(c[0,0]-c[-1,0])/2; r=p.P[I]; Xn=p.P[p.seg['neckR'][0],0]; Lt=p.P[p.seg['neckR'][0],1]; q=np.c_[cx+r[:,0]*hw/Xn,c[0,1]+(r[:,1]-Lt)]; o=np.argsort(c[:,0]); q[:,1]=np.minimum(q[:,1],np.interp(q[:,0],c[o,0],c[o,1])-.0005)
         else: c=between(P,*S[k]); q=at(c,p.par[k]*ln(c))
         uv[I]=q
     known=~np.isnan(uv[:,0]); e=np.vstack([p.F[:,[0,1]],p.F[:,[1,2]],p.F[:,[2,0]]]); A=coo_matrix((np.ones(2*len(e)),(np.r_[e[:,0],e[:,1]],np.r_[e[:,1],e[:,0]])),shape=(n,n)).tocsr(); A.data[:]=1; Lp=(csr_matrix((np.asarray(A.sum(1)).ravel(),(np.arange(n),np.arange(n))),shape=(n,n))-A); fr=~known

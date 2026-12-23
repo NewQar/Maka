@@ -15,20 +15,27 @@ export function makaPattern(p, hex) {
 }
 export function makaPrints(p, g) {
   if (!p) return []; const main = (g.parts.find(q => q.name === 'cloth') || g.parts[0]).geometry, P = main.attributes.position, out = [];
-  if (p.decal === 'rebung') for (const back of [false, true]) out.push(once('rebung' + main.uuid + back, () => {
-    // follow the real hem, so the line stays level with it
-    const N = 24, W = 0.46, hem = new Array(N).fill(9); let zm = 0; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if ((z > 0.02) === back || Math.abs(x) > 0.23) continue; if (y < 1.2 && Math.abs(z) > zm) zm = Math.abs(z); const b = Math.floor((x / W + 0.5) * N); if (b >= 0 && b < N && y < hem[b]) hem[b] = y; }
-    const ok = hem.filter(v => v < 9), lo = Math.min(...ok); for (let i = 0; i < N; i++) if (hem[i] > 8) hem[i] = hem[i < N / 2 ? hem.findIndex(v => v < 9) : N - 1 - [...hem].reverse().findIndex(v => v < 9)];
-    const mid = [...hem].sort((a, b) => a - b)[N >> 1]; for (let i = 0; i < N; i++) { const x = Math.abs((i + 0.5) / N - 0.5) * W; hem[i] = Math.min(Math.max(hem[i], mid - 0.03), mid + (x > 0.13 ? 0.006 : 0.02)); }
-    for (let t = 0; t < 4; t++) { const o = hem.slice(); for (let i = 1; i < N - 1; i++) hem[i] = (o[i - 1] + 2 * o[i] + o[i + 1]) / 4; }
-    const hi = Math.max(...hem) + 0.075, H = hi - lo, at = x => { const f = Math.max(0, Math.min(N - 1.001, (x / W + 0.5) * N - 0.5)), i = f | 0; return hem[i] + (hem[i + 1] - hem[i]) * (f - i); }, px = 2048;
-    const tex = canvasTex(px, Math.round(px * H / W), c => { const k = px / W, s = 0.0265, X = x => (back ? -x : x) + W / 2, Y = y => hi - y, up = 0.034; c.scale(k, k); c.strokeStyle = c.fillStyle = '#c8a24a'; c.lineWidth = 0.0013; c.beginPath(); for (let x = -W / 2; x <= W / 2; x += 0.005) c.lineTo(X(x), Y(at(x) + up - 0.003)); c.stroke();
-      for (let x = -s * 8; x <= s * 8.01; x += s) { const a = X(x), b = Y(at(x) + up); c.lineWidth = s * 0.055; c.beginPath(); c.moveTo(a - s * .42, b); c.lineTo(a, b - s * .78); c.lineTo(a + s * .42, b); c.closePath(); c.stroke(); c.beginPath(); c.moveTo(a - s * .19, b); c.lineTo(a, b - s * .42); c.lineTo(a + s * .19, b); c.closePath(); c.fill(); } });
-    return { tex, m: place(0, lo + H / 2, (back ? -1 : 1) * zm, W, H, back) };
-  }));
   if (p.decal === 'pocket' || (p.details && p.details.pocket)) out.push(once('pocket' + main.uuid, () => { let top = 0, zm = 0; for (let i = 0; i < P.count; i++) { if (P.getY(i) > top) top = P.getY(i); if (P.getZ(i) > zm) zm = P.getZ(i); }
     const w = .111, h = .126, tex = canvasTex(888, 1008, c => { c.scale(8000, 8000); c.translate(.003, .003); const W = .105, H = .12, o = i => { c.beginPath(); c.moveTo(i, i); c.lineTo(W - i, i); c.lineTo(W - i, H * .86 - i); c.lineTo(W / 2, H - i); c.lineTo(i, H * .86 - i); c.closePath(); };
       c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = .0016; o(0); c.stroke(); c.fillStyle = 'rgba(255,255,255,.03)'; c.fill(); c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = .0007; c.setLineDash([.0028, .0014]); o(.0035); c.stroke(); c.beginPath(); c.moveTo(.003, .018); c.lineTo(W - .003, .018); c.stroke(); });
     return { tex, m: place(.0975, top - .297, zm, w, h, false) }; }));
   return out;
+}
+
+/* the rebung line runs round the whole hem. For every direction round the body this measures how high the hem is and how far
+   along the hem you have come, so each shoot is the same size at the front, the sides and the back. */
+export function makaBand(p, g) {
+  if (!p || p.decal !== 'rebung') return null; const main = (g.parts.find(q => q.name === 'cloth') || g.parts[0]).geometry;
+  return once('band' + main.uuid, () => {
+    const P = main.attributes.position, N = 128, hem = new Array(N).fill(9), rad = new Array(N).fill(0), bin = (x, z) => Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 0.5) * N) % N, fill = A => { for (let i = 0; i < N; i++) if (!isFinite(A[i])) { let l = 1, r = 1; while (!isFinite(A[(i - l + N) % N])) l++; while (!isFinite(A[(i + r) % N])) r++; A[i] = (A[(i - l + N) % N] * r + A[(i + r) % N] * l) / (l + r); } }, soft = (A, n) => { for (let t = 0; t < n; t++) { const o = A.slice(); for (let i = 0; i < N; i++) A[i] = (o[(i + N - 1) % N] + 2 * o[i] + o[(i + 1) % N]) / 4; } };
+    let low = 9; for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i)) < 0.2 && P.getY(i) < low) low = P.getY(i);
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y > low + 0.14 || Math.abs(x) > 0.3) continue; const b = bin(x, z), r = Math.hypot(x, z); if (y < hem[b]) hem[b] = y; if (r > rad[b]) rad[b] = r; }
+    for (let i = 0; i < N; i++) if (hem[i] > 8) { hem[i] = NaN; rad[i] = NaN; } fill(hem); fill(rad); soft(hem, 6); soft(rad, 3);
+    const at = i => { const a = ((i + 0.5) / N - 0.5) * 2 * Math.PI, r = rad[(i + N) % N]; return [Math.cos(a) * r, Math.sin(a) * r]; }, arc = [0]; for (let i = 1; i <= N; i++) { const [x0, z0] = at(i - 1), [x1, z1] = at(i); arc.push(arc[i - 1] + Math.hypot(x1 - x0, z1 - z0)); }
+    const full = arc[N], n = Math.round(full / 0.0265), d = new Float32Array(N * 4), mean = hem.reduce((a, b) => a + b, 0) / N;   // a whole number of shoots, so the line closes without a cut
+    for (let i = 0; i < N; i++) { d[i * 4] = hem[i] - mean; d[i * 4 + 1] = arc[i] / full * n - (i + 0.5) / N * n; }
+    const h = new Uint16Array(N * 4); for (let i = 0; i < h.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]); const lut = new THREE.DataTexture(h, N, 1, THREE.RGBAFormat, THREE.HalfFloatType); lut.wrapS = THREE.RepeatWrapping; lut.minFilter = lut.magFilter = THREE.LinearFilter; lut.needsUpdate = true;
+    const s = 0.0265, H = 0.034, tex = canvasTex(424, 544, c => { const k = 16000; c.scale(k, k); c.strokeStyle = c.fillStyle = '#c8a24a'; const Y = y => 0.028 - (y - 0.032), b = Y(0.034), a = s / 2; c.lineWidth = 0.0013; c.beginPath(); c.moveTo(-1, Y(0.031)); c.lineTo(1, Y(0.031)); c.stroke(); for (const o of [-s, 0, s]) { c.lineWidth = s * 0.055; c.beginPath(); c.moveTo(a + o - s * .42, b); c.lineTo(a + o, b - s * .78); c.lineTo(a + o + s * .42, b); c.closePath(); c.stroke(); c.beginPath(); c.moveTo(a + o - s * .19, b); c.lineTo(a + o, b - s * .42); c.lineTo(a + o + s * .19, b); c.closePath(); c.fill(); } });
+    tex.wrapS = THREE.RepeatWrapping; return { tex, lut, mean, n, from: 0.026, h: H, len: s };
+  });
 }

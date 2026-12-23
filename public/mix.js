@@ -1,16 +1,16 @@
 // Mix and match: the outfit laid out as flat cut-outs. Swipe or use the arrows to change one piece at a time.
 import { flatPiece } from './flat.js';
 const ROWS = ['hat', 'top', 'bottom', 'shoes'];
-const NAME = { hat: 'hat', top: 'top', bottom: 'bottoms', shoes: 'shoes' };
+const NAME = { hat: 'hat', top: 'top', bottom: 'bottoms', shoes: 'shoes' }, KEEP = { hat: 'this hat', top: 'this top', bottom: 'these bottoms', shoes: 'these shoes' };
 // how the outfit is laid out, in metres from the top of the picture
-const TOP_Y = 0.185, COLLAR = 1.60, SHOES = 1.60, SHOES_UP = 1.40, TALL = 1.87;
+const TOP_Y = 0.185, COLLAR = 1.60, SHOES = 1.66, TALL = 1.87;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lock = open => `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.2" fill="${open ? 'none' : 'currentColor'}" stroke="currentColor" stroke-width="1.8"/><path d="${open ? 'M8 11V7.5a4 4 0 0 1 7.6-1.7' : 'M8 11V8a4 4 0 0 1 8 0v3'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 
 export function startMix({ el, deckOf, indexOf, pick, resolveAt, onLock }) {
   const locked = { hat: false, top: false, bottom: false, shoes: false };
   el.innerHTML = ROWS.map(k => `<div class="mxrow mx-${k}" data-row="${k}"><div class="mxtrack"></div></div>`).join('') +
-    ROWS.map(k => `<div class="mxctl mxc-${k}" data-row="${k}"><button class="mxa" data-step="-1" aria-label="Previous ${NAME[k]}">‹</button><button class="mxl" data-lock aria-pressed="false" aria-label="Keep these ${NAME[k]} when shuffling" title="Keep when shuffling">${lock(true)}</button><button class="mxa" data-step="1" aria-label="Next ${NAME[k]}">›</button></div>`).join('');
+    ROWS.map(k => `<div class="mxctl mxc-${k}" data-row="${k}"><button class="mxa" data-step="-1" aria-label="Previous ${NAME[k]}">‹</button><button class="mxl" data-lock aria-pressed="false" aria-label="Keep ${KEEP[k]} when shuffling" title="Keep when shuffling">${lock(true)}</button><button class="mxa" data-step="1" aria-label="Next ${NAME[k]}">›</button></div>`).join('');
   const row = k => el.querySelector(`.mxrow[data-row="${k}"]`), ctl = k => el.querySelector(`.mxctl[data-row="${k}"]`);
   let S = 1, W = 1, token = 0, legs = '';
 
@@ -18,13 +18,13 @@ export function startMix({ el, deckOf, indexOf, pick, resolveAt, onLock }) {
     if (k === 'hat') return Math.max(0, TOP_Y - 0.03 - q.h);
     if (k === 'top') return TOP_Y + (COLLAR - q.y);
     if (k === 'bottom') return TOP_Y + (COLLAR - q.y);
-    return legs === 'shorts' ? SHOES_UP : SHOES;
+    return TOP_Y + (COLLAR - q.y);   // on the feet, so trousers fall over the shoes
   }
   const gapOf = () => W * 0.5 + S * 0.46;      // the next piece waits just outside the picture
-  const scaleOf = k => k === 'shoes' ? 0.92 : 1;
+  const scaleOf = () => 1;
   function measure() {
     W = el.clientWidth; S = el.clientHeight / (TALL + 0.07);
-    const mid = { hat: 0.09, top: 0.50, bottom: legs === 'shorts' ? 1.02 : 1.24, shoes: legs === 'shorts' ? 1.53 : 1.73 };
+    const mid = { hat: 0.09, top: 0.50, bottom: legs === 'shorts' ? 1.02 : 1.24, shoes: 1.73 };
     for (const k of ROWS) ctl(k).style.top = (mid[k] + 0.035) * S + 'px';
   }
   async function draw() {
@@ -60,7 +60,7 @@ export function startMix({ el, deckOf, indexOf, pick, resolveAt, onLock }) {
   let drag = null;
   el.addEventListener('pointerdown', e => {
     if (e.target.closest('button')) return;
-    const y = (e.clientY - el.getBoundingClientRect().top) / S - 0.035, k = y < TOP_Y - 0.01 ? 'hat' : y < 0.88 ? 'top' : y < (legs === 'shorts' ? SHOES_UP : SHOES) + 0.01 ? 'bottom' : 'shoes';
+    const y = (e.clientY - el.getBoundingClientRect().top) / S - 0.035, k = y < TOP_Y - 0.01 ? 'hat' : y < 0.88 ? 'top' : y < SHOES ? 'bottom' : 'shoes';
     drag = { k, x: e.clientX, d: 0, id: e.pointerId, t: row(k).querySelector('.mxtrack') }; drag.t.style.transition = 'none';
   });
   el.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; drag.d = e.clientX - drag.x; if (Math.abs(drag.d) > 6 && !el.hasPointerCapture(e.pointerId)) el.setPointerCapture(e.pointerId); drag.t.style.transform = `translateX(${drag.d}px)`; });
@@ -73,11 +73,10 @@ export function startMix({ el, deckOf, indexOf, pick, resolveAt, onLock }) {
 // one small picture of a whole outfit, for saved outfits
 export async function outfitPicture(pieces, height = 260) {
   const s = height / TALL, cv = document.createElement('canvas'); cv.height = height; cv.width = Math.round(height * 0.5); const c = cv.getContext('2d');
-  let legs = '';
-  for (const k of ['bottom', 'shoes', 'top', 'hat']) {
-    const r = pieces[k]; if (!r) continue; const q = await flatPiece(k, r).catch(() => null); if (!q) continue; if (k === 'bottom') legs = q.key;
-    const im = new Image(); im.src = q.url; await im.decode(); const z = k === 'shoes' ? .92 : 1;
-    c.drawImage(im, cv.width / 2 + q.x * z * s, (k === 'hat' ? Math.max(0, TOP_Y - 0.03 - q.h) : k === 'shoes' ? (legs === 'shorts' ? SHOES_UP : SHOES) : TOP_Y + (COLLAR - q.y)) * s, q.w * z * s, q.h * z * s);
+  for (const k of ['shoes', 'bottom', 'top', 'hat']) {
+    const r = pieces[k]; if (!r) continue; const q = await flatPiece(k, r).catch(() => null); if (!q) continue;
+    const im = new Image(); im.src = q.url; await im.decode(); const z = 1;
+    c.drawImage(im, cv.width / 2 + q.x * z * s, (k === 'hat' ? Math.max(0, TOP_Y - 0.03 - q.h) : TOP_Y + (COLLAR - q.y)) * s, q.w * z * s, q.h * z * s);
   }
   return cv.toDataURL('image/webp', 0.9);
 }

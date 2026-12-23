@@ -2,8 +2,8 @@
 from hatlib import *
 K=4290   # px per metre in the maps
 SPEC=dict(
- cap   =dict(a=.080,b=.121,rise=.017,nf=2.85,nb=2.5,clr=.0062,puff=.0009,soft=.0008,open=.040,oh=.050,BL=.070,A=.0155,Rb=.105,slope=.38,w0=.24,rows=7,seed=3),
- fitted=dict(a=.080,b=.119,rise=.028,nf=3.5,nb=3.0,clr=.0066,puff=.0008,soft=.0005,open=0,oh=0,BL=.071,A=.0140,Rb=.36,slope=.29,w0=.55,rows=8,seed=9))
+ cap   =dict(a=.086,b=.121,rise=.012,nf=2.55,nb=2.45,clr=.0062,puff=.0009,soft=.0008,open=.040,oh=.050,BL=.074,A=.0140,Rb=.19,slope=.43,w0=.42,rows=7,seed=3),
+ fitted=dict(a=.085,b=.119,rise=.028,nf=3.5,nb=3.0,clr=.0066,puff=.0008,soft=.0005,open=0,oh=0,BL=.073,A=.0150,Rb=.52,slope=.40,w0=.6,rows=8,seed=9))
 NC,NR=17,40; TB=np.radians(64)
 def crown_fn(h,S):
     """fine meridian table: L(theta, s) local points by arc length"""
@@ -55,7 +55,7 @@ def build(kind,fig,atlas=None):
         geo[g]+=(UV0,T,s,s0)
     # ---- brim
     tb=np.linspace(-TB,TB,73); nu=len(tb); inner=at(tb,0*tb); iy=inner[:,1].copy(); inner=np.stack([inner[:,0],inner[:,2]],-1); u=np.linspace(-1,1,nu); ph=u*np.pi/2; fc=inner[0,1]; Lf=inner[:,1].max()+S['BL']-fc; Ac=abs(inner[0,0]); S=dict(S,A=Ac+S['A'])
-    pw=2/2.25; out=np.stack([np.sign(ph)*(Ac+(S['A']-Ac)*ss(0,.95,np.cos(ph)))*abs(np.sin(ph))**pw,fc-.002+(Lf+.002)*np.cos(ph)**pw],-1); d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(out,axis=0),axis=1))]; di=np.r_[0,np.cumsum(np.linalg.norm(np.diff(inner,axis=0),axis=1))]; q=np.linspace(0,1,nu); q=q+.0*np.sin(TAU*q)
+    pw=2/2.1; out=np.stack([np.sign(ph)*(Ac+(S['A']-Ac)*ss(0,.95,np.cos(ph)))*abs(np.sin(ph))**pw,fc-.002+(Lf+.002)*np.cos(ph)**pw],-1); d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(out,axis=0),axis=1))]; di=np.r_[0,np.cumsum(np.linalg.norm(np.diff(inner,axis=0),axis=1))]; q=np.linspace(0,1,nu); q=q+.0*np.sin(TAU*q)
     fine=np.linspace(-1,1,1500)*np.pi/2; of=np.stack([np.sign(fine)*(Ac+(S['A']-Ac)*ss(0,.95,np.cos(fine)))*abs(np.sin(fine))**pw,fc-.002+(Lf+.002)*np.cos(fine)**pw],-1); df=np.r_[0,np.cumsum(np.linalg.norm(np.diff(of,axis=0),axis=1))]; oo=np.stack([np.interp(q*df[-1],df,of[:,c]) for c in(0,1)],-1)
     oo[:,0]=(oo[:,0]-oo[::-1,0])/2; oo[:,1]=(oo[:,1]+oo[::-1,1])/2
     iq=np.stack([np.interp(q*di[-1],di,inner[:,c]) for c in(0,1)],-1); zin=lambda x:np.interp(x,inner[:,0],inner[:,1]); R=S['Rb']; w0_=S['w0']+(1-S['w0'])*ss(-.004,.040,0.)
@@ -72,8 +72,8 @@ def build(kind,fig,atlas=None):
     cen=np.array([0,inner[nu//2,1]]); fl=top_-cen
     if atlas is None:
         I=Isl(oo[:,0].min(),oo[:,0].max(),fl[...,1].min(),fl[...,1].max(),K,.0025); D,A=I.dist(of-cen); Di,Ai=I.dist(iq-cen); ink=I.gy>np.interp(I.gx,iq[:,0]-cen[0],iq[:,1]-cen[1],left=-9,right=-9)
-        for r in range(S['rows']): stitch(I,np.where(Di>.0035,D,9),A,.0042+r*.0072,pitch=.0034)
-        I.H+=.00016*np.cos(np.clip((D-.0042)/.0072,0,S['rows']-1)*TAU+np.pi)*ss(.002,.005,D); I.T*=1-.38*np.exp(-(Di/.0016)**2)-.10*np.exp(-(Di/.007)**2); I.T*=1+.03*ss(.0015,0,D); pucker(I,D,A,.05,.000035,wl=.006,seed=91); isl['brim']=I; I.DA=(D,A,df[-1],ink)
+        for r in range(S['rows']): stitch(I,np.where(Di>.0035,D,9),A,.0042+r*.0072,pitch=.0034,tone=.58)
+        I.H+=.00027*np.cos(np.clip((D-.0042)/.0072,0,S['rows']-1)*TAU+np.pi)*ss(.002,.005,D); I.T*=1-.45*np.exp(-(Di/.0017)**2)-.24*np.exp(-(Di/.009)**2); I.T*=1+.03*ss(.0015,0,D); pucker(I,D,A,.05,.000035,wl=.006,seed=91); isl['brim']=I; I.DA=(D,A,df[-1],ink)
         I=Isl(-.0095,.0095,-.0095,.0095,K,.001); r=np.hypot(I.gx,I.gy); I.T*=1-.3*np.exp(-((r-.0072)/.0008)**2); isl['btn']=I
         if alpha: I=Isl(0,.150,0,.020,K,.0015); 
         if alpha:

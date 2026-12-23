@@ -1,0 +1,3 @@
+#!/bin/bash
+# heavy <cmd...> : run a CPU/RAM-hungry job (Blender sim, Cycles render, Chrome 3D shot). Max 2 at once on this 2-core, 7 GB box; waits its turn.
+while :; do for i in 1 2 3; do exec 9>/tmp/heavy.$i; if flock -n 9; then "$@"; exit $?; fi; done; sleep 0.$((RANDOM%9+1)); done

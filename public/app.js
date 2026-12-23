@@ -20,6 +20,7 @@ try {
 } catch { /* static preview: keep the built-in catalogue */ }
 
 // designs that aren't on sale yet come first; once a piece with the same 3D file is in the shop, the shop's own one is used
+BRANDS = BRANDS.map(b => b.id === 'maka' && b.type === 'Shirts, jackets, caps' ? { ...b, type: 'Shirts, jeans, jackets, caps' } : b);
 PRODUCTS = [...COMING.filter(c => BRANDS.some(b => b.id === c.brand) && !PRODUCTS.some(p => p.id === c.id || p.asset === c.asset)), ...PRODUCTS];
 
 /* uploaded graphics have to be loaded before a garment is built */
@@ -384,9 +385,11 @@ function initStage() {
 function resize() {
   const w = stageEl.clientWidth, h = stageEl.clientHeight; if (!w || !h) return;
   studio.setSize(w, h);
-  if (!sized) { sized = true; controls.target.copy(aimAt()); placeCamera(0, fitDist()); }
+  if (!sized) { sized = true; controls.target.copy(aimAt()); placeCamera(HOME, fitDist()); }
 }
-function placeCamera(az, dist, polar = Math.PI / 2 - 0.02) {
+// the model stands a little turned and is seen from slightly above, so a cap reads as a cap
+const HOME = 0.47, eye = () => mode === '2d' ? Math.PI / 2 - 0.02 : 1.47;
+function placeCamera(az, dist, polar = eye()) {
   const t = controls.target;
   camera.position.set(t.x + Math.sin(polar) * Math.sin(az) * dist, t.y + Math.cos(polar) * dist, t.z + Math.sin(polar) * Math.cos(az) * dist);
   camera.lookAt(t); controls.update(); studio.touch();
@@ -774,6 +777,11 @@ document.addEventListener('click', e => {
   if (t.closest('[data-close]')) return closeAll();
   if (d.open) return openProduct(d.open, d.ci);
 });
+// on a phone the model stays at the top while the rows scroll: after a tap, bring that row out from under it
+$('#slots').addEventListener('click', e => {
+  const b = e.target.closest('[data-pick],[data-owns],[data-ownc],[data-src]'); if (!b || innerWidth > 900 || view === 'mix') return; const k = b.dataset.slot;
+  requestAnimationFrame(() => { const s = [...document.querySelectorAll('#slots .slot')][SLOTS.findIndex(x => x[0] === k)], m = view === 'photo' ? $('#pstage') : stageEl; if (!s) return; const gap = s.getBoundingClientRect().top - m.getBoundingClientRect().bottom - 12; if (gap < 0) scrollBy({ top: gap, behavior: reduced ? 'auto' : 'smooth' }); });
+});
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeAll();
   if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('card')) openProduct(e.target.dataset.open);
@@ -796,7 +804,7 @@ $('#resetStudio').onclick = () => { const i = initial(); state.slots = i.slots; 
 $('#m2d').onclick = () => mode !== '2d' && setMode('2d');
 $('#m3d').onclick = () => mode !== '3d' && setMode('3d');
 $('#zin').onclick = () => zoomBy(0.75); $('#zout').onclick = () => zoomBy(1.33);
-$('#zreset').onclick = () => goTo(0, fitDist(), aimAt().clone());
+$('#zreset').onclick = () => goTo(mode === '2d' ? 0 : 27, fitDist(), aimAt().clone());
 $('#turn').addEventListener('input', e => { tween = null; placeCamera(THREE.MathUtils.degToRad(+e.target.value), curDist()); $('#hint').style.opacity = '0'; });
 
 /* ---------- routing: #riwayat and #chetak are their own pages ---------- */

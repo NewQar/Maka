@@ -75,6 +75,11 @@ uniform sampler2D uWeave, uMacro; uniform float uTile, uYarn, uBump, uTone, uMac
   void print1(inout vec3 c, sampler2D t, mat4 m){ vec3 q = (m * vec4(vP, 1.)).xyz; vec3 d = normalize(vec3(m[0][2], m[1][2], m[2][2]));
     vec2 uv = q.xy + .5; vec2 gx = dFdx(uv), gy = dFdy(uv); if (abs(q.x) < .5 && abs(q.y) < .5 && abs(q.z) < 1. && dot(normalize(vO), d) > .12) { vec4 p = textureGrad(t, uv, gx, gy); c = mix(c, p.rgb, p.a * .97); } }
 #endif
+#ifdef BAND
+  uniform sampler2D uBandT, uBandL; uniform vec4 uBand; // mean hem height, shoots round the hem, start, height
+  void band(inout vec3 c){ if (vP.y > uBand.x + .16 || dot(vO.xz, vP.xz) <= 0. || abs(vP.x) > .29) return; float t = atan(vP.z, vP.x) / 6.2831853 + .5; vec4 l = texture2D(uBandL, vec2(t, .5)); float v = (vP.y - uBand.x - l.r - uBand.z) / uBand.w;
+    vec2 tx = normalize(vec2(-vP.z, vP.x)); vec3 gx = dFdx(vP), gy = dFdy(vP); vec2 k = vec2(1. / .0265, 1. / uBand.w); if (v > 0. && v < 1.) { vec4 p = textureGrad(uBandT, vec2(t * uBand.y + l.g, v), vec2(dot(gx.xz, tx), gx.y) * k, vec2(dot(gy.xz, tx), gy.y) * k); c = mix(c, p.rgb, p.a); } }
+#endif
 vec4 gW, gQ, gG; float gNear;
 mat3 clothFrame(vec3 p, vec3 n, vec2 uv){ vec3 q0 = dFdx(p), q1 = dFdy(p); vec2 a = dFdx(uv), b = dFdy(uv); vec3 q1p = cross(q1, n), q0p = cross(n, q0); vec3 T = q1p * a.x + q0p * b.x, B = q1p * a.y + q0p * b.y; float d = max(dot(T,T), dot(B,B)); float s = d == 0. ? 0. : inversesqrt(d); return mat3(T*s, B*s, n); }
 `;
@@ -103,6 +108,9 @@ const COLOR = `
       vec2 pu = vec2(vP.x, -vP.y) * uPatS;
     #endif
     { vec4 pc = texture2D(uPat, pu); base = mix(base, pc.rgb, pc.a); }
+  #endif
+  #ifdef BAND
+    band(base);
   #endif
   #ifdef PRINTS
     print1(base, uPr[0], uPrM[0]);
@@ -168,6 +176,7 @@ export async function cloth(o) {
   for (const [k, n] of [['color', 'mColor'], ['detail', 'mDetail'], ['nrm', 'mNrm'], ['rough', 'mRough'], ['alpha', 'mAlpha']]) if (M[k]) { D['M_' + k.toUpperCase()] = 1; U[n] = { value: M[k] }; }
   if (Object.keys(D).some(k => k.startsWith('M_'))) D.ATLAS = 1; if (o.metric) D.METRIC = 1; if (o.ao) D.HAS_AO = 1; if (o.trim) D.HAS_TRIM = 1; if (F.weft && !o.plain) D.DENIM = 1; if (M.color && o.tinted) D.TINT = 1;
   if (o.pattern && o.pattern.tex) { D.PATTERN = 1; U.uPat = { value: o.pattern.tex }; U.uPatS = { value: 100 / (o.pattern.cm || 20) }; }
+  if (o.band) { const b = o.band; D.BAND = 1; U.uBandT = { value: b.tex }; U.uBandL = { value: b.lut }; U.uBand = { value: new THREE.Vector4(b.mean, b.n, b.from, b.h) }; }
   const pr = (o.prints || []).slice(0, 4); if (pr.length) { D.PRINTS = pr.length; U.uPr = { value: pr.map(p => p.tex) }; U.uPrM = { value: pr.map(p => p.m) }; }
   m.userData.u = U;
   m.onBeforeCompile = s => {

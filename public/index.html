@@ -214,7 +214,7 @@ section{padding:56px 0}
 /* mix and match */
 .mstage{position:relative;overflow:hidden;border-radius:22px;background:radial-gradient(80% 62% at 50% 42%,#fdfcf9,#e6e3da);height:min(84vh,760px);touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab;color:#111412}
 .mxrow{position:absolute;inset:0;pointer-events:none}
-.mx-bottom{z-index:1}.mx-shoes{z-index:2}.mx-top{z-index:3}.mx-hat{z-index:4}
+.mx-shoes{z-index:1}.mx-bottom{z-index:2}.mx-top{z-index:3}.mx-hat{z-index:4}
 .mxtrack{position:absolute;inset:0}
 .mxtrack img{position:absolute;max-width:none;filter:drop-shadow(0 5px 7px rgba(40,34,20,.20))}
 .mxnone{position:absolute;left:50%;transform:translateX(-50%);border:1.5px dashed rgba(17,20,18,.28);border-radius:999px;padding:5px 14px;font-size:13px;color:#5b625d;white-space:nowrap}
@@ -423,7 +423,8 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   .studio,.shop,.story,.partners,.ckabout,#modal,footer .cols,.ckp{grid-template-columns:1fr}
   /* phones: only the model view stays pinned while the outfit controls scroll past underneath it */
   .stagebox{display:contents}
-  .stage,.pstage{position:sticky;top:10px;z-index:5;box-shadow:0 -14px 0 12px var(--forest)}
+  .stage,.pstage{position:sticky;top:10px;z-index:5;margin-top:6px;box-shadow:0 -11px 0 0 var(--forest)}
+  .slot{scroll-margin-top:calc(42vh + 24px)}
   .mstage{height:min(172vw,78vh)}
   .mxctl{left:8px;right:8px}
   .stage{height:42vh}
@@ -680,7 +681,7 @@ footer .copy{font-size:13px;opacity:.65;margin-top:40px;max-width:110ch}
   </div></section>
 
   <section id="drop"><div class="wrap">
-    <div class="sh"><div><p class="eyebrow">MAKA</p><h2>The first batch</h2><p>Two shirts, a jacket and a cap. Designed and printed by Chetak Studio, made in small numbers.</p></div>
+    <div class="sh"><div><p class="eyebrow">MAKA</p><h2>The first batch</h2><p>Embroidered jeans on the way, plus two shirts, a jacket and a cap. Designed and printed by Chetak Studio, made in small numbers.</p></div>
       <div class="arrows"><button data-sc="dropRail" data-d="-1" aria-label="Scroll left">‹</button><button data-sc="dropRail" data-d="1" aria-label="Scroll right">›</button></div></div>
     <div class="rail" id="dropRail"></div>
   </div></section>

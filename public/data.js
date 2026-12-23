@@ -66,7 +66,7 @@ export const CHETAK = {
 
 /* ---------- 3. BRANDS ---------- */
 export const BRANDS = [
-  { id: 'maka', name: 'MAKA', type: 'Shirts, jackets, caps', note: 'Quiet Malaysian streetwear. Printed by Chetak Studio.', city: 'kl' },
+  { id: 'maka', name: 'MAKA', type: 'Shirts, jeans, jackets, caps', note: 'Quiet Malaysian streetwear. Printed by Chetak Studio.', city: 'kl' },
   { id: 'tcc', name: 'The Cap City', type: 'Caps', note: 'Started in 2013 in SS15, Subang Jaya, by Nigel Sparks.', url: 'https://thecapcity.com/', city: 'kl' },
   { id: 'svg', name: 'SVG Worldwide', type: 'Tees, denim, cargo', note: 'Premium streetwear from designer Ashraf Anuar.', url: 'https://savageworldwide.com.my/' },
   { id: 'pmc', name: 'Pestle & Mortar Clothing', type: 'Tees, shirts, caps', note: 'Heritage graphics and collabs since 2010.', url: 'https://pestlemortarclothing.com/' },

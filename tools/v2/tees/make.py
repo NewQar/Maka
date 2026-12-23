@@ -4,7 +4,7 @@ FIG={'tall':dict(c=np.array([0,1.60,-.03]),s=1.,to=np.array([0,1.60,-.03])),'pet
 SPEC={('tee-clo','tall'):dict(W=.325,Wh=.313,L=.755,Xs=.29,sd=.050,ad=.244,Xn=.1025,df=.088,db=.022,caph=.147,ls=.172,wo=.372),
  ('tee-clo','petite'):dict(W=.300,Wh=.302,L=.690,Xs=.258,sd=.045,ad=.218,Xn=.0925,df=.080,db=.020,caph=.135,ls=.146,wo=.308),
  ('tee-classic','tall'):dict(W=.292,Wh=.292,L=.725,Xs=.238,sd=.046,ad=.238,Xn=.0985,df=.090,db=.021,caph=.136,ls=.126,wo=.388),
- ('tee-classic','petite'):dict(W=.266,Wh=.286,L=.655,Xs=.207,sd=.040,ad=.206,Xn=.0890,df=.084,db=.019,caph=.123,ls=.104,wo=.304)}
+ ('tee-classic','petite'):dict(W=.268,Wh=.273,L=.655,Xs=.207,sd=.040,ad=.206,Xn=.0890,df=.084,db=.019,caph=.123,ls=.104,wo=.304)}
 SPEC[('lstee','tall')]=dict(SPEC[('tee-clo','tall')],ls=.375,wo=.262,cuff=True,cl=.205,cw=.055); SPEC[('lstee','petite')]=dict(SPEC[('tee-clo','petite')],ls=.350,wo=.232,cuff=True,cl=.178,cw=.050)
 FAB={'lstee':dict(kb=2.5e-5,hem=6e-5),'tee-clo':dict(kb=2.5e-5,hem=6e-5),'tee-classic':dict(kb=2.2e-5,hem=4.5e-5)}
 A0=lambda name,fig: 14 if fig=='tall' and name!='tee-classic' else 22   # how far the arms are lifted at the start

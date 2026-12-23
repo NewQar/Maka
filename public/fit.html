@@ -8,7 +8,7 @@
 <!-- The fitting room's 3D stage on its own, for the team and for screenshots. Same studio, fabrics and loader as the site.
      /fit?fig=tall|petite&top=tee-clo:%23e8e4dc:jersey&bottom=jeans&hat=cap:%232c5a4a&shoes=sneaker:%23ecebe6
      &view=35 (degrees round the model) &el=2 (camera height angle) &focus=x,y,z,h (metres) &hijab=%23cdb9a0 &skin=%23c48b66
-     &s=48 (how many frames are blended) &live=1 (the quick picture used while turning) &clean=1 &pattern=<image id>&cm=20 &body=0 -->
+     &s=48 (how many frames are blended) &live=1 (the quick picture used while turning) &clean=1 &pattern=<image id>&cm=20 &body=0 &decal=rebung|malam|pocket -->
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -22,7 +22,7 @@ const load = id => new Promise(r => { const i = new Image(); i.onload = () => { 
 const DEF = { top: '#e4dfd2', bottom: '#1f1f21', hat: '#2c5a4a', shoes: '#ecebe6' }, FAB = { top: 'jersey', bottom: 'twill', hat: 'twill', shoes: 'leather' };
 const STYLE = { 'tee-clo': 'tee', 'tee-classic': 'tee', 'hoodie-knit': 'knit', 'hoodie-clo': 'hoodie', jacket: 'longsleeve', 'jacket-denim': 'longsleeve', overshirt: 'longsleeve', pants: 'straight' };
 const piece = k => { const v = q.get(k); if (!v || v === 'none') return { r: null, sig: 'none' }; const [a, ...o] = v.split(':'), c = hex(o.find(x => /^#?[0-9a-f]{6}$/i.test(x))) || DEF[k], f = o.find(x => x && !/^#?[0-9a-f]{6}$/i.test(x));
-  const denim = /denim|jeans/.test(a), pattern = q.get('pattern'), p = {}; if (q.get('cm')) p.patternCm = +q.get('cm'); if (q.get('print') && k === 'top') p.graphics = [{ img: q.get('print'), place: q.get('place') || 'front', widthCm: +q.get('pw') || 24 }]; if (q.get('lining')) p.lining = hex(q.get('lining'));
+  const denim = /denim|jeans/.test(a), pattern = q.get('pattern'), p = {}; if (q.get('cm')) p.patternCm = +q.get('cm'); if (q.get('print') && k === 'top') p.graphics = [{ img: q.get('print'), place: q.get('place') || 'front', widthCm: +q.get('pw') || 24 }]; if (q.get('decal') && k === 'top') p.decal = q.get('decal'); if (q.get('lining')) p.lining = hex(q.get('lining'));
   return { sig: v, r: { asset: a, style: STYLE[a] || a.split('-')[0], variant: a, fabric: f || (denim ? 'denim' : /hoodie/.test(a) ? 'fleece' : /shirt|jacket/.test(a) ? 'twill' : FAB[k]), color: pattern && (q.get('on') || 'top') === k ? { hex: c, pattern } : c, p } }; };
 const st = new Studio({ samples: live ? 0 : +(q.get('s') || 48), msaa: +(q.get('msaa') || 4), preserve: true }), cam = st.camera; $('#s').append(st.renderer.domElement);
 const fig = q.get('fig') || 'tall', w = new Wardrobe3D(st.scene, { onchange: () => st.changed() }); if (q.get('skin')) w.setSkin(hex(q.get('skin'))); else w.setSkin('#c48b66'); if (q.get('body') === '0') w.hideBody(true);

@@ -16,6 +16,6 @@ if __name__=='__main__':
         arm=(abs(V[:,0])>.2)&(V[:,1]>.6)|(V[:,1]>1.27); keep=~arm[F].any(1); b=field(V,F[keep],G)
         s=np.load(f'/home/claude/work/shared/shoe-{fig}.npz'); sh=field(s['V'],s['F'].astype(int),G)
         D=np.minimum(sh,b); P=np.vstack([p['POSITION'] for p in read(f'/home/claude/maka/public/models/v2/slide-{fig}.glb')]).astype(float)   # also clears slides and the bare foot
-        for sg in(1,-1): c=trimesh.convex.convex_hull(P[P[:,0]*sg>0]); D=np.minimum(D,field(np.asarray(c.vertices),np.asarray(c.faces),G))
+        for sg in(1,-1): c=trimesh.convex.convex_hull(P[P[:,0]*sg>0]*[1,1,.94]-[0,.033 if fig=='tall' else .022,0]); D=np.minimum(D,field(np.asarray(c.vertices),np.asarray(c.faces),G))
         D=D.reshape(n).astype(np.float32); from scipy.ndimage import gaussian_filter; D=gaussian_filter(D,.7)
         np.savez(W+f'sdf-{fig}.npz',D=D,o=o.astype(np.float32),h=np.float32(h),n=n.astype(np.int32)); print(fig,n,D.min())

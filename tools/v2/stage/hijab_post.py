@@ -1,16 +1,4 @@
-"""second half of hijab.py (also runs alone on the saved simulation): iron out the smallest dents, fold the edges in, soft shade, skin weights"""
-import sys,os,json,numpy as np; sys.path.insert(0,'/home/claude/work/shared')
-from makaglb import load_rig,write
-from mathutils.bvhtree import BVHTree; from mathutils import Vector; from scipy.spatial import cKDTree
-OUT=globals().get('OUT','/home/claude/maka/public/models/v2/hijab-petite.glb'); d=np.load('/home/claude/work/stage/hijab-sim.npz'); X=d['X']; S=d['S']; NR,NC=S.shape; rig=load_rig('petite'); V=rig['V'].astype(float); F=rig['F'].astype(int)
-G=X.reshape(NR,NC,3)
-if NC<200:   # the simulation runs on a light sheet; the finished cloth is twice as fine (smooth curves through the same points)
-    from scipy.ndimage import zoom
-    g=np.concatenate([G[:,-4:],G,G[:,:5]],1); from scipy.interpolate import RectBivariateSpline as RB
-    fr=np.linspace(0,NR-1,2*NR-1); fc=np.arange(0,NC,.5)+4; G=np.stack([RB(np.arange(NR),np.arange(g.shape[1]),g[...,k],s=NR*NC*(.0016**2))(fr,fc) for k in range(3)],2); sg_=np.concatenate([S,S[:,:1]],1); S=RB(np.arange(NR),np.arange(NC+1),sg_)(fr,fc-4); NR,NC=S.shape
-for i in range(4):  # light smoothing along the grid, edges kept
-    H=G.copy(); H[1:-1]=(G[:-2]+G[2:]+np.roll(G,1,1)[1:-1]+np.roll(G,-1,1)[1:-1])/4; G=G*.55+H*.45 if i%2==0 else G*1.0+(G-H)*.0
-G[0]=(np.roll(G[0],1,0)+2*G[0]+np.roll(G[0],-1,0))/4; G[-1]=(np.roll(G[-1],1,0)+2*G[-1]+np.roll(G[-1],-1,0))/4
+"""second half of hijab.py: turned-in edges, soft shade, skin weights, files"""
 def grid_n(G): du=np.roll(G,-1,1)-np.roll(G,1,1); dv=np.gradient(G,axis=0); n=np.cross(du,dv); return n/np.maximum(np.linalg.norm(n,axis=2,keepdims=True),1e-9)
 N=grid_n(G); c=G.mean((0,1)); s=np.sign(((G-c)*N).sum(2).mean()); N*=s
 bn=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]])
@@ -33,7 +21,7 @@ T=np.concatenate(T); fn=np.cross(P[T[:,1]]-P[T[:,0]],P[T[:,2]]-P[T[:,0]]);
 if (fn*PN[T[:,0]]).sum()<0: T=T[:,::-1]
 # soft shade from the cloth itself and the figure
 allV=np.r_[P,V]; allF=np.r_[T,F+len(P)]; bv=BVHTree.FromPolygons(allV.tolist(),allF.tolist()); rg=np.random.default_rng(1); K=28; D=rg.normal(size=(K,3)); D/=np.linalg.norm(D,axis=1,keepdims=True)
-base=R[len(top):len(top)+NR:2,::2]; bN=RN[len(top):len(top)+NR:2,::2]; ao=np.zeros(base.shape[:2])
+base=R[len(top):len(top)+NR:2,::3]; bN=RN[len(top):len(top)+NR:2,::3]; ao=np.zeros(base.shape[:2])
 for i in range(base.shape[0]):
     for j in range(base.shape[1]):
         o=Vector((base[i,j]+bN[i,j]*.004).tolist()); w=0; t=0
@@ -47,4 +35,4 @@ _,i=cKDTree(V).query(P,k=6); W=np.zeros((len(P),19));
 for k in range(6): np.add.at(W,(np.arange(len(P))[:,None].repeat(4,1),rig['J'][i[:,k]]),rig['W'][i[:,k]]/6)
 J=np.argsort(-W,1)[:,:4]; WW=np.take_along_axis(W,J,1)
 sd=cKDTree(V).query(P)[0]; print('verts',len(P),'tris',len(T),'nearest body mm min',sd.min()*1000,'size MB',write(OUT,[dict(name='cloth',V=P,F=T,N=PN,UV0=UV,J=J,W=WW,AO=AO)],rig)/1e6)
-json.dump({"parts":{"cloth":{"fabric":"jersey","tint":True,"rough":.86,"sheen":.22,"bump":.35,"grain":.2}},"notes":"instant hijab, draped over the petite figure (tools/v2/stage/hijab.py)"},open(OUT.replace('.glb','.json'),'w'),indent=1)
+json.dump({"parts":{"cloth":{"fabric":"nylon","tint":True,"rough":.8,"sheen":.28,"bump":.6,"grain":.35}},"notes":"tudung, "+MODE+" version (tools/v2/stage/hijab.py)"},open(OUT.replace('.glb','.json'),'w'),indent=1)

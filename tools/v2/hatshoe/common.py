@@ -27,4 +27,6 @@ def smooth_attr(V,F,a,it=2):
 def rigid(p,rig,bone):
     i=[str(n) for n in rig['names']].index(bone); n=len(p['V']); p['J']=np.tile([i,0,0,0],(n,1)); p['W']=np.tile([1.,0,0,0],(n,1)); return p
 def save(asset,fig,parts,js,rig):
+    f=OUT+f'{asset}-{fig}.json'
+    if os.path.exists(f): js={**{k:v for k,v in json.load(open(f)).items() if k not in js},**js}      # keep keys others added (hijab fit)
     s=makaglb.write(OUT+f'{asset}-{fig}.glb',parts,rig); json.dump(js,open(OUT+f'{asset}-{fig}.json','w'),indent=1); print(asset,fig,sum(len(p['F']) for p in parts),'tris',s//1024,'KB',{p['name']:len(p['F']) for p in parts})

@@ -100,7 +100,7 @@ def topo(F,U,N,ID,B,style):
     sw=lambda i:(e[i,0]!=u[inv[i],0]); c0=lambda i:np.where(sw(i),en[i],st[i]); c1=lambda i:np.where(sw(i),st[i],en[i])
     H=np.c_[u[inv[i0]],opp[i0],opp[i1]]; c01,c03=c0(i0),c1(i0); c02,c04=c0(i1),c1(i1); K=np.c_[c03+c04,c01+c02,-c01-c03,-c02-c04]; Ar=A[T[i0]]+A[T[i1]]; le=l[inv[i0]]
     va=np.bincount(F.ravel(),np.repeat(A/3,3),N); return u,l,bias,H,K,Ar,le,va
-MAT={'cargo':dict(rho=.33,B=3.2e-4,k=2500.,shear=80.),'shorts':dict(rho=.31,B=2.6e-4,k=2500.,shear=60.),'pants':dict(rho=.31,B=2.4e-4,k=2500.,shear=60.),'jeans':dict(rho=.46,B=6e-4,k=3000.,shear=160.),'wide':dict(rho=.30,B=1.8e-4,k=2500.,shear=50.)}
+MAT={'cargo':dict(rho=.33,B=2.2e-4,k=2500.,shear=80.),'shorts':dict(rho=.31,B=2.6e-4,k=2500.,shear=60.),'pants':dict(rho=.31,B=1.7e-4,k=2500.,shear=60.),'jeans':dict(rho=.46,B=6e-4,k=3000.,shear=160.),'wide':dict(rho=.30,B=1.4e-4,k=2500.,shear=50.)}
 def run(style,fig,secs=(.4,1.6,1.0),sub=1500,verbose=True,B=None,preview=False):
     ps,g,cr,ID,F,U,N=build(style,fig); X=start(style,fig,ps,g,cr,ID,N); M=dict(MAT[style]); 
     if B: M['B']=B
@@ -110,7 +110,7 @@ def run(style,fig,secs=(.4,1.6,1.0),sub=1500,verbose=True,B=None,preview=False):
     for s in(1,-1): seam[ID[s,'f'][:,-1]]=seam[ID[s,'f'][:RC+1,0]]=seam[ID[s,'f'][RC:,0]]=seam[ID[s,'b'][RC:,0]]=True
     hem=np.zeros(N,bool); 
     for k in ID: hem[ID[k][:4]]=True
-    m[seam]*=1.8; m[hem]*=2.2; Bv[seam]=5 if style=='jeans' else 3; Bv[hem]=5
+    m[seam]*=1.8; m[hem]*=2.6; Bv[seam]=5 if style=='jeans' else 3; Bv[hem]=2.2
     ea=1/(M['k']*(1-bias)+M['shear']*bias)*np.ones(len(l)); ea=ea.astype(np.float32)
     ls=l.copy(); both=seam[E].all(1); sh=.985 if style=='jeans' else .993; ls[both&~hem[E].any(1)]*=sh
     hb=M['B']*np.sqrt(Bv[H[:,2]]*Bv[H[:,3]])*np.maximum(Bv[H[:,0]],Bv[H[:,1]])**.0; ha=Ar/(3*hb); hc=np.zeros(len(H))
