@@ -4,6 +4,7 @@
 // A style without a v2 file falls back to the older draped file in /models, and hats and shoes to the drawn engine.
 import { THREE, buildGarment, buildHijabOnly, graphicTexture } from './engine.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { cloth, skin, map, tile, FABRIC } from './fabrics.js';
 import { makaPrints, makaPattern, makaBand } from './prints3d.js';
 import { adopt } from './studio.js';
@@ -12,8 +13,8 @@ import { trim, ease, calm, topTube, legTubes, hideBody, underTop, underLegs, ope
 
 // head and feet of each mannequin (metres), measured from tools/rig/rig*.npz
 const FIGS = {
-  man: { file: 'mannequin-rigged', suf: 'made', v2: 'tall', head: { top: 1.903, w: 0.169, dz: 0.03 }, foot: { len: 0.275, x: 0.166, z: 0.035 } },
-  woman: { file: 'mannequin-petite', suf: 'petite', v2: 'petite', head: { top: 1.752, w: 0.145, dz: 0.0565 }, foot: { len: 0.238, x: 0.171, z: 0.035 } }
+  man: { file: 'mannequin-rigged.min', suf: 'made', v2: 'tall', head: { top: 1.903, w: 0.169, dz: 0.03 }, foot: { len: 0.275, x: 0.166, z: 0.035 } },
+  woman: { file: 'mannequin-petite.min', suf: 'petite', v2: 'petite', head: { top: 1.752, w: 0.145, dz: 0.0565 }, foot: { len: 0.238, x: 0.171, z: 0.035 } }
 };
 const figKey = f => (f === 'man' || f === 'tall' ? 'man' : 'woman');
 export const figHeight = f => (figKey(f) === 'man' ? 1.903 : 1.752);
@@ -55,7 +56,7 @@ export function candidates(slot, r) {
 }
 
 /* ---------- loading ---------- */
-const loader = new GLTFLoader(), V2 = '/models/v2/', files = {};
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), V2 = '/models/v2/', files = {};
 let index = null;
 const manifest = () => index || (index = fetch(V2 + 'index.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : {})).catch(() => ({})));
 const once = (k, f) => files[k] || (files[k] = f().catch(e => { delete files[k]; throw e; }));
@@ -114,6 +115,8 @@ const loadFig = f => once('fig:' + f, async () => { const g = await loader.loadA
   o.root.traverse(c => { if (c.isBone) o.bone[c.name] = c; if (c.isSkinnedMesh) { c.frustumCulled = false; o.body = c; } }); o.full = calm(o.body.geometry); return o; });
 // load what the fitting room will need next, without touching what is on screen
 export const prefetch = (slot, r, fig) => garment(slot, r, figKey(fig)).catch(() => null);
+// the figure and a whole outfit, fetched quietly before anyone opens the 3D view
+export const prefetchLook = (fig, look) => { warmup(); loadFig(figKey(fig)).catch(() => null); look.forEach(([k, r]) => prefetch(k, r, fig)); };
 export const warmup = () => { manifest(); ['jersey', 'macro'].forEach(tile); };
 
 const REST = new WeakMap();

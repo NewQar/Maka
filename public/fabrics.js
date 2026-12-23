@@ -24,6 +24,7 @@ export const FABRIC = {
 };
 for (const k in FABRIC) FABRIC[k].file ||= k;
 FABRIC.cord = FABRIC.corduroy; FABRIC.satin = { ...FABRIC.nylon, rough: .32 }; FABRIC.cotton = FABRIC.jersey;
+const SMOOTH = new Set(['metal', 'plastic', 'rubber']);   // their grain is too faint to see, so no picture is fetched for them
 const DIR = '/models/v2/fabric/', BUST = '?v=5';
 const loadImg = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('missing ' + src)); im.src = src; });
 
@@ -165,7 +166,7 @@ const AO = `
 /* opts: fabric, color, rough, sheen, tinted (the colour is the shopper's choice), maps {color,detail,nrm,rough,alpha} already loaded, metric (v2 file: uv in metres), scale (metres per uv unit for old files),
    ao, trim (has a button mask), inside, trimColor, pattern {tex, cm}, prints [{tex, m}] */
 export async function cloth(o) {
-  const F = FABRIC[o.fabric] || FABRIC.jersey, [weave, macro] = await Promise.all([tile(F.file), tile('macro')]);
+  const F = FABRIC[o.fabric] || FABRIC.jersey, [weave, macro] = await Promise.all([o.plain || SMOOTH.has(o.fabric) ? flatTex() : tile(F.file), tile('macro')]);
   const base = new THREE.Color(o.color || '#888888').multiplyScalar(o.shade || 1), lum = base.r * .3 + base.g * .59 + base.b * .11, inside = new THREE.Color(o.inside || o.color || '#888888'); if (!o.inside) inside.multiplyScalar(.9);
   const m = new THREE.MeshPhysicalMaterial({ color: base, roughness: o.rough ?? F.rough, metalness: F.metal || 0, specularIntensity: F.spec ?? .32, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   // the fuzz on cotton takes the cloth's own colour, so black stays black and white doesn't glow

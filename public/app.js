@@ -1,6 +1,6 @@
 import { THREE, buildGarment, disposeTree, SKIN, FIGURES, HIJAB, setImageResolver } from './engine.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Wardrobe3D, onHold, prefetch, warmup, figHeight } from './wardrobe3d.js';
+import { Wardrobe3D, onHold, prefetch, prefetchLook, warmup, figHeight } from './wardrobe3d.js';
 import { Studio, BACKDROP, adopt } from './studio.js';
 import { flatPiece, setFlatImages } from './flat.js';
 import { startMix, outfitPicture } from './mix.js';
@@ -737,6 +737,11 @@ async function makePhoto() {
 }
 $('#vPhoto').onclick = () => setView(true);
 $('#v3d').onclick = () => setView('3d');
+// someone is near the fitting room: fetch the outfit now, so the 3D view is quick to open (skipped when they save data or are on a slow line)
+{ const net = navigator.connection || {}, near = new IntersectionObserver(es => {
+    if (!es.some(e => e.isIntersecting)) return; near.disconnect(); if (net.saveData || /2g|3g/.test(net.effectiveType || '')) return;
+    prefetchLook(state.fig, SLOTS.map(([k]) => [k, resolve(k)]).filter(x => x[1]));
+  }, { rootMargin: '300px' }); near.observe($('#v3d')); }
 $('#pgo').onclick = makePhoto;
 $('#pown').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
