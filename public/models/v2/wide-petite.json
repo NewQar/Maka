@@ -1,0 +1,28 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "twill",
+   "tint": true,
+   "rough": 0.86,
+   "sheen": 0.25,
+   "maps": {
+    "detail": "wide-detail.webp",
+    "nrm": "wide-nrm.webp"
+   }
+  },
+  "trim": {
+   "fabric": "plastic",
+   "tint": true,
+   "shade": 0.72,
+   "rough": 0.42,
+   "sheen": 0
+  }
+ },
+ "covers": {
+  "body": [
+   "hips",
+   "legs"
+  ]
+ },
+ "notes": "UV1 is one atlas shared by both figures; left/right named from the wearer. Weave comes from the tiled twill on UV0 (metres)."
+}

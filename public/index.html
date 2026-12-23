@@ -161,6 +161,10 @@ section{padding:56px 0}
 .stage{position:relative;overflow:hidden;border-radius:22px;background:radial-gradient(90% 70% at 50% 38%,#fbfaf6,#dcd9cf);height:min(72vh,640px);touch-action:none;color:#111412}
 .stage canvas{display:block;width:100%;height:100%;cursor:grab}
 .stage canvas:active{cursor:grabbing}
+.stage::after{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,transparent,var(--forest,#1d3a30),transparent);background-size:45% 100%;background-repeat:no-repeat;opacity:0;transition:opacity .2s;pointer-events:none}
+.stage.loading::after{opacity:1;animation:stload 1.1s linear infinite}
+@keyframes stload{from{background-position:-60% 0}to{background-position:160% 0}}
+@media(prefers-reduced-motion:reduce){.stage.loading::after{animation:none;background-size:100% 100%}}
 .ov{position:absolute;display:flex;gap:6px}
 .ov.tl{top:12px;left:12px}.ov.tr{top:12px;right:12px;flex-direction:column}
 .seg{display:inline-flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.85);border:1px solid rgba(0,0,0,.08)}

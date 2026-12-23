@@ -1,7 +1,7 @@
-import { THREE, buildBody, buildGarment, disposeTree, rig, SKIN, FIGURES, HIJAB, setImageResolver } from './engine.js';
+import { THREE, buildGarment, disposeTree, SKIN, FIGURES, HIJAB, setImageResolver } from './engine.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Wardrobe3D, onHold } from './wardrobe3d.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Wardrobe3D, onHold, prefetch, warmup, figHeight } from './wardrobe3d.js';
+import { Studio, BACKDROP, adopt } from './studio.js';
 import { flatPiece, setFlatImages } from './flat.js';
 import { startMix, outfitPicture } from './mix.js';
 import { SETTINGS, RIWAYAT, CHETAK, SIZES, CATEGORIES, PAGE, STREET, STYLES, OWN_COLORS, PRODUCTS as DEFAULT_PRODUCTS, BRANDS as DEFAULT_BRANDS } from './data.js';
@@ -79,29 +79,21 @@ const LOOKS = {
   'col-Hats': { items: [['topi', 2], ['rebung', 1]], skin: 0, az: 0.62, w: 720, h: 900, head: true },
   story: { items: [['malam', 0], ['svg-cargo', 0], ['own-shoes', '#f2f1ec']], skin: 1, az: 2.6, w: 720, h: 900 }
 };
-let shotR = null, shotScene, shotCam;
-function initShots() {
-  shotR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  shotR.setPixelRatio(1); shotR.toneMapping = THREE.ACESFilmicToneMapping; shotR.setClearColor(0, 0);
-  shotScene = new THREE.Scene();
-  shotScene.environment = new THREE.PMREMGenerator(shotR).fromScene(new RoomEnvironment(), 0.04).texture;
-  shotScene.environmentIntensity = 0.6; rig(shotScene, false);
-  shotCam = new THREE.PerspectiveCamera(24, 1, 0.01, 40);
-}
+let shotS = null;   // a second, small studio for still pictures, so the live one is left alone
+function initShots() { shotS = new Studio({ samples: 14, maxRatio: 1, msaa: 0, preserve: true, shadow: 1024 }); shotS.floor.visible = false; shotS.camera.fov = 24; }
 function photo(obj, w, h, az, el, frame, keep) {
-  shotR.setSize(w, h, false); shotCam.aspect = w / h; shotCam.updateProjectionMatrix();
-  shotScene.add(obj);
-  const tf = Math.tan(THREE.MathUtils.degToRad(shotCam.fov / 2));
+  if (!shotS) initShots(); const cam = shotS.camera; shotS.setSize(w, h, 1); shotS.scene.add(obj); adopt(obj);
+  const tf = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
   let c, dist;
   if (frame) { c = frame.c; dist = frame.half / tf; }
   else {
     const box = new THREE.Box3().setFromObject(obj), sz = box.getSize(new THREE.Vector3()); c = box.getCenter(new THREE.Vector3());
-    dist = Math.max(sz.y / 2 / tf, Math.max(sz.x, sz.z) / 2 / (tf * shotCam.aspect)) * 1.12 + Math.max(sz.x, sz.z) / 2;
+    dist = Math.max(sz.y / 2 / tf, Math.max(sz.x, sz.z) / 2 / (tf * cam.aspect)) * 1.12 + Math.max(sz.x, sz.z) / 2;
   }
-  shotCam.position.set(c.x + Math.sin(az) * Math.cos(el) * dist, c.y + Math.sin(el) * dist, c.z + Math.cos(az) * Math.cos(el) * dist);
-  shotCam.lookAt(c); shotR.render(shotScene, shotCam);
-  const url = shotR.domElement.toDataURL('image/png');
-  shotScene.remove(obj); if (!keep) disposeTree(obj);
+  cam.position.set(c.x + Math.sin(az) * Math.cos(el) * dist, c.y + Math.sin(el) * dist, c.z + Math.cos(az) * Math.cos(el) * dist);
+  cam.lookAt(c); shotS.finish();
+  const url = shotS.renderer.domElement.toDataURL('image/png');
+  shotS.scene.remove(obj); if (!keep) disposeTree(obj);
   return url;
 }
 const GHOST = { top: [0, 0.08], bottom: [0.15, 0.05], hat: [0.6, 0.3] };
@@ -124,8 +116,7 @@ async function draped(slot, p, ci) {   // the draped garment on its own, or null
   if (onHold(slot, p.style) || (slot !== 'top' && slot !== 'bottom')) return null;
   const w = await shotWardrobe(), res = await w.wear(slot, pieceOf(p, ci), 'shot' + Math.random());
   if (!res.ok) return null;
-  w.hideBody(true); const m = w.slots[slot].mesh; m.computeBoundingBox();
-  const box = m.boundingBox.clone(), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  w.hideBody(true); const box = new THREE.Box3().setFromObject(w.slots[slot].obj), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
   return { w, c, half: Math.max(sz.y / 2, sz.x / 2 * 500 / 400) * 1.12 };
 }
 async function makeShot(key) {
@@ -185,7 +176,7 @@ async function pump() {
   try {
     await Promise.all(shotProducts(key).map(preload));
     let url = await flatShot(key).catch(e => { console.warn(e); return null; });
-    if (!url) { if (!shotR) initShots(); url = await withShot(() => makeShot(key)); }
+    if (!url) { url = await withShot(() => makeShot(key)); }
     if (url) { shots.set(key, url); document.querySelectorAll(`[data-shot="${key}"]`).forEach(fill); }
     else document.querySelectorAll(`[data-shot="${key}"]`).forEach(el => el.classList.remove('loading'));
   } catch (e) { console.error(key, e); }
@@ -366,41 +357,34 @@ function openProduct(pid, ci) {
 
 /* ---------- fitting room stage ---------- */
 const stageEl = $('#stage');
-let renderer, scene, camera, controls, bodyObj = null, wardrobe = null, dirty = true, mode = '3d', tween = null, sized = false;
-const slotObjs = {}, slotSig = {}, held = {};
-const TARGET = new THREE.Vector3(0, 0.96, 0);
-function fitDist() { const tf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); return Math.max(1.0 / tf, 0.45 / (tf * camera.aspect)) * 1.04; }
+let studio = null, renderer, scene, camera, controls, wardrobe = null, onScreen = true, mode = '3d', tween = null, sized = false;
+// whole figure in view, for whoever is standing there, with a little room above the head and below the shoes
+const TARGET = new THREE.Vector3(0, 0.96, 0), aimAt = () => TARGET.set(0, figHeight(state.fig) / 2 + 0.015, 0);
+function fitDist() { const tf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), h = figHeight(state.fig) / 2; return Math.max((h + 0.12) / tf, 0.47 / (tf * camera.aspect)); }
 function initStage() {
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setClearColor(0, 0);
-  stageEl.prepend(renderer.domElement);
-  scene = new THREE.Scene();
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.6; rig(scene, true);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(3, 48), new THREE.ShadowMaterial({ opacity: 0.2 }));
-  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-  camera = new THREE.PerspectiveCamera(26, 1, 0.05, 40);
+  // phones get fewer blended frames and a smaller shadow picture; the look is the same
+  const small = matchMedia('(max-width: 900px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
+  studio = new Studio({ samples: small ? 32 : 56, maxRatio: 2, shadow: small ? 1536 : 2048 }); ({ renderer, scene, camera } = studio);
+  stageEl.prepend(renderer.domElement); stageEl.style.background = BACKDROP;
   controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(TARGET); controls.enableDamping = true; controls.dampingFactor = 0.09;
   controls.minDistance = 0.55; controls.maxDistance = 7; controls.rotateSpeed = 0.8; controls.zoomSpeed = 0.9;
-  controls.addEventListener('change', () => { dirty = true; syncTurn(); clampPan(); });
+  controls.addEventListener('change', () => { studio.touch(); syncTurn(); clampPan(); });
   controls.addEventListener('start', () => { $('#hint').style.opacity = '0'; tween = null; });
   new ResizeObserver(resize).observe(stageEl);
-  resize(); rebuildBody(); setMode('3d', true);
+  new IntersectionObserver(es => { onScreen = es[es.length - 1].isIntersecting; }).observe(stageEl);   // nothing is drawn while the model is scrolled away
+  warmup(); resize(); setMode('3d', true);
   requestAnimationFrame(loop);
 }
 function resize() {
   const w = stageEl.clientWidth, h = stageEl.clientHeight; if (!w || !h) return;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-  if (!sized) { sized = true; placeCamera(0, fitDist()); }
-  dirty = true;
+  studio.setSize(w, h);
+  if (!sized) { sized = true; controls.target.copy(aimAt()); placeCamera(0, fitDist()); }
 }
 function placeCamera(az, dist, polar = Math.PI / 2 - 0.02) {
   const t = controls.target;
   camera.position.set(t.x + Math.sin(polar) * Math.sin(az) * dist, t.y + Math.cos(polar) * dist, t.z + Math.sin(polar) * Math.cos(az) * dist);
-  camera.lookAt(t); controls.update(); dirty = true;
+  camera.lookAt(t); controls.update(); studio.touch();
 }
 function loop(now) {
   requestAnimationFrame(loop);
@@ -410,8 +394,8 @@ function loop(now) {
     placeCamera(tween.a + (tween.b - tween.a) * e, tween.da + (tween.db - tween.da) * e);
     if (k >= 1) tween = null;
   }
-  if (controls.update()) dirty = true;
-  if (dirty && stageEl.offsetParent) { renderer.render(scene, camera); dirty = false; }
+  controls.update();   // it calls studio.touch() itself when the view changes
+  if (onScreen && stageEl.offsetParent && document.visibilityState === 'visible') studio.frame(now);
 }
 const curDist = () => camera.position.distanceTo(controls.target);
 function goTo(azDeg, dist = curDist(), target = controls.target.clone()) {
@@ -428,7 +412,7 @@ function setMode(m, instant) {
   mode = m;
   $('#m2d').setAttribute('aria-pressed', String(m === '2d')); $('#m3d').setAttribute('aria-pressed', String(m === '3d'));
   $('#turnRow').hidden = m === '2d';
-  const hint = $('#hint'); hint.style.opacity = '1';
+  const hint = $('#hint'); hint.style.opacity = '1'; clearTimeout(setMode.t); setMode.t = setTimeout(() => { hint.style.opacity = '0'; }, 5000);   // then the shoes are free to see
   if (m === '3d') {
     Object.assign(controls, { enableRotate: true, enablePan: false, zoomToCursor: false, minPolarAngle: 1.2, maxPolarAngle: 1.72 });
     controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
@@ -447,34 +431,28 @@ function setMode(m, instant) {
 }
 function zoomBy(f) { goTo(THREE.MathUtils.radToDeg(controls.getAzimuthalAngle()), THREE.MathUtils.clamp(curDist() * f, controls.minDistance, controls.maxDistance), controls.target.clone()); }
 function syncTurn() { const el = $('#turn'); if (document.activeElement !== el) el.value = Math.round(THREE.MathUtils.radToDeg(controls.getAzimuthalAngle())); }
-// the model is the rigged mannequin from wardrobe3d.js (Tall for Man, Petite for Woman), wearing draped garments
-async function rebuildBody() {
-  if (!wardrobe) wardrobe = new Wardrobe3D(scene);
-  wardrobe.setSkin(state.skin);
-  await wardrobe.setFigure(state.fig, state.hijab);
-  for (const k in slotSig) delete slotSig[k];
-  await syncOutfit(); dirty = true;
-}
-function applyBodyVis() {
-  if (!bodyObj) return;
-  bodyObj.traverse(o => { if (o.name === 'foot') o.visible = !slotObjs.shoes; if (o.name === 'hairtop') o.visible = !slotObjs.hat; });
-}
+// the model is the mannequin from wardrobe3d.js (Tall for Man, Petite for Woman). A change is loaded in the background and
+// put on in one go, so the outfit on screen stays until the new one is ready.
+let dressing = 0;
 async function syncOutfit() {
-  if (!scene || view !== '3d') return;
-  for (const [k] of SLOTS) {
-    const r = resolve(k), sig = (r ? r.sig : 'none') + '|' + state.fig;
-    if (slotSig[k] === sig) continue;
-    slotSig[k] = sig;
-    if (r && r.p) { await preload(r.p); if (slotSig[k] !== sig) continue; }
-    if (!wardrobe || !wardrobe.fig) continue;
-    const res = await wardrobe.wear(k, r, sig);
-    if (!res.stale) held[k] = !!res.held;
-    dirty = true;
-  }
-  const h = SLOTS.filter(([k]) => held[k] && resolve(k)).map(([k]) => resolve(k).label);
-  const note = $('#heldNote'); if (note) { note.hidden = !h.length; note.textContent = h.length ? `Not on the 3D model yet: ${h.join(', ')}. Jackets and long sleeves are coming soon.` : ''; }
-  dirty = true;
+  if (!scene || view !== '3d') return; const my = ++dressing;
+  if (!wardrobe) { wardrobe = new Wardrobe3D(scene, { onchange: () => studio.changed() }); wardrobe.setSkin(state.skin); }
+  const pieces = {}, wait = setTimeout(() => stageEl.classList.add('loading'), 250);
+  for (const [k] of SLOTS) { const r = resolve(k); pieces[k] = { r, sig: r ? r.sig : 'none' }; }
+  try {
+    await Promise.all(Object.values(pieces).map(({ r }) => r && r.p && preload(r.p))); if (my !== dressing) return;
+    const res = await wardrobe.dress({ fig: state.fig, hijab: state.hijab, pieces }); if (res.stale || my !== dressing) return;
+    const h = SLOTS.filter(([k]) => res.held[k] && pieces[k].r).map(([k]) => pieces[k].r.label);
+    const note = $('#heldNote'); if (note) { note.hidden = !h.length; note.textContent = h.length ? `Not on the 3D model yet: ${h.join(', ')}.` : ''; }
+  } catch (err) { console.error(err); toast('That piece didn\'t load. Check your connection and try again.'); }
+  finally { clearTimeout(wait); if (my === dressing) stageEl.classList.remove('loading'); }
 }
+// start loading a piece as soon as someone points at it
+document.addEventListener('pointerover', e => {
+  if (view !== '3d' || !scene) return; const b = e.target.closest && e.target.closest('[data-pick],[data-owns]'); if (!b) return; const k = b.dataset.slot;
+  if (b.dataset.pick) { const p = P(b.dataset.pick); if (p) prefetch(k, pieceOf(p, 0), state.fig); }
+  else { const st = STYLES[k].find(x => x[0] === b.dataset.owns); if (st) prefetch(k, { style: st[0].split('-')[0], variant: st[0], fabric: st[2] }, state.fig); }
+}, { passive: true });
 
 /* ---------- colour read ---------- */
 function hsl(h) {
@@ -622,7 +600,7 @@ function setView(on) {
   $('#mstage').hidden = $('#mbar').hidden = view !== 'mix'; $('#vMix').setAttribute('aria-pressed', String(view === 'mix'));
   $('#pstage').hidden = $('#pctl').hidden = !on;
   $('#vPhoto').setAttribute('aria-pressed', String(on)); $('#v3d').setAttribute('aria-pressed', String(view === '3d'));
-  if (on) { renderPhoto(); loadQuota(); } else if (view === 'mix') mix.draw(); else if (open3d()) { syncOutfit(); dirty = true; }
+  if (on) { renderPhoto(); loadQuota(); } else if (view === 'mix') mix.draw(); else if (open3d()) { syncOutfit(); studio.touch(); }
 }
 function renderPhoto() {
   if (!pt.who) pt.who = MODELS[0] ? MODELS[0].id : 'own';
@@ -655,7 +633,6 @@ async function shrinkPhoto(file) {
 async function garmentShot(p) {
   const slot = SLOT_OF[p.cat], s = state.slots[slot], ci = s && s.pid === p.id ? Math.min(s.ci || 0, p.colors.length - 1) : 0;
   await preload(p); const flat = await flatPiece(slot, pieceAt(p, ci)).catch(() => null);
-  if (!flat && !shotR) initShots();
   const png = flat ? flat.url : await withShot(async () => {
     const d = await draped(slot, p, ci);
     if (!d) return photo(buildGarment(slot, p.style, colorOf(p, ci), p.fabric, p), 768, 960, 0, 0.04);
@@ -777,9 +754,9 @@ document.addEventListener('click', e => {
   if (d.ownc) { state.own[d.slot].color = d.ownc; return renderStudio(); }
   if (d.owns) { state.own[d.slot].style = d.owns; return renderStudio(); }
   if (d.pick) { state.slots[d.slot] = { src: 'shop', pid: d.pick, ci: +d.ci }; return renderStudio(); }
-  if (d.skin) { state.skin = d.skin; store.set('skin', d.skin); renderStudio(); if (wardrobe) { wardrobe.setSkin(d.skin); dirty = true; } return; }
-  if (d.fig) { state.fig = d.fig; store.set('fig', d.fig); renderStudio(); if (scene) rebuildBody(); return; }
-  if (d.hijab) { state.hijab = d.hijab; store.set('hijab', d.hijab); renderStudio(); if (scene) rebuildBody(); return; }
+  if (d.skin) { state.skin = d.skin; store.set('skin', d.skin); renderStudio(); if (wardrobe) { wardrobe.setSkin(d.skin); studio.touch(); } return; }
+  if (d.fig) { const whole = studio && Math.abs(curDist() - fitDist()) < 0.05 && Math.abs(controls.target.y - TARGET.y) < 0.02; state.fig = d.fig; if (whole) goTo(THREE.MathUtils.radToDeg(controls.getAzimuthalAngle()), fitDist(), aimAt().clone()); store.set('fig', d.fig); return renderStudio(); }
+  if (d.hijab) { state.hijab = d.hijab; store.set('hijab', d.hijab); return renderStudio(); }
   if (d.view) return goTo(+d.view);
   if (d.sc) { const r = document.getElementById(d.sc); return r.scrollBy({ left: d.d * r.clientWidth * 0.8, behavior: reduced ? 'auto' : 'smooth' }); }
   if (d.qk) { const l = bag[d.qk]; l.qty += +d.d; if (l.qty < 1) bag.splice(d.qk, 1); return renderBag(); }
@@ -813,7 +790,7 @@ $('#resetStudio').onclick = () => { const i = initial(); state.slots = i.slots; 
 $('#m2d').onclick = () => mode !== '2d' && setMode('2d');
 $('#m3d').onclick = () => mode !== '3d' && setMode('3d');
 $('#zin').onclick = () => zoomBy(0.75); $('#zout').onclick = () => zoomBy(1.33);
-$('#zreset').onclick = () => goTo(0, fitDist(), TARGET.clone());
+$('#zreset').onclick = () => goTo(0, fitDist(), aimAt().clone());
 $('#turn').addEventListener('input', e => { tween = null; placeCamera(THREE.MathUtils.degToRad(+e.target.value), curDist()); $('#hint').style.opacity = '0'; });
 
 /* ---------- routing: #riwayat and #chetak are their own pages ---------- */
@@ -826,7 +803,7 @@ function route() {
   else {
     const el = hash && document.getElementById(hash);
     if (el && hash !== 'top') requestAnimationFrame(() => el.scrollIntoView());
-    dirty = true;
+    if (studio) studio.touch();
   }
 }
 addEventListener('hashchange', route);
@@ -839,4 +816,4 @@ $('#vPhoto').hidden = !TRYON;
 setView('mix');
 renderStudio();
 route();
-window.__maka = { ready: () => !queue.length && !pumping };
+window.__maka = { ready: () => !queue.length && !pumping, stage: () => studio && { n: studio.n, samples: studio.samples, scale: studio.scale } };

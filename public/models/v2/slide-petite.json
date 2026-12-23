@@ -1,0 +1,40 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "rubber",
+   "weave": false,
+   "rough": 0.58,
+   "sheen": 0,
+   "tint": true,
+   "maps": {
+    "detail": "slide-detail.webp",
+    "nrm": "slide-nrm.webp"
+   }
+  },
+  "footbed": {
+   "fabric": "rubber",
+   "weave": false,
+   "rough": 0.7,
+   "sheen": 0,
+   "tint": true,
+   "shade": 0.9,
+   "maps": {
+    "detail": "slide-detail.webp",
+    "nrm": "slide-nrm.webp"
+   }
+  },
+  "sole": {
+   "fabric": "rubber",
+   "weave": false,
+   "rough": 0.58,
+   "sheen": 0,
+   "tint": true,
+   "shade": 0.8
+  }
+ },
+ "lift": 0.025,
+ "covers": {
+  "body": []
+ },
+ "notes": "Bare foot stays visible: hide nothing of the body. Raise the figure by lift while worn. Left/right share UV1."
+}

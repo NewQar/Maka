@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="/favicon.svg"><title>MAKA fit viewer</title>
+<script type="importmap">{"imports":{"three":"/three/three.module.min.js","three/addons/":"/three/addons/"}}</script>
+<style>html,body{margin:0;height:100%;overflow:hidden;font:14px/1.4 system-ui,sans-serif;color:#111412}
+#s{position:fixed;inset:0;background:#d9d6ce;background:var(--studio)}canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+#n{position:fixed;left:14px;bottom:12px;padding:6px 12px;border-radius:99px;background:#fffffff0}.clean #n{display:none}</style></head>
+<body><div id="s"></div><div id="n">Loading</div>
+<!-- The fitting room's 3D stage on its own, for the team and for screenshots. Same studio, fabrics and loader as the site.
+     /fit?fig=tall|petite&top=tee-clo:%23e8e4dc:jersey&bottom=jeans&hat=cap:%232c5a4a&shoes=sneaker:%23ecebe6
+     &view=35 (degrees round the model) &el=2 (camera height angle) &focus=x,y,z,h (metres) &hijab=%23cdb9a0 &skin=%23c48b66
+     &s=48 (how many frames are blended) &live=1 (the quick picture used while turning) &clean=1 &pattern=<image id>&cm=20 &body=0 -->
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Studio, BACKDROP } from './studio.js';
+import { Wardrobe3D } from './wardrobe3d.js';
+import { setImageResolver } from './engine.js';
+const q = new URLSearchParams(location.search), $ = s => document.querySelector(s), clean = q.get('clean') === '1', live = q.get('live') === '1'; document.body.classList.toggle('clean', clean);
+document.documentElement.style.setProperty('--studio', q.get('bg') || BACKDROP);
+const hex = c => c ? (c[0] === '#' ? c : '#' + c) : null, imgs = {}; setImageResolver(id => imgs[id] || null);
+const load = id => new Promise(r => { const i = new Image(); i.onload = () => { imgs[id] = i; r(); }; i.onerror = r; i.src = id.startsWith('/') ? id : '/img/' + id; });
+const DEF = { top: '#e4dfd2', bottom: '#1f1f21', hat: '#2c5a4a', shoes: '#ecebe6' }, FAB = { top: 'jersey', bottom: 'twill', hat: 'twill', shoes: 'leather' };
+const STYLE = { 'tee-clo': 'tee', 'tee-classic': 'tee', 'hoodie-knit': 'knit', 'hoodie-clo': 'hoodie', jacket: 'longsleeve', 'jacket-denim': 'longsleeve', overshirt: 'longsleeve', pants: 'straight' };
+const piece = k => { const v = q.get(k); if (!v || v === 'none') return { r: null, sig: 'none' }; const [a, ...o] = v.split(':'), c = hex(o.find(x => /^#?[0-9a-f]{6}$/i.test(x))) || DEF[k], f = o.find(x => x && !/^#?[0-9a-f]{6}$/i.test(x));
+  const denim = /denim|jeans/.test(a), pattern = q.get('pattern'), p = {}; if (q.get('cm')) p.patternCm = +q.get('cm'); if (q.get('print') && k === 'top') p.graphics = [{ img: q.get('print'), place: q.get('place') || 'front', widthCm: +q.get('pw') || 24 }]; if (q.get('lining')) p.lining = hex(q.get('lining'));
+  return { sig: v, r: { asset: a, style: STYLE[a] || a.split('-')[0], variant: a, fabric: f || (denim ? 'denim' : /hoodie/.test(a) ? 'fleece' : /shirt|jacket/.test(a) ? 'twill' : FAB[k]), color: pattern && (q.get('on') || 'top') === k ? { hex: c, pattern } : c, p } }; };
+const st = new Studio({ samples: live ? 0 : +(q.get('s') || 48), msaa: +(q.get('msaa') || 4), preserve: true }), cam = st.camera; $('#s').append(st.renderer.domElement);
+const fig = q.get('fig') || 'tall', w = new Wardrobe3D(st.scene, { onchange: () => st.changed() }); if (q.get('skin')) w.setSkin(hex(q.get('skin'))); else w.setSkin('#c48b66'); if (q.get('body') === '0') w.hideBody(true);
+const H = fig === 'petite' || fig === 'woman' ? 1.752 : 1.903, fc = (q.get('focus') || '').split(',').map(Number), foc = fc.length === 4 && fc.every(isFinite) ? fc : [0, H / 2 + .01, 0, H * 1.1];
+const ctl = new OrbitControls(cam, st.renderer.domElement); ctl.target.set(foc[0], foc[1], foc[2]); ctl.enableDamping = false; ctl.addEventListener('change', () => st.touch());
+function size() { const W = innerWidth, h = innerHeight; st.setSize(W, h); const d = foc[3] / 2 / Math.tan(cam.fov * Math.PI / 360) / Math.min(1, W / h / .55), a = +(q.get('view') || 0) * Math.PI / 180, e = +(q.get('el') || 1.5) * Math.PI / 180;
+  cam.near = Math.max(.02, d * .1); cam.updateProjectionMatrix(); cam.position.set(foc[0] + Math.sin(a) * Math.cos(e) * d, foc[1] + Math.sin(e) * d, foc[2] + Math.cos(a) * Math.cos(e) * d); cam.lookAt(...foc.slice(0, 3)); ctl.update(); st.touch(); }
+addEventListener('resize', size); size();
+window.__fit = { st, w, THREE, cam, ctl }; const t0 = performance.now();
+try {
+  await Promise.all([q.get('pattern'), q.get('print')].filter(Boolean).map(load));
+  const pieces = {}; for (const k of ['hat', 'top', 'bottom', 'shoes']) pieces[k] = piece(k);
+  const res = await w.dress({ fig: q.get('hijab') ? 'hijab' : fig, hijab: hex(q.get('hijab')), pieces }); window.__fit.res = res; window.__fit.used = Object.fromEntries(Object.entries(w.slots).filter(e => e[1]).map(([k, s]) => [k, s.g.name ? (s.g.v2 ? 'v2:' : 'old:') + s.g.name : 'drawn']));
+} catch (e) { console.error(e); window.__fit.error = String(e); }
+const t1 = performance.now(); $('#n').textContent = Object.entries(window.__fit.used || {}).map(e => e.join(' ')).join(' · ');
+(function loop(t) { requestAnimationFrame(loop); const more = st.frame(t); if (!more && !window.__ready) { window.__fit.ms = [t1 - t0, performance.now() - t1]; window.__ready = true; } })(performance.now());
+</script></body></html>

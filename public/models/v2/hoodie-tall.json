@@ -1,0 +1,46 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "fleece",
+   "tint": true,
+   "rough": 0.94,
+   "sheen": 0.12,
+   "maps": {
+    "detail": "hoodie-detail.webp",
+    "nrm": "hoodie-nrm.webp"
+   }
+  },
+  "rib": {
+   "fabric": "jersey",
+   "tint": true,
+   "rough": 0.95,
+   "sheen": 0.12,
+   "maps": {
+    "detail": "hoodie-detail.webp",
+    "nrm": "hoodie-nrm.webp"
+   }
+  },
+  "cord": {
+   "fabric": "jersey",
+   "tint": true,
+   "rough": 0.9,
+   "sheen": 0.2,
+   "maps": {}
+  },
+  "trim": {
+   "fabric": "metal",
+   "tint": false,
+   "color": "#a9a49a",
+   "rough": 0.32,
+   "sheen": 0,
+   "maps": {}
+  }
+ },
+ "covers": {
+  "body": [
+   "torso",
+   "arms"
+  ]
+ },
+ "notes": "Worn alone. Ribs are baked into nrm/detail, so lay only a fine jersey/fleece grain on UV0, not a rib tile. Hood lies down on the back."
+}

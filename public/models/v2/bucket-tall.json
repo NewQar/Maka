@@ -1,0 +1,59 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "canvas",
+   "tint": true,
+   "rough": 0.88,
+   "sheen": 0.15,
+   "maps": {
+    "detail": "bucket-detail.webp",
+    "nrm": "bucket-nrm.webp"
+   }
+  },
+  "under": {
+   "fabric": "canvas",
+   "tint": true,
+   "rough": 0.9,
+   "sheen": 0.12,
+   "maps": {
+    "detail": "bucket-detail.webp",
+    "nrm": "bucket-nrm.webp"
+   }
+  },
+  "lining": {
+   "fabric": "canvas",
+   "tint": true,
+   "rough": 0.95,
+   "sheen": 0.1,
+   "shade": 0.8
+  },
+  "sweatband": {
+   "fabric": "canvas",
+   "tint": false,
+   "color": "#1d1d1f",
+   "rough": 0.95,
+   "sheen": 0.1
+  },
+  "holes": {
+   "fabric": "plastic",
+   "weave": false,
+   "tint": false,
+   "color": "#0c0c0d",
+   "rough": 0.9,
+   "sheen": 0
+  },
+  "metal": {
+   "fabric": "metal",
+   "weave": false,
+   "tint": false,
+   "color": "#b9b5aa",
+   "rough": 0.32,
+   "sheen": 0,
+   "metal": 1
+  }
+ },
+ "covers": {
+  "body": []
+ },
+ "notes": "UV0 metres; on the crown u=0 is the front centre line, v=0 the bottom edge, continuous round the band. Part `under` is the underside of the brim (same UV0 as the brim top: u=0 centre, v=0 at the crown) for tumpal and similar. top/under share UV1."
+}

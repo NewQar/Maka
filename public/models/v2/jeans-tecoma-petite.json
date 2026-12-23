@@ -1,0 +1,32 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "denim",
+   "tint": false,
+   "color": "#8fa3b0",
+   "rough": 0.88,
+   "sheen": 0.15,
+   "maps": {
+    "color": "jeans-tecoma-color.webp",
+    "nrm": "jeans-tecoma-nrm.webp",
+    "rough": "jeans-tecoma-rough.webp"
+   }
+  },
+  "trim": {
+   "fabric": "metal",
+   "tint": false,
+   "color": "#a3663c",
+   "rough": 0.38,
+   "metal": 1.0,
+   "sheen": 0
+  }
+ },
+ "covers": {
+  "body": [
+   "hips",
+   "legs"
+  ]
+ },
+ "notes": "UV1 is one atlas shared by both figures; left/right named from the wearer. Denim weave is already painted in color/nrm at true scale: use little or no tiled weave on top.",
+ "glb": "jeans-petite.glb"
+}

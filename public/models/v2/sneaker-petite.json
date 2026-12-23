@@ -1,0 +1,95 @@
+{
+ "parts": {
+  "cloth": {
+   "fabric": "knit",
+   "weave": false,
+   "tint": true,
+   "rough": 0.86,
+   "sheen": 0.15,
+   "maps": {
+    "detail": "sneaker-detail.webp",
+    "nrm": "sneaker-nrm.webp"
+   }
+  },
+  "lining": {
+   "fabric": "jersey",
+   "weave": false,
+   "tint": false,
+   "color": "#3a3a3b",
+   "rough": 0.95,
+   "sheen": 0.1,
+   "maps": {
+    "detail": "sneaker-detail.webp",
+    "nrm": "sneaker-nrm.webp"
+   }
+  },
+  "sole": {
+   "fabric": "rubber",
+   "weave": false,
+   "tint": false,
+   "color": "#eceae4",
+   "rough": 0.62,
+   "sheen": 0,
+   "maps": {
+    "detail": "sneaker-detail.webp",
+    "nrm": "sneaker-nrm.webp"
+   }
+  },
+  "laces": {
+   "fabric": "knit",
+   "weave": false,
+   "tint": false,
+   "color": "#efece4",
+   "rough": 0.9,
+   "sheen": 0.1,
+   "maps": {
+    "detail": "sneaker-detail.webp",
+    "nrm": "sneaker-nrm.webp"
+   }
+  },
+  "tape": {
+   "fabric": "nylon",
+   "weave": false,
+   "tint": false,
+   "color": "#e4e1d8",
+   "rough": 0.85,
+   "sheen": 0.1,
+   "maps": {
+    "detail": "sneaker-detail.webp",
+    "nrm": "sneaker-nrm.webp"
+   }
+  },
+  "eyelets": {
+   "fabric": "plastic",
+   "weave": false,
+   "tint": false,
+   "color": "#2a2a2a",
+   "rough": 0.5,
+   "sheen": 0,
+   "maps": {
+    "detail": "sneaker-detail.webp",
+    "nrm": "sneaker-nrm.webp"
+   }
+  },
+  "sock": {
+   "fabric": "rib",
+   "weave": false,
+   "tint": false,
+   "color": "#f1efe9",
+   "rough": 0.95,
+   "sheen": 0.3,
+   "maps": {
+    "detail": "sock-detail.webp",
+    "nrm": "sock-nrm.webp"
+   }
+  }
+ },
+ "lift": 0.029,
+ "covers": {
+  "body": [
+   "feet"
+  ],
+  "bodyBelowY": 0.132
+ },
+ "notes": "Raise the figure by lift while worn. Hide body vertices with y < bodyBelowY (the bare foot is wider than the shoe). Left and right shoe share UV1. weave:false = all texture is already in the maps, do not tile a fabric on it. Shoe: Materials Variants Shoe, (c) Shopify, CC BY 4.0, logos removed, modified."
+}
